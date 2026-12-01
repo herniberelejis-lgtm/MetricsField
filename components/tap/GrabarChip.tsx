@@ -9,10 +9,10 @@ const BRAND = "#2563eb";
 
 // El chip NFC de la pieza viene vacío y se graba con la app gratis NFC
 // Tools (video del equipo). Le ofrecemos al comprador grabar el link de su
-// pieza en vez del de Google: así el QR y el NFC van al mismo lugar, se
-// cuentan los toques del NFC (aviso semanal) y si cambia el destino no
-// tiene que volver a grabar el chip. Grabar el link de Google directo
-// también funciona; solo que esos toques no pasan por MetricsField.
+// pieza (NUNCA el de Google directo): así el QR y el NFC van al mismo lugar,
+// se cuentan los toques y el destino se cambia desde MetricsField sin volver
+// a grabar. Después hay que BLOQUEAR el chip (ver BloquearChip): un chip sin
+// bloquear lo puede reescribir cualquiera con NFC Tools y desviar el cartel.
 export default function GrabarChip({ slug, titulo }: { slug: string; titulo: string }) {
   return (
     <section
@@ -41,13 +41,15 @@ export default function GrabarChip({ slug, titulo }: { slug: string; titulo: str
         />
       )}
 
+      <BloquearChip />
+
       <ConsejosNfc />
     </section>
   );
 }
 
 const NOTA_VIDEO =
-  "En el video se copia el link de Google (paso 1): copiá este en su lugar y pegalo en el paso 5. Así el QR y el chip van al mismo lugar, te contamos cuántas personas lo usan y, si algún día cambiás algo, no hay que volver a grabarlo.";
+  "En el video se copia el link de Google (paso 1): copiá este en su lugar y pegalo en el paso 5. Así el QR y el chip van al mismo lugar, te contamos cuántas personas lo usan y, si algún día cambiás algo, no hay que volver a grabarlo. No grabes el link de Google directo: no se puede proteger ni controlar.";
 
 /** El link de la pieza listo para copiar y pegar en NFC Tools. */
 export function CopiarLinkPieza({ slug, nota = NOTA_VIDEO }: { slug: string; nota?: string }) {
@@ -68,7 +70,7 @@ export function CopiarLinkPieza({ slug, nota = NOTA_VIDEO }: { slug: string; not
   return (
     <div className="mt-4 rounded-xl px-4 py-3.5" style={{ background: "#eef4ff" }}>
       <p className="text-[13.5px] font-medium" style={{ color: INK }}>
-        Recomendado: grabá el link de tu pieza
+        Grabá el link de tu pieza (obligatorio)
       </p>
       <p className="mt-1 text-[12.5px]" style={{ color: INK_SOFT }}>
         {nota}
@@ -86,6 +88,35 @@ export function CopiarLinkPieza({ slug, nota = NOTA_VIDEO }: { slug: string; not
           {copiado ? "¡Copiado!" : "Copiar"}
         </button>
       </div>
+    </div>
+  );
+}
+
+/** Paso obligatorio después de grabar: sin bloquear, cualquiera con NFC Tools
+ * puede reescribir el chip y mandar el cartel a otro lado. El bloqueo de NFC
+ * Tools es permanente — por eso el aviso de revisar el link antes. */
+export function BloquearChip() {
+  return (
+    <div className="mt-4 rounded-xl px-4 py-3.5" style={{ background: "#fff4e5" }}>
+      <p className="text-[13.5px] font-medium" style={{ color: INK }}>
+        Último paso: bloqueá el chip
+      </p>
+      <p className="mt-1 text-[12.5px]" style={{ color: INK_SOFT }}>
+        Si no lo bloqueás, cualquier persona con una app de NFC puede cambiarle el link y desviar tu cartel. Con el chip bloqueado,
+        el destino lo seguís cambiando desde MetricsField cuando quieras.
+      </p>
+      <ol className="mt-2 list-decimal space-y-1 pl-5 text-[12.5px]" style={{ color: INK_SOFT }}>
+        <li>
+          En NFC Tools tocá <b style={{ color: INK }}>Leer</b>, apoyá el chip y confirmá que el link sea el de arriba
+          (<b style={{ color: INK }}>app.metricsfield.com/t/…</b>).
+        </li>
+        <li>
+          Andá a <b style={{ color: INK }}>Otros → Bloquear etiqueta</b> y apoyá el chip.
+        </li>
+      </ol>
+      <p className="mt-2 text-[12.5px]" style={{ color: INK_SOFT }}>
+        <b style={{ color: INK }}>Ojo:</b> el bloqueo no se puede deshacer. Revisá el link antes de bloquear.
+      </p>
     </div>
   );
 }
