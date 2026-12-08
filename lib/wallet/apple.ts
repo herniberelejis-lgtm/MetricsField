@@ -26,6 +26,8 @@ export interface DatosPaseApple {
   /** Link firmado "Ver mis puntos" (página web de la tarjeta). Va en el
    * dorso del pase; opcional para no romper pases ya emitidos. */
   linkTarjeta?: string;
+  /** Color de la marca del comercio (#rrggbb); sin él, el azul oscuro de siempre. */
+  colorMarca?: string;
 }
 
 /** icon.png (mínimo obligatorio por la spec de Apple) y opcionalmente
@@ -48,6 +50,22 @@ function credenciales() {
   return { teamId, passTypeId, certPem, keyPem, wwdrPem };
 }
 
+function rgbDe(hex?: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
+  if (!m) return "rgb(15, 23, 42)";
+  const n = parseInt(m[1], 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
+
+/** Letra clara u oscura según la luminosidad del fondo. */
+function letraSobre(hex?: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
+  if (!m) return "rgb(255, 255, 255)";
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum > 0.6 ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)";
+}
+
 function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
   const { teamId, passTypeId } = credenciales();
   return {
@@ -57,9 +75,9 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
     serialNumber: datos.serialNumber,
     organizationName: datos.nombreComercio,
     logoText: datos.nombreComercio,
-    backgroundColor: "rgb(15, 23, 42)",
-    foregroundColor: "rgb(255, 255, 255)",
-    labelColor: "rgb(203, 213, 225)",
+    backgroundColor: rgbDe(datos.colorMarca),
+    foregroundColor: letraSobre(datos.colorMarca),
+    labelColor: letraSobre(datos.colorMarca),
     description: `Tarjeta de fidelidad — ${datos.nombreComercio}`,
     // Pase estático (Fase A): sin webServiceURL ni authenticationToken, por
     // lo tanto Apple nunca intenta empujar actualizaciones — el saldo que

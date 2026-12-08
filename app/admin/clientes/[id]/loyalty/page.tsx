@@ -24,6 +24,7 @@ import {
 import { Field, inputCls, SubmitButton } from "@/components/forms";
 import { Card, PageHeader } from "@/components/ui";
 import { asegurarAdminPagina } from "@/lib/auth";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, ICONOS_SELLO } from "@/lib/loyalty-sellos";
 
 export const dynamic = "force-dynamic";
 
@@ -179,6 +180,20 @@ export default async function LoyaltyClientePage({
             </Field>
             <Field label="Puntos por visita" hint="Máximo una visita cada 20 h por persona.">
               <input name="puntosPorVisita" type="number" min={0} max={10000} defaultValue={programa?.puntosPorVisita ?? 10} className={inputCls} />
+            </Field>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Color de la tarjeta" hint="El de la marca del local: es el fondo de la tarjeta y del pase de Wallet.">
+              <input name="colorMarca" type="color" defaultValue={programa?.colorMarca ?? COLOR_MARCA_DEFAULT} className="h-10 w-full cursor-pointer rounded-lg border border-slate-300 bg-white p-1" />
+            </Field>
+            <Field label="Sello" hint="Lo que se estampa en cada visita.">
+              <select name="iconoSello" defaultValue={programa?.iconoSello ?? ICONO_SELLO_DEFAULT} className={inputCls}>
+                {ICONOS_SELLO.map((i) => (
+                  <option key={i} value={i}>
+                    {i}
+                  </option>
+                ))}
+              </select>
             </Field>
           </div>
           <SubmitButton>Guardar y actualizar Google Wallet</SubmitButton>

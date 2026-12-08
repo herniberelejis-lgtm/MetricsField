@@ -55,6 +55,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ codi
         nombreComercio: ctx.comercio.nombre,
         nombreCliente: persona.nombre,
         saldo,
+        colorMarca: ctx.programa.colorMarca,
         linkTarjeta: linkTarjeta(origen, codigo, membresia.id),
       },
       await assets(codigo),

@@ -4,6 +4,7 @@ import { sql } from "../sql";
 import type postgres from "postgres";
 import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalty } from "../types";
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloValido } from "../loyalty-sellos";
 
 // Capa de datos del módulo Loyalty. Vive en lib/db/ (no en lib/db.ts) porque
 // el brief original ya anticipó este split — a diferencia de lib/types.ts,
@@ -72,35 +73,72 @@ function mapPrograma(r: Record<string, unknown>): ProgramaLoyalty {
     puntosBienvenida: Number(r.puntos_bienvenida),
     puntosPorVisita: Number(r.puntos_por_visita),
     activo: Boolean(r.activo),
+    colorMarca: colorMarcaValido(r.color_marca) ?? COLOR_MARCA_DEFAULT,
+    iconoSello: iconoSelloValido(r.icono_sello) ? (r.icono_sello as string) : ICONO_SELLO_DEFAULT,
   };
+}
+
+/** Postgres 42703 = columna inexistente: la migración 017 todavía no se corrió. */
+function faltaColumna(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: string }).code === "42703";
 }
 
 /** El programa de fidelización de un comercio, o null si nunca se creó. */
 export async function getProgramaLoyalty(comercioId: string): Promise<ProgramaLoyalty | null> {
-  const rows = await sql`
-    SELECT comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
-           puntos_por_visita, activo
-    FROM programas_loyalty
-    WHERE comercio_id = ${comercioId}
-  `;
+  let rows;
+  try {
+    rows = await sql`
+      SELECT comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
+             puntos_por_visita, activo, color_marca, icono_sello
+      FROM programas_loyalty
+      WHERE comercio_id = ${comercioId}
+    `;
+  } catch (e) {
+    if (!faltaColumna(e)) throw e;
+    // Sin la migración 017 el club sigue andando, con el aspecto por defecto.
+    rows = await sql`
+      SELECT comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
+             puntos_por_visita, activo
+      FROM programas_loyalty
+      WHERE comercio_id = ${comercioId}
+    `;
+  }
   return rows.length === 0 ? null : mapPrograma(rows[0]);
 }
 
 export async function guardarProgramaLoyalty(
   comercioId: string,
-  datos: { puntosBienvenida: number; puntosPorVisita: number; activo: boolean },
+  datos: { puntosBienvenida: number; puntosPorVisita: number; activo: boolean; colorMarca: string; iconoSello: string },
 ): Promise<ProgramaLoyalty> {
-  const rows = await sql`
-    INSERT INTO programas_loyalty (comercio_id, puntos_bienvenida, puntos_por_visita, activo)
-    VALUES (${comercioId}, ${datos.puntosBienvenida}, ${datos.puntosPorVisita}, ${datos.activo})
-    ON CONFLICT (comercio_id) DO UPDATE SET
-      puntos_bienvenida = EXCLUDED.puntos_bienvenida,
-      puntos_por_visita = EXCLUDED.puntos_por_visita,
-      activo = EXCLUDED.activo,
-      actualizado_en = now()
-    RETURNING comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
-              puntos_por_visita, activo
-  `;
+  let rows;
+  try {
+    rows = await sql`
+      INSERT INTO programas_loyalty (comercio_id, puntos_bienvenida, puntos_por_visita, activo, color_marca, icono_sello)
+      VALUES (${comercioId}, ${datos.puntosBienvenida}, ${datos.puntosPorVisita}, ${datos.activo}, ${datos.colorMarca}, ${datos.iconoSello})
+      ON CONFLICT (comercio_id) DO UPDATE SET
+        puntos_bienvenida = EXCLUDED.puntos_bienvenida,
+        puntos_por_visita = EXCLUDED.puntos_por_visita,
+        activo = EXCLUDED.activo,
+        color_marca = EXCLUDED.color_marca,
+        icono_sello = EXCLUDED.icono_sello,
+        actualizado_en = now()
+      RETURNING comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
+                puntos_por_visita, activo, color_marca, icono_sello
+    `;
+  } catch (e) {
+    if (!faltaColumna(e)) throw e;
+    rows = await sql`
+      INSERT INTO programas_loyalty (comercio_id, puntos_bienvenida, puntos_por_visita, activo)
+      VALUES (${comercioId}, ${datos.puntosBienvenida}, ${datos.puntosPorVisita}, ${datos.activo})
+      ON CONFLICT (comercio_id) DO UPDATE SET
+        puntos_bienvenida = EXCLUDED.puntos_bienvenida,
+        puntos_por_visita = EXCLUDED.puntos_por_visita,
+        activo = EXCLUDED.activo,
+        actualizado_en = now()
+      RETURNING comercio_id, google_class_id, apple_pass_type_id, puntos_bienvenida,
+                puntos_por_visita, activo
+    `;
+  }
   return mapPrograma(rows[0]);
 }
 

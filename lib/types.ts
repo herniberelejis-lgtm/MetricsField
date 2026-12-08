@@ -287,6 +287,9 @@ export interface ProgramaLoyalty {
   /** Lo que suma cada visita (tap en el cartel), máx. una cada 20 h. */
   puntosPorVisita: number;
   activo: boolean;
+  /** Personalización de la tarjeta (migración 017): color #rrggbb y emoji del sello. */
+  colorMarca: string;
+  iconoSello: string;
 }
 
 /** Premio del catálogo de un comercio ("Café gratis" por 100 puntos). */

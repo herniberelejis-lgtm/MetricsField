@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
+import { calcularSellos } from "@/lib/loyalty-sellos";
 import { notFound } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
@@ -204,6 +206,8 @@ export default async function LoyaltyLandingPage({
     getMisionesCumplidas(membresia.id),
     getCanjePendiente(membresia.id),
   ]);
+  const beneficioMeta = [...beneficios].sort((a, b) => a.costoPuntos - b.costoPuntos)[0] ?? null;
+  const sellos = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: beneficioMeta?.costoPuntos ?? null });
   const esIphone = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
   const origen = await origenLoyalty();
   const urlResena = urlSegura(comercio.googleReviewUrl);
@@ -221,14 +225,19 @@ export default async function LoyaltyLandingPage({
         </p>
       )}
 
-      <section className="rounded-3xl bg-[#10131a] p-6 text-white shadow-lg">
-        <p className="text-sm text-white/60">{persona.nombre}</p>
-        <p className="mt-3 text-5xl font-bold tabular-nums">{saldo}</p>
-        <p className="text-sm text-white/60">puntos</p>
-        <p className="mt-4 text-xs text-white/50">
-          +{programa.puntosPorVisita} por cada visita · tocá el cartel del local con tu celular
-        </p>
-      </section>
+      <TarjetaSellos
+        nombreComercio={comercio.nombre}
+        nombreCliente={persona.nombre}
+        color={programa.colorMarca}
+        icono={programa.iconoSello}
+        logoSrc={comercio.tieneLogo ? `/api/loyalty/logo/${encodeURIComponent(comercio.id)}` : null}
+        sellos={sellos}
+        saldo={saldo}
+        nombreBeneficio={beneficioMeta?.nombre ?? null}
+      />
+      <p className="-mt-3 text-center text-xs text-slate-500">
+        +{programa.puntosPorVisita} {programa.puntosPorVisita === 1 ? "punto" : "puntos"} por cada visita · tocá el cartel del local con tu celular
+      </p>
 
       {walletGoogleConfigurado() && !esIphone && (
         <a
