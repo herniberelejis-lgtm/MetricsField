@@ -98,6 +98,16 @@ describe("generarPkpass", () => {
     expect(manifest["icon.png"]).toBe(crypto.createHash("sha1").update(iconFalso).digest("hex"));
   });
 
+  it("el dorso lleva el link a la tarjeta web cuando se lo pasan", async () => {
+    const link = "https://app.metricsfield.com/l/c1?m=abc";
+    const buf = await generarPkpass(
+      { serialNumber: "m1", nombreComercio: "Nemo Café", nombreCliente: "Julieta", saldo: 10, linkTarjeta: link },
+      { "icon.png": iconFalso }
+    );
+    const pass = JSON.parse(await (await JSZip.loadAsync(buf)).file("pass.json")!.async("string"));
+    expect(pass.storeCard.backFields[0].value).toBe(link);
+  });
+
   it("pass.json trae el saldo y el nombre del cliente correctos", async () => {
     const buf = await generarPkpass(
       { serialNumber: "m1", nombreComercio: "Nemo Café", nombreCliente: "Julieta Reyes", saldo: 250 },

@@ -23,6 +23,9 @@ export interface DatosPaseApple {
   nombreComercio: string;
   nombreCliente: string;
   saldo: number;
+  /** Link firmado "Ver mis puntos" (página web de la tarjeta). Va en el
+   * dorso del pase; opcional para no romper pases ya emitidos. */
+  linkTarjeta?: string;
 }
 
 /** icon.png (mínimo obligatorio por la spec de Apple) y opcionalmente
@@ -53,6 +56,10 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
     passTypeIdentifier: passTypeId,
     serialNumber: datos.serialNumber,
     organizationName: datos.nombreComercio,
+    logoText: datos.nombreComercio,
+    backgroundColor: "rgb(15, 23, 42)",
+    foregroundColor: "rgb(255, 255, 255)",
+    labelColor: "rgb(203, 213, 225)",
     description: `Tarjeta de fidelidad — ${datos.nombreComercio}`,
     // Pase estático (Fase A): sin webServiceURL ni authenticationToken, por
     // lo tanto Apple nunca intenta empujar actualizaciones — el saldo que
@@ -62,6 +69,9 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
       headerFields: [{ key: "puntos", label: "PUNTOS", value: String(datos.saldo) }],
       primaryFields: [{ key: "cliente", label: "MIEMBRO", value: datos.nombreCliente }],
       backFields: [
+        ...(datos.linkTarjeta
+          ? [{ key: "tarjeta", label: "Ver mis puntos y canjear", value: datos.linkTarjeta, attributedValue: `<a href='${datos.linkTarjeta}'>Abrir mi tarjeta</a>` }]
+          : []),
         {
           key: "info",
           label: "Sobre esta tarjeta",

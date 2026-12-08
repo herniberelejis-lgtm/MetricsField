@@ -10,6 +10,7 @@ import {
   loyaltyHabilitado,
   origenLoyalty,
   reflejarSaldoEnWallet,
+  walletAppleConfigurado,
   walletGoogleConfigurado,
 } from "@/lib/loyalty";
 import {
@@ -237,7 +238,15 @@ export default async function LoyaltyLandingPage({
           Guardar en Google Wallet
         </a>
       )}
-      {esIphone && (
+      {esIphone && walletAppleConfigurado() && (
+        <a
+          href={`/l/${encodeURIComponent(comercio.id)}/apple`}
+          className="flex w-full items-center justify-center gap-2 rounded-full bg-black px-5 py-3.5 text-base font-semibold text-white"
+        >
+          Agregar a Apple Wallet
+        </a>
+      )}
+      {esIphone && !walletAppleConfigurado() && (
         <p className="rounded-2xl bg-white/80 px-4 py-3 text-center text-sm text-slate-500">
           Apple Wallet llega pronto. Mientras tanto, guardá esta página en favoritos: es tu tarjeta.
         </p>
