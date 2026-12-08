@@ -13,7 +13,7 @@ const BRAND = "#2563eb";
 // se cuentan los toques y el destino se cambia desde MetricsField sin volver
 // a grabar. Después hay que BLOQUEAR el chip (ver BloquearChip): un chip sin
 // bloquear lo puede reescribir cualquiera con NFC Tools y desviar el cartel.
-export default function GrabarChip({ slug, titulo }: { slug: string; titulo: string }) {
+export default function GrabarChip({ slug, titulo, bloqueo = false }: { slug: string; titulo: string; bloqueo?: boolean }) {
   return (
     <section
       className="w-full max-w-md rounded-2xl bg-white px-5 py-6 sm:px-7"
@@ -41,7 +41,7 @@ export default function GrabarChip({ slug, titulo }: { slug: string; titulo: str
         />
       )}
 
-      <BloquearChip />
+      {bloqueo && <BloquearChip />}
 
       <ConsejosNfc />
     </section>
@@ -70,7 +70,7 @@ export function CopiarLinkPieza({ slug, nota = NOTA_VIDEO }: { slug: string; not
   return (
     <div className="mt-4 rounded-xl px-4 py-3.5" style={{ background: "#eef4ff" }}>
       <p className="text-[13.5px] font-medium" style={{ color: INK }}>
-        Grabá el link de tu pieza (obligatorio)
+        Grabá el link de tu pieza
       </p>
       <p className="mt-1 text-[12.5px]" style={{ color: INK_SOFT }}>
         {nota}
@@ -92,14 +92,15 @@ export function CopiarLinkPieza({ slug, nota = NOTA_VIDEO }: { slug: string; not
   );
 }
 
-/** Paso obligatorio después de grabar: sin bloquear, cualquiera con NFC Tools
+/** Paso recomendado después de grabar (solo en activaciones nuevas: a quien ya
+ * tiene su pieza andando no se le pide tocar nada): sin bloquear, cualquiera con NFC Tools
  * puede reescribir el chip y mandar el cartel a otro lado. El bloqueo de NFC
  * Tools es permanente — por eso el aviso de revisar el link antes. */
 export function BloquearChip() {
   return (
     <div className="mt-4 rounded-xl px-4 py-3.5" style={{ background: "#fff4e5" }}>
       <p className="text-[13.5px] font-medium" style={{ color: INK }}>
-        Último paso: bloqueá el chip
+        Último paso (recomendado): bloqueá el chip
       </p>
       <p className="mt-1 text-[12.5px]" style={{ color: INK_SOFT }}>
         Si no lo bloqueás, cualquier persona con una app de NFC puede cambiarle el link y desviar tu cartel. Con el chip bloqueado,
@@ -115,7 +116,8 @@ export function BloquearChip() {
         </li>
       </ol>
       <p className="mt-2 text-[12.5px]" style={{ color: INK_SOFT }}>
-        <b style={{ color: INK }}>Ojo:</b> el bloqueo no se puede deshacer. Revisá el link antes de bloquear.
+        <b style={{ color: INK }}>Ojo:</b> el bloqueo no se puede deshacer nunca más. Si el link está mal, ese chip queda inservible.
+        Si no estás seguro, saltá este paso: lo podemos blindar nosotros.
       </p>
     </div>
   );
