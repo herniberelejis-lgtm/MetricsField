@@ -436,7 +436,7 @@ function Listo({
           </p>
         )}
       </div>
-      <GrabarChip slug={slug} titulo="Ahora grabá el chip NFC" />
+      <GrabarChip slug={slug} titulo="Ahora grabá el chip NFC" bloqueo />
       <OfertaPrueba />
     </div>
   );
