@@ -55,7 +55,7 @@ import AnaliticaPortal from "@/components/portal/AnaliticaPortal";
 import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRango } from "./_lib";
 import PanelLoyalty from "./_components/PanelLoyalty";
 import { comercioConLoyalty, origenLoyalty } from "@/lib/loyalty";
-import { getCanjesRecientes, getMetricasLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -732,10 +732,12 @@ export default async function PortalPage({
   );
 
   if (loyalty) {
-    const [metricasLoyalty, sociosLoyalty, canjesLoyalty] = await Promise.all([
+    const [metricasLoyalty, sociosLoyalty, canjesLoyalty, beneficiosLoyalty, programaLoyalty] = await Promise.all([
       getMetricasLoyalty(activo.id),
       getSociosLoyalty(activo.id),
       getCanjesRecientes(activo.id),
+      getBeneficios(activo.id),
+      getProgramaLoyalty(activo.id),
     ]);
     panels.loyalty = (
       <PanelLoyalty
@@ -746,6 +748,8 @@ export default async function PortalPage({
         metricas={metricasLoyalty}
         socios={sociosLoyalty}
         canjes={canjesLoyalty}
+        beneficios={beneficiosLoyalty}
+        puntosPorVisita={programaLoyalty?.puntosPorVisita ?? 10}
       />
     );
   }

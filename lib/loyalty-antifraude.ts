@@ -16,6 +16,7 @@ export type TipoEventoLoyalty =
   | "mision_completada"
   | "canje_solicitado"
   | "canje_validado"
+  | "puntos_manuales"
   | "cooldown_bloqueado"
   | "baja";
 

@@ -1,5 +1,8 @@
 import { Card } from "@/components/ui";
 import ValidarCanje from "@/components/portal/ValidarCanje";
+import BeneficiosPanel from "@/components/portal/BeneficiosPanel";
+import SumarPuntos from "@/components/portal/SumarPuntos";
+import type { BeneficioLoyalty } from "@/lib/types";
 import type { CanjeReciente, MetricasLoyalty, SocioLoyalty } from "@/lib/db/loyalty";
 
 // Panel "Club de beneficios" (Loyalty): lo que el comercio nunca tuvo con
@@ -30,6 +33,8 @@ export default function PanelLoyalty({
   metricas,
   socios,
   canjes,
+  beneficios,
+  puntosPorVisita,
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -38,6 +43,8 @@ export default function PanelLoyalty({
   metricas: MetricasLoyalty;
   socios: SocioLoyalty[];
   canjes: CanjeReciente[];
+  beneficios: BeneficioLoyalty[];
+  puntosPorVisita: number;
 }) {
   const retorno =
     metricas.retorno30d.base > 0 ? `${Math.round((metricas.retorno30d.volvieron / metricas.retorno30d.base) * 100)}%` : "—";
@@ -70,6 +77,13 @@ export default function PanelLoyalty({
       </p>
 
       <Card variant="glass">
+        <p className="text-sm font-semibold text-slate-900">Beneficios</p>
+        <p className="mt-0.5 text-xs text-slate-500">
+          Lo que tus clientes pueden canjear con sus puntos. Podés cambiar el nombre y el costo cuando quieras: los canjes ya hechos no se alteran.
+        </p>
+        <BeneficiosPanel codigo={codigoAcceso} comercioId={comercioId} beneficios={beneficios} />
+      </Card>
+      <Card variant="glass">
         <p className="text-sm font-semibold text-slate-900">Link del club</p>
         <p className="mt-0.5 text-xs text-slate-500">
           Es lo que abre el cartel de fidelización de {nombreLocal}. Compartilo también por WhatsApp o redes.
@@ -82,7 +96,7 @@ export default function PanelLoyalty({
         {socios.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Todavía no se registró nadie.</p>
         ) : (
-          <table className="mt-3 w-full min-w-[32rem] text-sm">
+          <table className="mt-3 w-full min-w-[40rem] text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500">
                 <th className="pb-2 font-medium">Nombre</th>
@@ -90,6 +104,7 @@ export default function PanelLoyalty({
                 <th className="pb-2 font-medium">Puntos</th>
                 <th className="pb-2 font-medium">Última visita</th>
                 <th className="pb-2 font-medium">Promos</th>
+                <th className="pb-2 font-medium">Sumar puntos</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -100,6 +115,9 @@ export default function PanelLoyalty({
                   <td className="py-2 tabular-nums text-slate-900">{s.saldo}</td>
                   <td className="py-2 text-slate-600">{fecha(s.ultimaVisita)}</td>
                   <td className="py-2 text-slate-600">{s.aceptaMarketing ? "Sí" : "No"}</td>
+                  <td className="py-2">
+                    <SumarPuntos codigo={codigoAcceso} comercioId={comercioId} membresiaId={s.membresiaId} sugerido={puntosPorVisita} />
+                  </td>
                 </tr>
               ))}
             </tbody>
