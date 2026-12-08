@@ -38,6 +38,16 @@ export function walletGoogleConfigurado(): boolean {
   );
 }
 
+export function walletAppleConfigurado(): boolean {
+  return Boolean(
+    process.env.APPLE_TEAM_ID &&
+      process.env.APPLE_PASS_TYPE_ID &&
+      process.env.APPLE_PASS_CERT &&
+      process.env.APPLE_PASS_KEY &&
+      process.env.APPLE_WWDR_CERT,
+  );
+}
+
 /** Estados de cuenta en los que Loyalty no atiende: ni landing, ni sumar
  * puntos, ni canjes, ni logo público. */
 const ESTADOS_SIN_LOYALTY = new Set(["baja", "pausado"]);
