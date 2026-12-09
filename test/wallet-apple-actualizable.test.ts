@@ -39,17 +39,20 @@ describe("construirPassJson", () => {
     }
   });
 
-  it("con tira, el nombre y el progreso pasan debajo y el campo principal avisa el cambio", () => {
+  it("con tira no hay campos a la vista (el texto va dibujado en la imagen) y el contador avisa el cambio desde el dorso", () => {
     const j = construirPassJson({ ...datos, ...servicio, tira: true }) as { storeCard: Record<string, any[]> };
+    // Los campos de Apple usan la tipografía del sistema: el premio y cuánto falta van dentro de la imagen.
+    expect(j.storeCard.headerFields).toBeUndefined();
     expect(j.storeCard.primaryFields).toBeUndefined();
-    // Una sola fila de tres campos cortos: nombre a la izquierda, progreso al centro, premio a la derecha.
-    expect(j.storeCard.secondaryFields.map((f) => f.key)).toEqual(["cliente", "faltan"]);
-    expect(j.storeCard.secondaryFields[1]).toMatchObject({ label: "TE FALTAN", value: "5 sellos", textAlignment: "PKTextAlignmentCenter" });
-    expect(j.storeCard.auxiliaryFields).toHaveLength(1);
-    expect(j.storeCard.auxiliaryFields[0]).toMatchObject({ key: "premio", value: "Café gratis", textAlignment: "PKTextAlignmentRight" });
-    const principal = j.storeCard.headerFields[0];
-    expect(principal).toMatchObject({ key: "puntos", label: "SELLOS", value: "3 / 8" });
-    expect(principal.changeMessage).toContain("%@");
+    expect(j.storeCard.secondaryFields).toBeUndefined();
+    expect(j.storeCard.auxiliaryFields).toBeUndefined();
+    const progreso = j.storeCard.backFields[0];
+    expect(progreso).toMatchObject({ key: "progreso", label: "SELLOS", value: "3 / 8" });
+    expect(progreso.changeMessage).toContain("%@");
+    // El dorso conserva la explicación y, si hay link, el acceso a la tarjeta.
+    expect(j.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "info"]);
+    const conLink = construirPassJson({ ...datos, ...servicio, tira: true, linkTarjeta: "https://app.metricsfield.com/l/x" }) as { storeCard: Record<string, any[]> };
+    expect(conLink.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "tarjeta", "info"]);
   });
 
   it("sin tira conserva el formato anterior (nombre como campo principal)", () => {

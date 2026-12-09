@@ -10,7 +10,8 @@ import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
 import { generarPkpass } from "@/lib/wallet/apple";
 import { tokenPaseApple, urlServicioApple } from "@/lib/wallet/apple-servicio";
-import { barraPng, tiraPng } from "@/lib/wallet/tira";
+import { barraPng, tiraPng, ZONA_BAJO_TEXTO } from "@/lib/wallet/tira";
+import { componerTira, textoTiraPng } from "@/lib/wallet/texto-tira";
 
 // Arma el pase de Apple de una tarjeta con el estado de HOY. Lo usan dos
 // caminos: el botón "Agregar a Apple Wallet" y el servicio que le devuelve al
@@ -47,6 +48,17 @@ export function progresoDelPase(estado: EstadoSellos, saldo: number, costoPremio
   return { etiqueta: "PUNTOS", valor: "Sumás en cada visita" };
 }
 
+/** La frase de progreso que se dibuja en la imagen del pase, con la tipografía de la marca. */
+export function fraseDelPase(estado: EstadoSellos, saldo: number, costoPremio: number | null): string {
+  if (estado.modo === "sellos") {
+    if (estado.completa) return "¡Tarjeta completa! Canjeala en caja";
+    return estado.faltan === 1 ? "Te falta 1 sello" : `Te faltan ${estado.faltan} sellos`;
+  }
+  if (costoPremio && saldo >= costoPremio) return "¡Ya podés canjear tu premio!";
+  if (costoPremio) return `Te faltan ${costoPremio - saldo} puntos`;
+  return "Sumás puntos en cada visita";
+}
+
 export interface PaseApple {
   pkpass: Buffer;
   /** Última modificación del pase en milisegundos, o null si la base todavía no tiene la migración 025. */
@@ -77,17 +89,25 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   let conTira = false;
   if (estado.modo === "sellos" || premio) {
     try {
+      // El texto (premio y cuánto falta) va dibujado dentro de la imagen, con Montserrat: Apple no
+      // deja elegir la tipografía de los campos del pase. Arriba el texto, abajo los casilleros.
+      const texto = await textoTiraPng({
+        premio: premio?.nombre,
+        frase: fraseDelPase(estado, saldo, premio?.costoPuntos ?? null),
+        color: ctx.programa.colorMarca,
+      });
+      const color = ctx.programa.colorMarca;
+      let figura: (k: number) => Promise<Buffer>;
       if (estado.modo === "sellos") {
-        const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color: ctx.programa.colorMarca, icono: ctx.programa.iconoSello };
-        archivos["strip.png"] = await tiraPng(datos, 1);
-        archivos["strip@2x.png"] = await tiraPng(datos, 2);
-        archivos["strip@3x.png"] = await tiraPng(datos, 3);
+        const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color, icono: ctx.programa.iconoSello };
+        figura = (k) => tiraPng(datos, k, ZONA_BAJO_TEXTO);
       } else {
         // Premio muy caro para casilleros (más de 12 sellos): una barra hacia el premio.
         const avance = saldo / (premio?.costoPuntos || 1);
-        archivos["strip.png"] = await barraPng(avance, ctx.programa.colorMarca, 1);
-        archivos["strip@2x.png"] = await barraPng(avance, ctx.programa.colorMarca, 2);
-        archivos["strip@3x.png"] = await barraPng(avance, ctx.programa.colorMarca, 3);
+        figura = (k) => barraPng(avance, color, k, ZONA_BAJO_TEXTO);
+      }
+      for (const [nombre, k] of [["strip.png", 1], ["strip@2x.png", 2], ["strip@3x.png", 3]] as const) {
+        archivos[nombre] = await componerTira(await figura(k), texto, k);
       }
       conTira = true;
     } catch (e) {
