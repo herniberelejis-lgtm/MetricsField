@@ -116,6 +116,8 @@ export function construirNav({
         { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={18} /> },
       ]
     : [];
+  // Equipo: lo ve solo la dueña o el dueño con login de Google (la página decide si arma el panel).
+  const equipo: PortalNavEntry[] = [{ type: "leaf", id: "equipo", label: "Equipo", icon: <IconUsers size={18} /> }];
   return [
     { type: "leaf", id: "resumen", label: "Resumen", icon: <IconGrid size={18} /> },
     { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={18} /> },
@@ -148,5 +150,6 @@ export function construirNav({
       ],
     },
     ...loyalty,
+    ...equipo,
   ];
 }

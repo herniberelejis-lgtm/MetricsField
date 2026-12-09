@@ -56,6 +56,8 @@ import PortalShell, { type PortalNavEntry } from "@/components/portal/PortalShel
 import AnaliticaPortal from "@/components/portal/AnaliticaPortal";
 import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRango } from "./_lib";
 import PanelLoyalty from "./_components/PanelLoyalty";
+import EquipoPortal from "@/components/portal/EquipoPortal";
+import { getUsuariosPortal } from "@/lib/db";
 import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
@@ -116,7 +118,9 @@ export default async function PortalPage({
   // Rol de quien mira: la dueña o el dueño ve todo; un empleado, solo la Caja.
   // Sin gate de Google (portal que todavía abre solo con el código) rige lo de siempre.
   let rolPortal: RolPortal = "dueno";
+  let portalConLogin = false;
   if (await portalRequiereLoginGoogle(c.id)) {
+    portalConLogin = true;
     if (!(await tieneAccesoPortal(c.id))) {
       return <PortalGateGoogle codigo={codigo} error={google} />;
     }
@@ -873,6 +877,27 @@ export default async function PortalPage({
       detalleMensual={detalleMensual}
     />
   );
+
+  // Equipo: solo la dueña o el dueño con login de Google. Sin cuentas cargadas (portal que abre solo
+  // con el código) no se puede administrar desde acá: la primera la carga el equipo de MetricsField.
+  if (rolPortal === "dueno" && portalConLogin && emailSesion) {
+    const miembros = await getUsuariosPortal(c.id);
+    panels.equipo = (
+      <div className="mx-auto max-w-3xl space-y-4 px-1 py-2">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Equipo</h2>
+          <p className="mt-1 text-sm text-slate-600">Quién puede entrar a tu portal y qué ve cada uno. Cada persona entra con su propia cuenta de Google.</p>
+        </div>
+        <EquipoPortal
+          codigo={c.codigoAcceso}
+          comercioId={c.id}
+          miembros={miembros.map((m) => ({ email: m.email, nombre: m.nombre, rol: m.rol }))}
+          yo={emailSesion.trim().toLowerCase()}
+          linkPortal={`${await origenLoyalty()}/portal/${encodeURIComponent(c.codigoAcceso)}`}
+        />
+      </div>
+    );
+  }
 
   // El empleado solo recibe el panel de la Caja: lo demás ni se envía al navegador.
   const esEmpleado = rolPortal === "empleado";
