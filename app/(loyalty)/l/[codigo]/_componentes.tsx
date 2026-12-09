@@ -1,9 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState } from "react";
 import {
   accionPedirCanje,
-  accionReclamarMision,
   accionRegistrarse,
   accionUnirse,
   type EstadoFormulario,
@@ -100,49 +99,24 @@ export function FormularioUnirse({ comercioId, nombreComercio }: { comercioId: s
   );
 }
 
-/** Misión autodeclarada: abre el destino (Google, Instagram…) en otra
- * pestaña y suma los puntos. Se le cree a la persona, como hace la
- * competencia con la misma misión (ver §6 del doc de Loyalty). */
-export function BotonMision({
-  comercioId,
-  misionId,
-  url,
-  texto,
-  puntos,
-  cumplida,
-}: {
-  comercioId: string;
-  misionId: string;
-  url: string;
-  texto: string;
-  puntos: number;
-  cumplida: boolean;
-}) {
-  const [mensaje, setMensaje] = useState<string | null>(null);
-  const [pendiente, startTransition] = useTransition();
+/** Misión que confirma el cajero (reseña, redes): abre el destino (Google, Instagram…) y
+ * le recuerda a la persona que le muestre la pantalla al cajero. Tocar el botón NO suma
+ * puntos: los suma el cajero en la Caja, con su usuario, una sola vez por misión. */
+export function BotonMision({ url, texto, puntos, cumplida }: { url: string; texto: string; puntos: number; cumplida: boolean }) {
   if (cumplida) {
     return <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">✓ Hecha</span>;
   }
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
-      <button
-        type="button"
-        disabled={pendiente}
-        onClick={() => {
-          if (url) window.open(url, "_blank", "noopener,noreferrer");
-          const fd = new FormData();
-          fd.set("comercioId", comercioId);
-          fd.set("misionId", misionId);
-          startTransition(async () => {
-            const r = await accionReclamarMision(fd);
-            setMensaje(r.mensaje);
-          });
-        }}
-        className="rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white"
       >
         {texto} · +{puntos}
-      </button>
-      {mensaje && <span className="text-xs text-slate-500">{mensaje}</span>}
+      </a>
+      <span className="max-w-[12rem] text-right text-xs text-slate-500">Después mostrale esta pantalla al cajero para que te sume los puntos.</span>
     </div>
   );
 }

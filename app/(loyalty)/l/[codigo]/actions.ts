@@ -20,7 +20,6 @@ import {
   walletGoogleConfigurado,
 } from "@/lib/loyalty";
 import {
-  acreditarMision,
   acreditarReferido,
   calcularSaldo,
   crearCanje,
@@ -226,34 +225,6 @@ export async function accionUnirse(_previo: EstadoFormulario, fd: FormData): Pro
     return { error: mensajeDeError(e, "No pudimos crear tu tarjeta. Probá de nuevo.") };
   }
   redirect(`/l/${encodeURIComponent(comercioId)}?bienvenida=1`);
-}
-
-/** Misión autodeclarada (reseña, redes): se le cree, una vez por misión.
- * La de reseña premia OPINAR, nunca la calificación — la página manda al
- * mismo link público de Google que usa todo el mundo. */
-export async function accionReclamarMision(fd: FormData): Promise<{ ok: boolean; mensaje: string }> {
-  const comercioId = texto(fd, "comercioId", 120);
-  try {
-    await limitarIp("accion", 60);
-    const { comercio } = await contexto(comercioId);
-    const membresia = await membresiaDeLaSesion(comercio.id);
-    const mision = (await getMisiones(comercio.id, true)).find((m) => m.id === texto(fd, "misionId", 80));
-    if (!mision || mision.tipo === "referido") return { ok: false, mensaje: "Esa misión no está disponible." };
-    const r = await acreditarMision(membresia.id, mision);
-    if (r.aplicado) {
-      await registrarEventoLoyalty({
-        comercioId: comercio.id,
-        clienteFinalId: membresia.clienteFinalId,
-        tipo: "mision_completada",
-        detalle: `${mision.tipo}:${mision.id}`,
-      });
-      await reflejarSaldoEnWallet(membresia, r.saldo);
-    }
-    revalidatePath(`/l/${comercio.id}`);
-    return { ok: true, mensaje: r.aplicado ? `¡Sumaste ${mision.puntos} puntos!` : "Esta misión ya la cumpliste." };
-  } catch (e) {
-    return { ok: false, mensaje: mensajeDeError(e, "No se pudo sumar la misión.") };
-  }
 }
 
 export async function accionPedirCanje(_previo: EstadoFormulario, fd: FormData): Promise<EstadoFormulario> {

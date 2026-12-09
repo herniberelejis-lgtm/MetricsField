@@ -13,6 +13,7 @@ import { MSG_FALTA_023, setTienePagina } from "@/lib/db/pagina";
 import { planValido, serviciosDePlan } from "@/lib/servicios";
 import { urlSegura } from "@/lib/url";
 import { desactivarTarjetasDeCuenta, liberarTelefonoYTarjetas, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
+import { avisarDisenoAApple } from "@/lib/wallet/apple-aviso";
 import { normalizarTelefono } from "@/lib/loyalty-firma";
 import { resenasApiHabilitada } from "@/lib/google-reviews";
 import { probarEnvioEmail } from "@/lib/email";
@@ -181,6 +182,7 @@ export async function accionSubirLogoComercio(fd: FormData): Promise<void> {
     miniatura = null;
   }
   await db.guardarLogoComercio(id, datos, archivo.type, miniatura);
+  await avisarDisenoAApple(id);
   await auditar("subir_logo_comercio", id);
   revalidatePath(`/admin/clientes/${id}/editar`);
   redirect(`/admin/clientes/${id}/editar`);
@@ -190,6 +192,7 @@ export async function accionEliminarLogoComercio(fd: FormData): Promise<void> {
   await requireAdmin();
   const id = str(fd, "id");
   await db.eliminarLogoComercio(id);
+  await avisarDisenoAApple(id);
   await auditar("eliminar_logo_comercio", id);
   revalidatePath(`/admin/clientes/${id}/editar`);
   redirect(`/admin/clientes/${id}/editar`);

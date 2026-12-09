@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ActualizarSola from "@/components/loyalty/ActualizarSola";
 import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
 import QrSocio from "@/components/loyalty/QrSocio";
 import { calcularSellos } from "@/lib/loyalty-sellos";
@@ -203,6 +204,8 @@ export default async function LoyaltyLandingPage({
   return (
     <Pantalla>
       {encabezado}
+      {/* Si Google falló al emitir, cada visita lo reintenta: sin refresco periódico para no insistir. */}
+      <ActualizarSola intervaloMs={membresia.estadoGoogle === "error" ? 0 : 20_000} />
 
       {aviso && (
         <p
@@ -306,8 +309,6 @@ export default async function LoyaltyLandingPage({
                 <li key={m.id} className="flex items-center justify-between gap-3">
                   <p className="text-sm text-slate-700">{DESCRIPCION_MISION[m.tipo]}</p>
                   <BotonMision
-                    comercioId={comercio.id}
-                    misionId={m.id}
                     url={url}
                     texto={TEXTO_MISION[m.tipo]}
                     puntos={m.puntos}

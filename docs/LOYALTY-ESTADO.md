@@ -312,7 +312,7 @@ cuando esté todo lo de arriba (migraciones en la base de producción incluidas)
 |---|---|---|
 | Verificación del teléfono / "login de nuevo" | Cierra el último problema de seguridad y el caso "cambié de celular" | Tu decisión (sección 5) |
 | Apple Wallet (iPhone) | Sin esto, los iPhone no tienen tarjeta en Wallet | Cuenta Apple Developer (~99 USD/año) |
-| Actualización automática del pase de Apple | El pase de Apple muestra el saldo del momento | Apple Wallet primero |
+| Actualización automática del pase de Apple | **Hecha, falta probarla en un iPhone real**: sellos y diseño se actualizan solos (ver `docs/APPLE-ACTUALIZACION.md`) | Correr la migración 025 en Neon y borrar/volver a agregar los pases ya guardados |
 | Vencimiento / rotación del link de la tarjeta | Hoy no vence | Decisión: hay compromiso con los pases ya emitidos |
 | Antifraude nivel 2 (ubicación, etc.) | Solo si el fraude aparece como problema medido | Datos del piloto |
 | Modo offline en caja | Solo si algún comercio tiene mala conexión | Qué comercios se elijan |
@@ -381,11 +381,11 @@ promociones se le marca "No acepta" y la pantalla recuerda no escribirle publici
 ### Caja (mostrador) y su seguridad
 
 Pestaña **Caja** en `/portal/<código>`: entregar premios en dos pasos (consultar el código, ver de quién
-es y confirmar), sumar de 1 a 3 sellos por compra con buscador, y ver y deshacer lo de hoy.
+es y confirmar), sumar 1 o 2 sellos por compra con buscador, y ver y deshacer lo de hoy.
 
 Lo que protege la caja:
 
-- **Topes:** hasta 3 sellos por operación, 3 por socio por día y 300 por local por día, verificados
+- **Topes:** hasta 2 sellos por operación, 2 por socio por día y 300 por local por día, verificados
   dentro de la transacción con candados (diez cajeros a la vez no pueden pasarse del tope). Se cuentan
   netos de lo que se deshizo.
 - **Canje en dos pasos:** consultar no consume el código; el cajero ve cliente y premio antes de
@@ -443,3 +443,13 @@ Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se ada
 - **Equipo:** la dueña carga empleados desde "Equipo" del portal, y el equipo de MetricsField desde la misma pantalla del cliente. Un empleado ve solo la Caja, en cualquier plan.
 - **Un cliente nuevo con club** arranca con 1 visita = 1 sello y sin sellos de regalo al registrarse (la decisión de la bienvenida sigue abierta).
 - **Pruebas:** `test/servicios.test.ts`, `test/portal-nav.test.ts` y casos nuevos en `scripts/prueba-permisos.mjs` (solo club no recibe paneles de reseñas; sin sesión nadie cambia los servicios).
+
+## Misiones y tope de la Caja (diciembre 2026)
+
+- **Panel de misiones** en el portal de la dueña (Mi club → Misiones): crear, pausar y ver cuántos socios
+  cumplió cada una. Seguir en Instagram, TikTok, Facebook o YouTube (link validado), traer a un amigo y
+  opinar en Google (esta última nace pausada y pide leer el aviso de Google para activarla).
+- **El cajero confirma** las que no se comprueban solas, desde la Caja, al buscar o escanear al socio:
+  una sola vez por socio, a su nombre, con tope de 100 confirmaciones por día por local. El botón de la
+  tarjeta del cliente ya no suma puntos: abre el destino y le pide que le muestre la pantalla al cajero.
+- **Tope de sellos de la Caja:** 2 por operación y 2 por socio por día (antes 3).

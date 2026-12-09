@@ -71,7 +71,7 @@ export default function PanelCaja({
         <Card variant="glass">
           <h3 className="text-sm font-semibold text-slate-900">Sumar sellos por una compra</h3>
           <p className="mb-4 mt-0.5 text-xs text-slate-600">
-            Escaneá la tarjeta del socio (o buscalo por nombre) y sumale de 1 a 3 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
+            Escaneá la tarjeta del socio (o buscalo por nombre) y sumale 1 o 2 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
           </p>
           <CajaSellos codigo={codigoAcceso} comercioId={comercioId} />
         </Card>
@@ -92,7 +92,7 @@ export default function PanelCaja({
       <Card variant="glass">
         <h3 className="text-sm font-semibold text-slate-900">Cómo cuidamos tu caja</h3>
         <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
-          <li>Cada operación suma de 1 a 3 sellos. Tope por socio: {MAX_SELLOS_SOCIO_DIA} por día. Tope del local: {MAX_SELLOS_LOCAL_DIA} por día.</li>
+          <li>Cada operación suma 1 o 2 sellos. Tope por socio: {MAX_SELLOS_SOCIO_DIA} por día. Tope del local: {MAX_SELLOS_LOCAL_DIA} por día.</li>
           <li>Un código de canje sirve una sola vez, solo en tu local, y vence a los 15 minutos. Los códigos inválidos quedan anotados.</li>
           <li>Los sellos y los canjes no se editan: un error se corrige con un ajuste. El registro guarda la hora y quién lo hizo.</li>
           <li>El celular de los socios se muestra tapado en esta pantalla.</li>

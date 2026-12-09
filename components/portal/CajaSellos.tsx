@@ -2,12 +2,19 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { accionBuscarSociosPortal, accionEscanearSocioPortal, accionSumarSellosPortal, type ResultadoSumaCajaVista, type SocioCajaVista } from "@/app/portal/actions";
+import {
+  accionBuscarSociosPortal,
+  accionConfirmarMisionPortal,
+  accionEscanearSocioPortal,
+  accionSumarSellosPortal,
+  type ResultadoSumaCajaVista,
+  type SocioCajaVista,
+} from "@/app/portal/actions";
 import { MAX_SELLOS_POR_OPERACION } from "@/lib/loyalty-caja";
 import { btnPortal, btnPortalSec } from "@/components/ui";
 import CajaEscaner from "./CajaEscaner";
 
-// Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 a 3)
+// Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 o 2)
 // y se CONFIRMA. Cada operación lleva un identificador propio: un doble toque o un
 // reintento de red no suma dos veces. Los topes los pone el servidor, no esta pantalla.
 
@@ -22,11 +29,13 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
   const [error, setError] = useState<string | null>(null);
   const [confirmando, setConfirmando] = useState<{ socio: SocioCajaVista; sellos: number; operacion: string } | null>(null);
   const [resultado, setResultado] = useState<ResultadoSumaCajaVista | null>(null);
+  const [avisoMision, setAvisoMision] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ocupado, start] = useTransition();
 
   function buscar() {
     setError(null);
     setResultado(null);
+    setAvisoMision(null);
     setConfirmando(null);
     start(async () => {
       const r = await accionBuscarSociosPortal(codigo, comercioId, texto);
@@ -44,6 +53,7 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
   function escanear(leido: string) {
     setError(null);
     setResultado(null);
+    setAvisoMision(null);
     setConfirmando(null);
     setTexto("");
     start(async () => {
@@ -86,6 +96,10 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
           </p>
         )}
         {resultado && !resultado.ok && <p className="rounded-xl bg-[#FFF4E8] px-4 py-3 text-sm text-[#8A3F00]">{resultado.error}</p>}
+
+        {avisoMision && (
+          <p className={`rounded-xl px-4 py-3 text-sm ${avisoMision.ok ? "bg-[#EAF7F0] text-[#0B5E40]" : "bg-[#FFF4E8] text-[#8A3F00]"}`}>{avisoMision.texto}</p>
+        )}
 
         {socios && socios.length === 0 && <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">No encontramos a nadie con eso en tu club.</p>}
 
@@ -150,6 +164,41 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                           Cancelar
                         </button>
                       </div>
+                    </div>
+                  )}
+                  {s.misiones.length > 0 && !abierto && (
+                    <div className="mt-3 rounded-lg border border-[#D6D9DE] p-3">
+                      <p className="text-xs font-semibold text-slate-700">Misiones pendientes</p>
+                      <p className="text-xs text-slate-500">Confirmá solo si te muestra en su celular que ya lo hizo. Queda registrado con tu nombre.</p>
+                      <ul className="mt-2 space-y-2">
+                        {s.misiones.map((m) => (
+                          <li key={m.id} className="flex items-center justify-between gap-3">
+                            <span className="text-sm text-slate-800">
+                              {m.etiqueta} <span className="text-slate-500">· +{m.puntos}</span>
+                            </span>
+                            <button
+                              type="button"
+                              disabled={ocupado}
+                              className={btnPortalSec}
+                              aria-label={`Confirmar misión ${m.etiqueta} de ${s.nombre}`}
+                              onClick={() =>
+                                start(async () => {
+                                  const r = await accionConfirmarMisionPortal(codigo, comercioId, s.membresiaId, m.id);
+                                  setAvisoMision(r.ok ? { ok: true, texto: r.mensaje } : { ok: false, texto: r.error });
+                                  if (r.ok) {
+                                    setSocios((prev) =>
+                                      prev?.map((x) => (x.membresiaId === s.membresiaId ? { ...x, saldo: r.saldo, misiones: x.misiones.filter((y) => y.id !== m.id) } : x)) ?? prev,
+                                    );
+                                    router.refresh();
+                                  }
+                                })
+                              }
+                            >
+                              Confirmar
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                 </li>

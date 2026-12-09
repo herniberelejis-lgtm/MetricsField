@@ -6,6 +6,7 @@ import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalt
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
 import type { SocioSeguimiento } from "../loyalty-seguimiento";
 import { MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, MAX_RESULTADOS_BUSQUEDA, verificarTopes, type Consulta } from "../loyalty-caja";
+import { confirmaElCajero } from "../loyalty-misiones";
 import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "../loyalty-sellos";
 
 // Capa de datos del módulo Loyalty. Vive en lib/db/ (no en lib/db.ts) porque
@@ -222,15 +223,99 @@ export async function getMisiones(comercioId: string, soloActivas = false): Prom
 
 export async function crearMision(
   comercioId: string,
-  datos: { tipo: TipoMisionLoyalty; puntos: number; url: string },
+  datos: { tipo: TipoMisionLoyalty; puntos: number; url: string; activa?: boolean },
 ): Promise<void> {
   // Solo el referido se verifica solo (el amigo tiene que registrarse de
-  // verdad); reseña y redes son sistema de honor — ver §6 del doc.
+  // verdad); reseña y redes las confirma el cajero en la Caja.
   const verificacion = datos.tipo === "referido" ? "automatica" : "autodeclarada";
   await sql`
-    INSERT INTO misiones (id, comercio_id, tipo, puntos, verificacion, url)
-    VALUES (${crypto.randomUUID()}, ${comercioId}, ${datos.tipo}, ${datos.puntos}, ${verificacion}, ${datos.url})
+    INSERT INTO misiones (id, comercio_id, tipo, puntos, verificacion, url, activa)
+    VALUES (${crypto.randomUUID()}, ${comercioId}, ${datos.tipo}, ${datos.puntos}, ${verificacion}, ${datos.url}, ${datos.activa ?? true})
   `;
+}
+
+export async function contarMisiones(comercioId: string): Promise<number> {
+  const rows = await sql`SELECT count(*)::int AS n FROM misiones WHERE comercio_id = ${comercioId}`;
+  return Number(rows[0].n);
+}
+
+/** Cuántos socios cumplieron cada misión de ESTE local (las que pagó el cajero y los referidos). */
+export async function contarCumplimientosPorMision(comercioId: string): Promise<Map<string, number>> {
+  const rows = await sql`
+    SELECT mp.mision_id, count(*)::int AS n
+    FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+    WHERE m.comercio_id = ${comercioId} AND mp.mision_id IS NOT NULL AND mp.motivo IN ('mision', 'referido')
+    GROUP BY mp.mision_id`;
+  return new Map(rows.map((r) => [r.mision_id as string, Number(r.n)]));
+}
+
+/** Para cada socio, las misiones activas que confirma el cajero y todavía no cobró. */
+export async function getMisionesPendientesPorSocio(comercioId: string, membresiaIds: string[]): Promise<Map<string, MisionLoyalty[]>> {
+  const resultado = new Map<string, MisionLoyalty[]>();
+  if (membresiaIds.length === 0) return resultado;
+  const activas = (await getMisiones(comercioId, true)).filter((m) => confirmaElCajero(m.tipo));
+  if (activas.length === 0) return resultado;
+  // Solo socios de ESTE local: aunque quien llame pase un id de otro, no se le ofrecen misiones ajenas.
+  const propios = await sql`SELECT id FROM membresias WHERE comercio_id = ${comercioId} AND id IN ${sql(membresiaIds)}`;
+  const ids = propios.map((r) => r.id as string);
+  if (ids.length === 0) return resultado;
+  const filas = await sql`
+    SELECT membresia_id, mision_id FROM movimientos_puntos
+    WHERE membresia_id IN ${sql(ids)} AND motivo = 'mision' AND mision_id IS NOT NULL`;
+  const cobradas = new Map<string, Set<string>>();
+  for (const f of filas) {
+    const k = f.membresia_id as string;
+    if (!cobradas.has(k)) cobradas.set(k, new Set());
+    cobradas.get(k)!.add(f.mision_id as string);
+  }
+  for (const id of ids) resultado.set(id, activas.filter((m) => !cobradas.get(id)?.has(m.id)));
+  return resultado;
+}
+
+export type ResultadoMisionCaja =
+  | { ok: true; repetido: boolean; saldo: number; puntos: number; nombre: string }
+  | { ok: false; error: string };
+
+/** El cajero confirma una misión que no se puede comprobar sola (seguir en redes, opinar en Google).
+ * Una sola vez por socio (la clave de idempotencia lo garantiza aunque dos cajeros toquen a la vez),
+ * solo misiones ACTIVAS de ESTE local y a socios de ESTE local; queda registrado con quién la confirmó. */
+export async function acreditarMisionCaja(datos: {
+  comercioId: string;
+  membresiaId: string;
+  misionId: string;
+  actor: string;
+}): Promise<ResultadoMisionCaja> {
+  const { comercioId, membresiaId, misionId, actor } = datos;
+  try {
+    return await sql.begin(async (tx): Promise<ResultadoMisionCaja> => {
+      const mis = await tx`SELECT * FROM misiones WHERE id = ${misionId} AND comercio_id = ${comercioId}`;
+      if (mis.length === 0) return { ok: false, error: "Esa misión no es de este local." };
+      const mision = mapMision(mis[0]);
+      if (!mision.activa) return { ok: false, error: "Esa misión está pausada." };
+      if (!confirmaElCajero(mision.tipo)) return { ok: false, error: "Esa misión se acredita sola cuando el amigo se registra." };
+      const mem = await tx`
+        SELECT m.id, m.cliente_final_id, cf.nombre
+        FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+        WHERE m.id = ${membresiaId} AND m.comercio_id = ${comercioId}`;
+      if (mem.length === 0) return { ok: false, error: "No encontramos a ese socio en este local." };
+      await bloquearSaldo(tx, membresiaId);
+      const clave = `mision:${membresiaId}:${misionId}`;
+      const ya = await tx`SELECT 1 FROM movimientos_puntos WHERE idem_clave = ${clave}`;
+      if (ya.length === 0) {
+        await tx`
+          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, mision_id, idem_clave, actor)
+          VALUES (${membresiaId}, ${mision.puntos}, 'mision', ${misionId}, ${clave}, ${actor})`;
+        await tx`
+          INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle)
+          VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'mision_completada', ${`caja:${mision.tipo}:${mision.id}`})`;
+      }
+      const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+      return { ok: true, repetido: ya.length > 0, saldo: Number(s[0].saldo), puntos: mision.puntos, nombre: mem[0].nombre as string };
+    });
+  } catch (e) {
+    if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
+    throw e;
+  }
 }
 
 export async function setMisionActiva(comercioId: string, id: string, activa: boolean): Promise<void> {
@@ -500,19 +585,6 @@ export async function getMisionesCumplidas(membresiaId: string): Promise<Set<str
     WHERE membresia_id = ${membresiaId} AND motivo = 'mision' AND mision_id IS NOT NULL
   `;
   return new Set(rows.map((r) => r.mision_id as string));
-}
-
-export async function acreditarMision(
-  membresiaId: string,
-  mision: MisionLoyalty,
-): Promise<{ aplicado: boolean; saldo: number }> {
-  return registrarMovimiento({
-    membresiaId,
-    delta: mision.puntos,
-    motivo: "mision",
-    misionId: mision.id,
-    idemClave: `mision:${membresiaId}:${mision.id}`,
-  });
 }
 
 /** Premio al que trajo a un amigo: solo cuando el amigo es una persona
@@ -1081,7 +1153,7 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
   }
 }
 
-export type ResultadoDeshacer = { ok: true; repetido: boolean; saldo: number } | { ok: false; error: string };
+export type ResultadoDeshacer = { ok: true; repetido: boolean; saldo: number; membresiaId: string } | { ok: false; error: string };
 
 /** Deshace una suma por compra de HOY con un ajuste compensatorio (nunca borra ni edita el original). */
 export async function deshacerCompraCaja(datos: {
@@ -1112,14 +1184,14 @@ export async function deshacerCompraCaja(datos: {
       const saldo = Number(s[0].saldo);
       const claveIdem = `deshacer:${movimientoId}`;
       const ya = await tx`SELECT 1 FROM movimientos_puntos WHERE idem_clave = ${claveIdem}`;
-      if (ya.length > 0) return { ok: true, repetido: true, saldo };
+      if (ya.length > 0) return { ok: true, repetido: true, saldo, membresiaId };
       const delta = Number(mov.delta);
       if (saldo < delta) return { ok: false, error: "El socio ya usó esos sellos en un canje: no se puede deshacer." };
       await tx`
         INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
         VALUES (${membresiaId}, ${-delta}, 'ajuste_manual', ${claveIdem}, ${actor})`;
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mov.cliente_final_id as string}, 'compra_deshecha', ${`-${delta}`})`;
-      return { ok: true, repetido: false, saldo: saldo - delta };
+      return { ok: true, repetido: false, saldo: saldo - delta, membresiaId };
     });
   } catch (e) {
     if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };

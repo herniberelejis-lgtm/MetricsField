@@ -357,9 +357,26 @@ CREATE TABLE IF NOT EXISTS membresias (
   estado_google         TEXT NOT NULL DEFAULT 'pendiente',
   estado_apple          TEXT NOT NULL DEFAULT 'pendiente',
   creado_en             TIMESTAMPTZ NOT NULL DEFAULT now(),
+  apple_actualizado_en  TIMESTAMPTZ NOT NULL DEFAULT now(),  -- migración 025: última modificación del pase de Apple
   UNIQUE (cliente_final_id, comercio_id)
 );
 CREATE INDEX IF NOT EXISTS idx_membresias_comercio ON membresias(comercio_id);
+
+-- Migración 025: actualización automática del pase de Apple Wallet. Apple
+-- registra acá qué celulares tienen cada pase para poder avisarles cuando
+-- cambia el saldo o el diseño.
+CREATE TABLE IF NOT EXISTS apple_dispositivos (
+  dispositivo_id  TEXT PRIMARY KEY,
+  push_token      TEXT NOT NULL,
+  actualizado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS apple_registros (
+  dispositivo_id  TEXT NOT NULL REFERENCES apple_dispositivos(dispositivo_id) ON DELETE CASCADE,
+  membresia_id    TEXT NOT NULL REFERENCES membresias(id) ON DELETE CASCADE,
+  creado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (dispositivo_id, membresia_id)
+);
+CREATE INDEX IF NOT EXISTS idx_apple_registros_membresia ON apple_registros(membresia_id);
 
 CREATE TABLE IF NOT EXISTS misiones (
   id            TEXT PRIMARY KEY,
