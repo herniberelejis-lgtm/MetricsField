@@ -16,7 +16,7 @@ const cabecerasSeguridad = [
 
 // Páginas del sitio público (las mismas que reescribe rewrites() más abajo)
 // y del producto, para mandar cada una a su dominio.
-const RUTAS_SITIO = ["/reputacion", "/retail", "/loyalty", "/herramientas", "/guias", "/guias/:slug([a-z0-9-]+)"];
+const RUTAS_SITIO = ["/reputacion", "/loyalty", "/herramientas", "/guias", "/guias/:slug([a-z0-9-]+)"];
 const RUTAS_PRODUCTO = ["/login", "/admin", "/admin/:path*", "/portal/:path*", "/t/:path*", "/baja"];
 
 const nextConfig: NextConfig = {
@@ -43,6 +43,10 @@ const nextConfig: NextConfig = {
         destination: "https://app.metricsfield.com/:path*",
         permanent: true,
       },
+      // La landing ya no habla de Retail ni de Mercado Libre: las URLs viejas
+      // van al inicio. Temporal (307) para poder volver sin un 308 cacheado.
+      { source: "/retail", destination: "/", permanent: false },
+      { source: "/guias/rentabilidad-real-mercado-libre", destination: "/guias", permanent: false },
       {
         source: "/",
         has: [{ type: "host", value: "app.metricsfield.com" }],
@@ -102,7 +106,7 @@ const nextConfig: NextConfig = {
         },
         // El resto del sitio público (scripts/landing/generar.mjs): una
         // página por vertical, las calculadoras de Intel y las guías.
-        ...["reputacion", "retail", "loyalty", "herramientas", "guias"].map((p) => ({
+        ...["reputacion", "loyalty", "herramientas", "guias"].map((p) => ({
           source: `/${p}`,
           destination: `/landing/${p}/index.html`,
         })),

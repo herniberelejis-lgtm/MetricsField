@@ -1,7 +1,7 @@
 // Imágenes de las soluciones de la home (una por producto) y la del panel
 // para la sección de Intel. Salen de lo que ya existe, sin fotos de stock:
 //   - Sección de Intel: recorte de una captura real del panel (toques por día).
-//   - Reviews, Retail, Loyalty e Intel (producto): la escena ilustrada de cada demo
+//   - Reviews, Loyalty e Intel (producto): la escena ilustrada de cada demo
 //     (scripts/landing/demos.mjs), fotografiada desde las páginas generadas
 //     con JavaScript apagado (así se ve el estado final, sin animación).
 //
@@ -59,7 +59,6 @@ await pagina.route("**/*", (r) => {
 });
 for (const [nombre, ruta, escena] of [
   ["reviews", "reputacion", "rep-panel"],
-  ["retail", "retail", "ret-cascada"],
   ["loyalty", "loyalty", "loy-alta"],
   ["intel", "herramientas", "int-cuenta"],
 ]) {

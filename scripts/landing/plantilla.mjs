@@ -6,7 +6,6 @@ import { readFileSync } from "node:fs";
 
 export const SITIO = "https://metricsfield.com";
 export const WA = "https://wa.me/5493515191716";
-export const RETAIL_APP = "https://retail.metricsfield.com";
 export const VERSION = "20261030";
 // Logo horizontal (public/brand/logo-horizontal.svg, 5057×982) a 32 px de alto.
 const LOGO_W = 165;
@@ -48,7 +47,6 @@ export const ORGANIZACION = {
     "SEO local",
     "Posicionamiento web",
     "GEO (optimización para motores generativos)",
-    "Rentabilidad en Mercado Libre",
     "Fidelización de clientes",
     "Tarjetas de fidelidad en Google Wallet",
     "Clientes recurrentes",
@@ -60,8 +58,7 @@ export const ORGANIZACION = {
 const NAV = [
   ["/reputacion", "Reseñas"],
   ["/loyalty", "Club"],
-  ["/#carta", "Carta y links"],
-  ["/retail", "Retail"],
+  ["/#carta", "Menú y linktree"],
   ["/herramientas", "Herramientas"],
   ["/guias", "Guías"],
 ];
@@ -182,12 +179,12 @@ function pie() {
         <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal-blanco.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}"></a>
         <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Para que te elijan y para que vuelvan. Software para comercios de Argentina, hecho en Córdoba.</p>
       </div>
-      <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Carta y links</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a><a href="/retail">Retail · Mercado Libre</a></div>
+      <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Menú y linktree</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a></div>
       <div><h2>Guías</h2><a href="/guias/como-conseguir-resenas-en-google">Reseñas en Google</a><a href="/guias/posicionamiento-en-google-maps">Google Maps</a><a href="/guias/seo-local-posicionamiento-web">SEO local</a><a href="/guias/geo-aparecer-en-respuestas-de-ia">GEO e IA</a><a href="/guias">Todas las guías</a></div>
-      <div><h2>Más guías</h2><a href="/guias/rentabilidad-real-mercado-libre">Rentabilidad en Mercado Libre</a><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
+      <div><h2>Más guías</h2><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
       <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 519-1716</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
     </div>
-    <p class="legal">MetricsField · Córdoba, Argentina · info@metricsfield.com<br><br>MetricsField no está afiliado con Google LLC, Apple Inc. ni Mercado Libre S.R.L. Google, Google Maps, Google Business Profile, Google Wallet, Apple Wallet y Mercado Libre son marcas de sus respectivos titulares.</p>
+    <p class="legal">MetricsField · Córdoba, Argentina · info@metricsfield.com<br><br>MetricsField no está afiliado con Google LLC, Apple Inc. Google, Google Maps, Google Business Profile, Google Wallet, y Apple Wallet son marcas de sus respectivos titulares.</p>
   </div>
 </footer>`;
 }
@@ -203,16 +200,6 @@ export const CALCS = {
   <label>Calificación que querés ver<select name="objetivo"><option value="4.5">4,5 ★</option><option value="4.6">4,6 ★</option><option value="4.7" selected>4,7 ★</option><option value="4.8">4,8 ★</option><option value="4.9">4,9 ★</option></select></label>
   <div class="resultado" data-salida aria-live="polite"><span class="grande">—</span><p>Completá los datos para ver el resultado.</p></div>
   <p class="nota" id="calc-resenas-n">Google redondea a un decimal: para ver 4,7 alcanza con llegar a 4,65 de promedio.</p>
-</form>`,
-  ml: `<form class="calc" data-calc="ml" aria-labelledby="calc-ml-t">
-  <h3 id="calc-ml-t">¿Cuánto ganás de verdad por venta en Mercado Libre?</h3>
-  <p class="desc">Precio menos comisión, cargo fijo, envío, publicidad, impuestos y costo.</p>
-  <div class="fila"><label>Precio de venta ($)<input name="precio" inputmode="decimal" value="45000"></label><label>Costo del producto ($)<input name="costo" inputmode="decimal" value="21000"></label></div>
-  <div class="fila"><label>Comisión (%)<input name="comision" inputmode="decimal" value="14"></label><label>Cargo fijo ($)<input name="fijo" inputmode="decimal" value="0"></label></div>
-  <div class="fila"><label>Envío a tu cargo ($)<input name="envio" inputmode="decimal" value="3800"></label><label>Publicidad por venta ($)<input name="ads" inputmode="decimal" value="1500"></label></div>
-  <label>Impuestos y retenciones (% del precio)<input name="impuestos" inputmode="decimal" value="4"></label>
-  <div class="resultado" data-salida aria-live="polite"><span class="grande">—</span><p>Completá los datos para ver el resultado.</p></div>
-  <p class="nota">Los valores de ejemplo son ilustrativos: la comisión cambia según la categoría y el tipo de publicación. Usá los de tu cuenta.</p>
 </form>`,
   cliente: `<form class="calc" data-calc="cliente" aria-labelledby="calc-cliente-t">
   <h3 id="calc-cliente-t">¿Cuánto vale un cliente que vuelve?</h3>

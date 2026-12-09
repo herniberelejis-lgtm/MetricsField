@@ -37,7 +37,7 @@ const PROTEGIDAS = /^\/admin(\/|$)/;
 const HOSTS_LANDING = new Set(["metricsfield.com", "www.metricsfield.com"]);
 // Páginas del sitio público (verticales, Intel y guías): también son HTML
 // estático de public/landing/, servidas por rewrite en cualquier dominio.
-const RUTAS_LANDING = /^\/(reputacion|retail|loyalty|herramientas|guias)(\/[a-z0-9-]+)?\/?$/;
+const RUTAS_LANDING = /^\/(reputacion|loyalty|herramientas|guias)(\/[a-z0-9-]+)?\/?$/;
 
 function esLanding(req: NextRequest): boolean {
   const { pathname } = req.nextUrl;
