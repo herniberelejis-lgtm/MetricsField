@@ -4,7 +4,7 @@ import { sql } from "../sql";
 import type postgres from "postgres";
 import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalty } from "../types";
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
-import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloValido } from "../loyalty-sellos";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "../loyalty-sellos";
 
 // Capa de datos del módulo Loyalty. Vive en lib/db/ (no en lib/db.ts) porque
 // el brief original ya anticipó este split — a diferencia de lib/types.ts,
@@ -74,7 +74,7 @@ function mapPrograma(r: Record<string, unknown>): ProgramaLoyalty {
     puntosPorVisita: Number(r.puntos_por_visita),
     activo: Boolean(r.activo),
     colorMarca: colorMarcaValido(r.color_marca) ?? COLOR_MARCA_DEFAULT,
-    iconoSello: iconoSelloValido(r.icono_sello) ? (r.icono_sello as string) : ICONO_SELLO_DEFAULT,
+    iconoSello: normalizarIconoSello(r.icono_sello) ?? ICONO_SELLO_DEFAULT,
   };
 }
 

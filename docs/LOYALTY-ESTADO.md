@@ -333,3 +333,27 @@ cuando esté todo lo de arriba (migraciones en la base de producción incluidas)
 - Pruebas: `test/loyalty-*.test.ts`, `scripts/prueba-permisos.mjs`
 - Reporte del audit: en el scratchpad de la sesión,
   `security-audit/MetricsField/run-2/REPORT.md`
+
+
+---
+
+## Actualización 09/12/2026 — constructor de tarjeta del dueño
+
+Dentro del portal de cada comercio (`/portal/<código>`, pestaña **Tarjeta del club**) el
+dueño ahora arma su propia tarjeta sin pasar por el equipo:
+
+- **Imagen:** sube o cambia el logo (PNG/JPG/WEBP hasta 2 MB; el formato se verifica por los
+  bytes del archivo), elige color y sello (íconos de línea, sin emojis).
+- **Premio:** nombre, cuántos sellos hacen falta (2 a 12) y sellos de regalo al registrarse.
+  Modelo: 1 visita = 1 sello = 1 punto. El premio de la meta es el beneficio activo más barato.
+- **Vista previa en vivo** de la tarjeta web, con un deslizador para verla con N sellos.
+- **Probar:** lista de lo que falta (premio, logo, cartel que lleve al club, Google Wallet,
+  Apple Wallet) y el código QR de cada pieza para registrarse como cliente desde el celular.
+- Al guardar se actualiza la clase de Google Wallet; si Google falla, queda guardado en la
+  base y se avisa.
+
+Sin cambios de esquema nuevos (la migración 017 ya está corrida; ahora también está en
+`db/schema.sql`). Los emojis guardados antes se siguen entendiendo.
+
+**Falta para Apple Wallet:** el Pass Type ID y los certificados (variables `APPLE_*`), probar un
+pase real en un iPhone y, después, la tira de sellos dentro del pase.

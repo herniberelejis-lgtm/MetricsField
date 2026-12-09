@@ -1,4 +1,5 @@
 import { colorSobre, type EstadoSellos } from "@/lib/loyalty-sellos";
+import SelloIcono from "./SelloIcono";
 
 // La tarjeta que ve el cliente final: el logo y el color del local, un cuadro
 // de sellos que se va llenando y una sola frase que dice cuánto falta. Es
@@ -68,7 +69,7 @@ export default function TarjetaSellos({
               return (
                 <li
                   key={i}
-                  className="flex aspect-square items-center justify-center rounded-full text-xl"
+                  className="flex aspect-square items-center justify-center rounded-full text-[1.35rem]"
                   style={
                     lleno
                       ? { background: texto, color }
@@ -76,7 +77,7 @@ export default function TarjetaSellos({
                   }
                   aria-label={lleno ? "Sello conseguido" : "Sello pendiente"}
                 >
-                  {lleno ? <span aria-hidden>{icono}</span> : <span aria-hidden className="text-sm font-semibold" style={{ color: suave }}>{i + 1}</span>}
+                  {lleno ? <SelloIcono id={icono} /> : <span aria-hidden className="text-sm font-semibold" style={{ color: suave }}>{i + 1}</span>}
                 </li>
               );
             })}

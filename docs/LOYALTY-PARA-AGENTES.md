@@ -321,6 +321,7 @@ creer que pasó.
 | Configurar el club, beneficios y misiones (equipo) | `app/admin/clientes/[id]/loyalty/page.tsx` + acciones en `app/actions.ts` |
 | Liberar un teléfono | `accionLiberarTelefonoLoyalty` en `app/actions.ts` |
 | Validar canjes y ver socios y métricas (comercio) | `app/portal/[codigo]/_components/PanelLoyalty.tsx` + `app/portal/actions.ts` |
+| Que el dueño arme su tarjeta (color, sello, premio, meta, logo) y la pruebe | `app/portal/[codigo]/_components/PanelTarjeta.tsx`, `components/portal/ConstructorTarjeta.tsx` y las acciones `accionGuardarTarjetaPortal` / `accionSubirLogoPortal` en `app/portal/actions.ts`. Reglas puras en `lib/loyalty-panel.ts` y `lib/loyalty-sellos.ts` |
 | Diagnosticar Google Wallet | `app/admin/wallet-prueba/` |
 | Agregar una tabla o columna | Un `.sql` nuevo en `db/migrations/` **y** `db/schema.sql` |
 

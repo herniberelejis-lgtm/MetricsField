@@ -339,7 +339,9 @@ CREATE TABLE IF NOT EXISTS programas_loyalty (
   puntos_por_visita    INTEGER NOT NULL DEFAULT 10,   -- máx. una visita cada 20 h por persona y comercio
   activo               BOOLEAN NOT NULL DEFAULT TRUE,
   creado_en            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now()
+  actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  color_marca          TEXT NOT NULL DEFAULT '#10131a',  -- migración 017: color de la tarjeta (#rrggbb)
+  icono_sello          TEXT NOT NULL DEFAULT '⭐'        -- migración 017: id del sello (o un emoji viejo, que el código entiende)
 );
 
 CREATE TABLE IF NOT EXISTS membresias (

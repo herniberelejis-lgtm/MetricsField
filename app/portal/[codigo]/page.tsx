@@ -9,6 +9,7 @@ import {
   getTapsPorHoraSemana,
   getPiezaMasUsadaSemana,
   getLinks,
+  getLogoActualizadoEn,
   getChecklist,
   getAudits,
   getResenas,
@@ -54,8 +55,10 @@ import PortalShell, { type PortalNavEntry } from "@/components/portal/PortalShel
 import AnaliticaPortal from "@/components/portal/AnaliticaPortal";
 import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRango } from "./_lib";
 import PanelLoyalty from "./_components/PanelLoyalty";
-import { comercioConLoyalty, origenLoyalty } from "@/lib/loyalty";
-import { getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
+import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
+import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
+import { contarTarjetasConError, getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -739,6 +742,54 @@ export default async function PortalPage({
       getBeneficios(activo.id),
       getProgramaLoyalty(activo.id),
     ]);
+    // Tarjeta del club (constructor + prueba). El premio de la meta es el
+    // beneficio activo más barato; sin ninguno se ofrece un borrador.
+    const activosLoyalty = beneficiosLoyalty.filter((b) => b.activo).sort((a, b) => a.costoPuntos - b.costoPuntos);
+    const principal = activosLoyalty[0] ?? null;
+    const prog = programaLoyalty ?? loyalty.programa;
+    const [versionLogo, erroresTarjeta] = await Promise.all([getLogoActualizadoEn(activo.id), contarTarjetasConError(activo.id).catch(() => 0)]);
+    const origen = await origenLoyalty();
+    const cartelesPrueba: CartelPrueba[] = await Promise.all(
+      links
+        .filter((l) => l.activo && l.destino === "loyalty")
+        .slice(0, 4)
+        .map(async (l) => {
+          const url = urlPublicaDeTap(l.id, origen);
+          const png = await generarQrPng(url).catch(() => null);
+          return {
+            id: l.id,
+            etiqueta: l.etiqueta,
+            soporte: l.tipo === "nfc" ? "Chip NFC" : l.tipo === "qr" ? "Código QR" : "NFC y QR",
+            url,
+            qr: png ? `data:image/png;base64,${png.toString("base64")}` : null,
+          };
+        }),
+    );
+    panels.tarjeta = (
+      <PanelTarjeta
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        nombreLocal={activo.nombre}
+        linkClub={`${origen}/l/${encodeURIComponent(activo.id)}`}
+        inicial={{
+          color: prog.colorMarca,
+          icono: prog.iconoSello,
+          premio: principal?.nombre ?? "",
+          sellosMeta: principal ? Math.min(12, Math.max(2, Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)))) : 8,
+          sellosBienvenida: Math.min(11, Math.floor(prog.puntosBienvenida / Math.max(1, prog.puntosPorVisita))),
+        }}
+        puntosPorVisita={prog.puntosPorVisita}
+        tieneLogo={loyalty.comercio.tieneLogo}
+        logoSrc={loyalty.comercio.tieneLogo ? `/api/loyalty/logo/${encodeURIComponent(activo.id)}?v=${versionLogo ?? 0}` : null}
+        tienePremio={Boolean(principal)}
+        googleConectado={walletGoogleConfigurado()}
+        claseGoogle={Boolean(prog.googleClassId)}
+        appleListo={walletAppleConfigurado()}
+        tarjetasConError={erroresTarjeta}
+        carteles={cartelesPrueba}
+      />
+    );
+
     panels.loyalty = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}

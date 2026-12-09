@@ -109,7 +109,10 @@ export function construirNav({
   conLoyalty?: boolean;
 }): PortalNavEntry[] {
   const loyalty: PortalNavEntry[] = conLoyalty
-    ? [{ type: "leaf", id: "loyalty", label: "Club de beneficios", icon: <IconUsers size={18} /> }]
+    ? [
+        { type: "leaf", id: "loyalty", label: "Club de beneficios", icon: <IconUsers size={18} /> },
+        { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={18} /> },
+      ]
     : [];
   return [
     { type: "leaf", id: "resumen", label: "Resumen", icon: <IconGrid size={18} /> },
