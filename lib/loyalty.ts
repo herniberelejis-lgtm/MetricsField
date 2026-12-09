@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { origenCanonico } from "./google-oauth";
-import { claveLoyalty, crearTokenTarjeta } from "./loyalty-firma";
+import { claveLoyalty, crearCodigoSocio, crearTokenTarjeta } from "./loyalty-firma";
 import {
   getComercioLoyalty,
   getObjetosGoogleDeCuenta,
@@ -88,11 +88,12 @@ export function linkTarjeta(origen: string, comercioId: string, membresiaId: str
 /** Crea (o actualiza) la LoyaltyClass del comercio en Google y guarda su id.
  * Se llama al guardar el programa en el panel y, por las dudas, antes de
  * emitir la primera tarjeta. */
-export async function sincronizarClaseGoogle(comercio: ComercioLoyalty): Promise<string> {
+export async function sincronizarClaseGoogle(comercio: ComercioLoyalty, colorMarca?: string): Promise<string> {
   const classId = await crearClase({
     id: comercio.id,
     nombre: comercio.nombre,
     logoUrl: urlLogoTarjeta(comercio.id, comercio.tieneLogo),
+    colorHex: colorMarca,
   });
   await setGoogleClassId(comercio.id, classId);
   return classId;
@@ -111,13 +112,14 @@ export async function emitirTarjetaGoogle(datos: {
 }): Promise<{ classId: string; objectId: string } | null> {
   if (!walletGoogleConfigurado()) return null;
   try {
-    const classId = datos.programa.googleClassId || (await sincronizarClaseGoogle(datos.comercio));
+    const classId = datos.programa.googleClassId || (await sincronizarClaseGoogle(datos.comercio, datos.programa.colorMarca));
     const objectId = await crearOActualizarObjeto({
       classId,
       membresiaId: datos.membresia.id,
       nombreCliente: datos.nombreCliente,
       saldo: datos.saldo,
       linkTarjeta: linkTarjeta(datos.origen, datos.comercio.id, datos.membresia.id),
+      codigoSocio: crearCodigoSocio(datos.membresia.id),
     });
     await marcarEstadoGoogle(datos.membresia.id, "emitido", objectId);
     return { classId, objectId };

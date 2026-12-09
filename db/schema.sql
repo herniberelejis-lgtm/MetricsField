@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS comercios (
   resenas_sync_en          TIMESTAMPTZ,                -- última sincronización de reseñas vía Google Reviews API
   email_notificaciones     TEXT NOT NULL DEFAULT '',   -- a dónde mandar la alerta de reseña mala y el resumen mensual; vacío = no se manda nada
   tiene_loyalty            BOOLEAN NOT NULL DEFAULT FALSE, -- entitlement del módulo Loyalty — un comercio puede ser Reviews-only, Loyalty-only o pack
+  tiene_resenas            BOOLEAN NOT NULL DEFAULT TRUE,  -- servicio de reseñas (migración 022): con tiene_loyalty define si es solo reseñas, solo club o los dos
   lat                      NUMERIC,                    -- para el control de geolocalización blanda de Loyalty (ver eventos_loyalty)
   lng                      NUMERIC,
   -- Multi-sucursal: NULL = esta fila es una cuenta (comportamiento de
@@ -68,6 +69,8 @@ CREATE TABLE IF NOT EXISTS portal_usuarios (
   email        TEXT NOT NULL,
   nombre       TEXT NOT NULL DEFAULT '',
   creado_en    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- 'dueno' ve todo; 'empleado' solo opera la Caja (migración 021).
+  rol          TEXT NOT NULL DEFAULT 'dueno' CHECK (rol IN ('dueno', 'empleado')),
   PRIMARY KEY (comercio_id, email)
 );
 
@@ -339,7 +342,9 @@ CREATE TABLE IF NOT EXISTS programas_loyalty (
   puntos_por_visita    INTEGER NOT NULL DEFAULT 10,   -- máx. una visita cada 20 h por persona y comercio
   activo               BOOLEAN NOT NULL DEFAULT TRUE,
   creado_en            TIMESTAMPTZ NOT NULL DEFAULT now(),
-  actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now()
+  actualizado_en       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  color_marca          TEXT NOT NULL DEFAULT '#10131a',  -- migración 017: color de la tarjeta (#rrggbb)
+  icono_sello          TEXT NOT NULL DEFAULT '⭐'        -- migración 017: id del sello (o un emoji viejo, que el código entiende)
 );
 
 CREATE TABLE IF NOT EXISTS membresias (
@@ -385,9 +390,23 @@ CREATE TABLE IF NOT EXISTS movimientos_puntos (
   motivo        TEXT NOT NULL,
   mision_id     TEXT REFERENCES misiones(id) ON DELETE SET NULL,
   idem_clave    TEXT NOT NULL UNIQUE,
-  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actor         TEXT NOT NULL DEFAULT ''   -- migración 018: quién hizo el movimiento (mail o "código del portal")
 );
 CREATE INDEX IF NOT EXISTS idx_movimientos_membresia ON movimientos_puntos(membresia_id, creado_en);
+
+-- Migración 018: el libro de puntos no se edita (un error se corrige con un movimiento
+-- compensatorio). Solo se bloquea UPDATE; el borrado por cascada de una baja sigue andando.
+CREATE OR REPLACE FUNCTION movimientos_puntos_sin_edicion() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'movimientos_puntos no se edita: corregí con un movimiento compensatorio (ajuste_manual)';
+END
+$$;
+DROP TRIGGER IF EXISTS trg_movimientos_puntos_sin_edicion ON movimientos_puntos;
+CREATE TRIGGER trg_movimientos_puntos_sin_edicion
+  BEFORE UPDATE ON movimientos_puntos
+  FOR EACH ROW EXECUTE FUNCTION movimientos_puntos_sin_edicion();
 CREATE INDEX IF NOT EXISTS idx_movimientos_mision ON movimientos_puntos(membresia_id, mision_id) WHERE mision_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS canjes (

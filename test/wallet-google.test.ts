@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import crypto from "node:crypto";
-import { generarLinkGuardar } from "@/lib/wallet/google";
+import { cuerpoClase, generarLinkGuardar } from "@/lib/wallet/google";
 
 // generarLinkGuardar es la única función de este módulo que no pega a la
 // red (crearClase/crearOActualizarObjeto sí, contra la Issuer API real) —
@@ -91,5 +91,36 @@ describe("con credenciales de prueba", () => {
     verificador.update(`${encabezado}.${cuerpo}`);
     const firmaBuf = Buffer.from(firma, "base64url");
     expect(verificador.verify(publicKey, firmaBuf)).toBe(true);
+  });
+
+  it("el pase lleva el QR del socio (lo que escanea el local) y sin código no lleva ninguno", () => {
+    const base = { classId: "3388000000012345.nemo-cafe", objectId: "3388000000012345.membresia-1", nombreCliente: "Julieta", saldo: 1 };
+    const leer = (link: string) => JSON.parse(Buffer.from(link.split("/save/")[1].split(".")[1], "base64url").toString("utf-8")).payload.loyaltyObjects[0];
+    const con = leer(generarLinkGuardar({ ...base, codigoSocio: "MF1:membresia-1.firma" }));
+    expect(con.barcode).toEqual({ type: "QR_CODE", value: "MF1:membresia-1.firma", alternateText: "Mostralo en la caja" });
+    expect(leer(generarLinkGuardar(base)).barcode).toBeUndefined();
+  });
+});
+
+describe("cuerpoClase (la clase que Google revisa)", () => {
+  const base = { id: "nemo-cafe", nombre: "Nemo Café", logoUrl: "https://app.metricsfield.com/api/loyalty/logo/nemo-cafe" };
+
+  it("lleva el color de la marca del comercio, en minúsculas", () => {
+    expect(cuerpoClase("3388000000012345", { ...base, colorHex: "#A1B2C3" }).hexBackgroundColor).toBe("#a1b2c3");
+  });
+
+  it("sin color, o con uno que no es #rrggbb, usa el azul oscuro de siempre", () => {
+    for (const malo of [undefined, "", "rojo", "#fff", "#12345", "#12345g", "red; drop", "10131a"]) {
+      expect(cuerpoClase("3388000000012345", { ...base, colorHex: malo }).hexBackgroundColor).toBe("#10131a");
+    }
+  });
+
+  it("trae lo que Google pide de una clase de fidelidad: id con el emisor, nombres, logo y estado en revisión", () => {
+    const c = cuerpoClase("3388000000012345", base) as Record<string, unknown> & { programLogo: { sourceUri: { uri: string } } };
+    expect(c.id).toBe("3388000000012345.nemo-cafe");
+    expect(c.issuerName).toBe("Nemo Café");
+    expect(c.programName).toBe("Nemo Café — Club de beneficios");
+    expect(c.programLogo.sourceUri.uri).toBe(base.logoUrl);
+    expect(c.reviewStatus).toBe("UNDER_REVIEW");
   });
 });

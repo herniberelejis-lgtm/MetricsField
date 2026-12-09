@@ -103,45 +103,100 @@ export const MENSAJE_GOOGLE: Record<string, { texto: string; tono: "ok" | "error
 export function construirNav({
   resenasPendientes,
   conLoyalty = false,
+  conResenas = true,
 }: {
   resenasPendientes: number;
   /** Solo si el local tiene el club de beneficios (Loyalty) activo. */
   conLoyalty?: boolean;
+  /** Falso solo para quien contrató únicamente el club. */
+  conResenas?: boolean;
 }): PortalNavEntry[] {
-  const loyalty: PortalNavEntry[] = conLoyalty
-    ? [{ type: "leaf", id: "loyalty", label: "Club de beneficios", icon: <IconUsers size={18} /> }]
-    : [];
+  // Equipo: lo ve solo la dueña o el dueño con login de Google (la página decide si arma el panel).
+  const equipo: PortalNavEntry[] = [{ type: "leaf", id: "equipo", label: "Equipo", icon: <IconUsers size={18} /> }];
+  const badgeResenas =
+    resenasPendientes > 0 ? (
+      <span
+        className="rounded-full bg-[#FFF4E8] px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-[#8A3F00]"
+        aria-label={`${resenasPendientes} sin responder`}
+      >
+        {resenasPendientes}
+      </span>
+    ) : undefined;
+
+  // Sin club: el menú de siempre, sin ningún cambio para quien tiene solo reseñas.
+  if (!conLoyalty) {
+    return [
+      { type: "leaf", id: "resumen", label: "Resumen", icon: <IconGrid size={18} /> },
+      { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={18} /> },
+      { type: "leaf", id: "resenas", label: "Reseñas", icon: <IconStarNav size={18} />, badge: badgeResenas },
+      {
+        type: "group",
+        id: "negocio",
+        label: "Mi Negocio",
+        icon: <IconBuilding size={18} />,
+        items: [
+          { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
+          { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
+          { type: "leaf", id: "rating", label: "Calificación en Google", icon: <IconStarNav size={16} /> },
+          { type: "leaf", id: "competidores", label: "Competidores", icon: <IconSearch size={16} /> },
+          { type: "leaf", id: "mes", label: "Resumen del mes", icon: <IconActivity size={16} /> },
+        ],
+      },
+      ...equipo,
+    ];
+  }
+
+  // Con club: Inicio junto, el club (lo del mostrador y los clientes) y, si lo tiene, las reseñas.
+  const inicio: PortalNavEntry = { type: "leaf", id: "inicio", label: "Inicio", icon: <IconGrid size={18} /> };
+  const club: PortalNavEntry = {
+    type: "group",
+    id: "club",
+    label: "Club de clientes",
+    icon: <IconUsers size={18} />,
+    items: [
+      { type: "leaf", id: "caja", label: "Caja", icon: <IconGrid size={16} /> },
+      { type: "leaf", id: "clientes", label: "Clientes", icon: <IconUsers size={16} /> },
+      { type: "leaf", id: "ofertas", label: "Ofertas", icon: <IconBulb size={16} /> },
+      { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={16} /> },
+      { type: "leaf", id: "seguimiento", label: "Seguimiento", icon: <IconActivity size={16} /> },
+    ],
+  };
+  if (!conResenas) {
+    return [
+      inicio,
+      club,
+      {
+        type: "group",
+        id: "carteles",
+        label: "Carteles y chips",
+        icon: <IconBuilding size={18} />,
+        items: [
+          { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
+          { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
+        ],
+      },
+      ...equipo,
+    ];
+  }
   return [
-    { type: "leaf", id: "resumen", label: "Resumen", icon: <IconGrid size={18} /> },
-    { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={18} /> },
-    {
-      type: "leaf",
-      id: "resenas",
-      label: "Reseñas",
-      icon: <IconStarNav size={18} />,
-      badge:
-        resenasPendientes > 0 ? (
-          <span
-            className="rounded-full bg-[#FFF4E8] px-1.5 py-0.5 text-[11px] font-bold tabular-nums text-[#8A3F00]"
-            aria-label={`${resenasPendientes} sin responder`}
-          >
-            {resenasPendientes}
-          </span>
-        ) : undefined,
-    },
+    inicio,
+    club,
     {
       type: "group",
-      id: "negocio",
-      label: "Mi Negocio",
-      icon: <IconBuilding size={18} />,
+      id: "resenas-google",
+      label: "Reseñas y Google",
+      icon: <IconStarNav size={18} />,
       items: [
-        { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
-        { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
+        { type: "leaf", id: "resumen", label: "Resumen de reseñas", icon: <IconGrid size={16} /> },
+        { type: "leaf", id: "resenas", label: "Reseñas", icon: <IconStarNav size={16} />, badge: badgeResenas },
+        { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={16} /> },
         { type: "leaf", id: "rating", label: "Calificación en Google", icon: <IconStarNav size={16} /> },
         { type: "leaf", id: "competidores", label: "Competidores", icon: <IconSearch size={16} /> },
         { type: "leaf", id: "mes", label: "Resumen del mes", icon: <IconActivity size={16} /> },
+        { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
+        { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
       ],
     },
-    ...loyalty,
+    ...equipo,
   ];
 }

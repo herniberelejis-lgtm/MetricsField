@@ -5,7 +5,6 @@ import { getDatosTap, getLogoActualizadoEn, registrarTap } from "@/lib/db";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { urlSegura } from "@/lib/url";
 import { comercioConLoyalty } from "@/lib/loyalty";
-import { crearTokenVisita } from "@/lib/loyalty-firma";
 import ActivarCartel from "@/components/tap/ActivarCartel";
 import RedireccionSuave from "@/components/tap/RedireccionSuave";
 import PantallaDuenio from "@/components/tap/PantallaDuenio";
@@ -195,14 +194,12 @@ export default async function TapPage({
   // salida. Módulo aditivo: esta es la ÚNICA rama nueva en esta página.
   // Con RedireccionSuave y no redirect() de servidor, igual que el resto de
   // la página: un 3xx rompe el preview del link en WhatsApp (ver #122).
-  // El token de visita (firmado, vale 15 min) es lo que prueba que la
-  // persona tocó el cartel: abrir /l/<comercio> de nuevo desde el historial
-  // o desde la tarjeta no suma puntos, solo un tap real.
+  // El cartel solo lleva a la tarjeta (alta y saldo). No suma sellos: los carga el
+  // local escaneando la tarjeta del socio en la Caja, con su cuenta de Google.
   // Mismo chequeo completo que la landing (flag, entitlement, programa
-  // activo, cuenta no pausada ni en baja): sin eso no se emite el token.
+  // activo, cuenta no pausada ni en baja).
   if (link.destino === "loyalty" && comercio.tieneLoyalty && (await comercioConLoyalty(comercio.id))) {
-    const visita = encodeURIComponent(crearTokenVisita(comercio.id));
-    return <RedireccionSuave url={`/l/${comercio.id}?v=${visita}`} />;
+    return <RedireccionSuave url={`/l/${comercio.id}`} />;
   }
 
   // Sin URL propia cargada: todo cartel va derecho a la reseña pública de

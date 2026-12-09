@@ -249,10 +249,28 @@ const tokenVisita = (comercioId) => {
   const t = Date.now();
   return encodeURIComponent(`${t}.${firmaL(`visita:${comercioId}:${t}`)}`);
 };
+// Sesión de Google del portal: la cookie se firma con GOOGLE_OAUTH_CLIENT_SECRET,
+// igual que lib/sesion.ts (el server del CI corre con el mismo valor).
+const SECRETO_GOOGLE = process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? "";
+const cookiePortal = (email) => {
+  const payload = Buffer.from(JSON.stringify({ email, nombre: "", exp: Date.now() + 60 * 60 * 1000, aud: "portal" })).toString("base64url");
+  const firma = crypto.createHmac("sha256", SECRETO_GOOGLE).update(`google.portal.${payload}`).digest("base64url");
+  return `portal_google_session=${payload}.${firma}`;
+};
+// A: una dueña y un empleado con Google. B: sin cuentas (solo el código). Se cargan acá y se
+// quitan antes de las pruebas que siguen, que entran a A solo con el código.
+const DUENA_A = "duena-a@ejemplo.test";
+const EMPLEADO_A = "caja-a@ejemplo.test";
+const cookieDuenaA = cookiePortal(DUENA_A);
+const cookieEmpleadoA = cookiePortal(EMPLEADO_A);
+await sql`INSERT INTO portal_usuarios (comercio_id, email, rol) VALUES
+          ('barberia-guemes', ${DUENA_A}, 'dueno'), ('barberia-guemes', ${EMPLEADO_A}, 'empleado')
+          ON CONFLICT (comercio_id, email) DO UPDATE SET rol = EXCLUDED.rol`;
+
 const saldoDe = async (m) =>
   Number((await uno(sql`SELECT COALESCE(SUM(delta),0)::int AS s FROM movimientos_puntos WHERE membresia_id = ${m}`)).s);
 
-await sql`DELETE FROM clientes_finales WHERE id IN ('cf-prueba-x', 'cf-prueba-y')`;
+await sql`DELETE FROM clientes_finales WHERE id IN ('cf-prueba-x', 'cf-prueba-y', 'cf-prueba-z', 'cf-prueba-w')`;
 await sql`DELETE FROM beneficios WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba', 'gym-guemes')`;
 await sql`DELETE FROM misiones WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
 await sql`UPDATE comercios SET tiene_loyalty = true WHERE id IN ('barberia-guemes', 'resto-nueva-cordoba', 'gym-guemes')`;
@@ -289,17 +307,17 @@ await accionArgs("accionValidarCanjePortal", ["e2e-gg8u3i6o", "gym-guemes", "PRU
 registrar("código sin Google", "validar un canje en un portal con gate", "denegado",
   `validado = ${await canjeValidado("PRUEB2")}`, (await canjeValidado("PRUEB2")) === false);
 
-await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "prueb2"]);
+await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "prueb2"], { cookie: cookieDuenaA });
 registrar("A", "validar el canje de SU socio (control positivo)", "permitido",
   `validado = ${await canjeValidado("PRUEB2")}, saldo X = ${await saldoDe("mem-x-a")}`,
   (await canjeValidado("PRUEB2")) === true && (await saldoDe("mem-x-a")) === 50);
 
-await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "PRUEB2"]);
+await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "PRUEB2"], { cookie: cookieDuenaA });
 registrar("A", "validar dos veces el mismo código", "descuenta una sola vez", `saldo X = ${await saldoDe("mem-x-a")}`,
   (await saldoDe("mem-x-a")) === 50);
 
 await nuevoCanje("VENC34", "mem-x-a", "barberia-guemes", "-1 minutes");
-await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "VENC34"]);
+await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "VENC34"], { cookie: cookieDuenaA });
 registrar("A", "validar un código vencido", "denegado", `validado = ${await canjeValidado("VENC34")}`,
   (await canjeValidado("VENC34")) === false && (await saldoDe("mem-x-a")) === 50);
 
@@ -315,12 +333,12 @@ registrar("X", "sumar en A con el token de visita de B", "no suma", `saldo X = $
   (await saldoDe("mem-x-a")) === 50);
 
 r = await verTarjeta("barberia-guemes", `?v=${tokenVisita("barberia-guemes")}`, cookieCliente("cf-prueba-x"));
-registrar("X", "tocar el cartel de A (control positivo)", "+10", `HTTP ${r.status}, saldo X = ${await saldoDe("mem-x-a")}`,
-  (await saldoDe("mem-x-a")) === 60);
+registrar("X", "tocar el cartel de A con un token de visita válido", "no suma: el sello lo carga el local",
+  `HTTP ${r.status}, saldo X = ${await saldoDe("mem-x-a")}`, (await saldoDe("mem-x-a")) === 50);
 
 await verTarjeta("barberia-guemes", `?v=${tokenVisita("barberia-guemes")}`, cookieCliente("cf-prueba-x"));
-registrar("X", "tocar el cartel dos veces en 20 h", "suma una sola", `saldo X = ${await saldoDe("mem-x-a")}`,
-  (await saldoDe("mem-x-a")) === 60);
+registrar("X", "tocar el cartel varias veces", "sigue sin sumar", `saldo X = ${await saldoDe("mem-x-a")}`,
+  (await saldoDe("mem-x-a")) === 50);
 
 r = await verTarjeta("barberia-guemes", "", "loyalty_cliente=cf-prueba-y.9999999999999.firmatrucha");
 cuerpo = await r.text();
@@ -338,14 +356,14 @@ registrar("X", "link de su tarjeta en A (control positivo)", "recupera la sesió
 await accionForm("accionReclamarMision", { comercioId: "barberia-guemes", misionId: "mis-b" }, {
   pagina: "/l/barberia-guemes", cookie: cookieCliente("cf-prueba-x"),
 });
-registrar("X", "cobrar en A una misión de B", "denegado", `saldo X = ${await saldoDe("mem-x-a")}`, (await saldoDe("mem-x-a")) === 60);
+registrar("X", "cobrar en A una misión de B", "denegado", `saldo X = ${await saldoDe("mem-x-a")}`, (await saldoDe("mem-x-a")) === 50);
 for (let i = 0; i < 2; i++) {
   await accionForm("accionReclamarMision", { comercioId: "barberia-guemes", misionId: "mis-a" }, {
     pagina: "/l/barberia-guemes", cookie: cookieCliente("cf-prueba-x"),
   });
 }
 registrar("X", "cobrar dos veces la misión de A", "suma una sola (+20)", `saldo X = ${await saldoDe("mem-x-a")}`,
-  (await saldoDe("mem-x-a")) === 80);
+  (await saldoDe("mem-x-a")) === 70);
 
 await accionForm("accionDarseDeBaja", { comercioId: "resto-nueva-cordoba" }, {
   pagina: "/l/resto-nueva-cordoba", cookie: cookieCliente("cf-prueba-x"),
@@ -358,6 +376,208 @@ await accionForm("accionDarseDeBaja", { comercioId: "resto-nueva-cordoba" }, {
 });
 [{ n: membresiaY }] = await sql`SELECT count(*)::int AS n FROM clientes_finales WHERE id = 'cf-prueba-y'`;
 registrar("Y", "borrar su tarjeta y sus datos (control positivo)", "borrado", `cliente Y = ${membresiaY}`, membresiaY === 0);
+
+// ---------- Roles del portal: dueña/dueño vs empleado, y la Caja exige Google ----------
+// Z = socia de A con 100 puntos de bienvenida (así no se toca el saldo de X).
+await sql`DELETE FROM clientes_finales WHERE id = 'cf-prueba-z'`;
+await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-prueba-z', '3510000003', 'Zeta')`;
+await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-z-a', 'cf-prueba-z', 'barberia-guemes')`;
+await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, creado_en)
+          VALUES ('mem-z-a', 100, 'bienvenida', 'bienvenida:mem-z-a', now() - interval '2 days')`;
+
+// La Caja no se opera solo con el código: hace falta una cuenta de Google identificada.
+await sql`DELETE FROM clientes_finales WHERE id = 'cf-prueba-w'`;
+await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-prueba-w', '3510000004', 'Doble')`;
+await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-w-b', 'cf-prueba-w', 'resto-nueva-cordoba')`;
+await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, creado_en)
+          VALUES ('mem-w-b', 100, 'bienvenida', 'bienvenida:mem-w-b', now() - interval '2 days')`;
+const saldoYAntes = await saldoDe("mem-w-b");
+await nuevoCanje("BSOLO1", "mem-w-b", "resto-nueva-cordoba");
+await accionArgs("accionValidarCanjePortal", ["e2e-rn9x3c5v", "resto-nueva-cordoba", "BSOLO1"]);
+registrar("B sin cuentas de Google", "validar un canje con solo el código", "denegado",
+  `validado = ${await canjeValidado("BSOLO1")}, saldo = ${await saldoDe("mem-w-b")}`,
+  (await canjeValidado("BSOLO1")) === false && (await saldoDe("mem-w-b")) === saldoYAntes);
+
+await nuevoCanje("ASOLO1", "mem-z-a", "barberia-guemes");
+await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "ASOLO1"]);
+registrar("A con cuentas, sin sesión", "validar un canje con solo el código", "denegado",
+  `validado = ${await canjeValidado("ASOLO1")}`, (await canjeValidado("ASOLO1")) === false);
+
+const idOperacion = () => crypto.randomUUID();
+await accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-z-a", "1", idOperacion()]);
+registrar("A con cuentas, sin sesión", "sumar un sello con solo el código", "denegado",
+  `saldo Z = ${await saldoDe("mem-z-a")}`, (await saldoDe("mem-z-a")) === 100);
+
+// Empleado: puede operar la Caja (controles positivos) y queda a su nombre.
+await accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "ASOLO1"], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "validar un canje en la Caja (control positivo)", "permitido",
+  `validado = ${await canjeValidado("ASOLO1")}, saldo Z = ${await saldoDe("mem-z-a")}`,
+  (await canjeValidado("ASOLO1")) === true && (await saldoDe("mem-z-a")) === 50);
+
+await accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-z-a", "1", idOperacion()], { cookie: cookieEmpleadoA });
+const movEmpleado = await uno(sql`SELECT id, actor FROM movimientos_puntos WHERE membresia_id = 'mem-z-a' AND motivo = 'compra' ORDER BY id DESC LIMIT 1`);
+registrar("empleado de A", "sumar un sello (control positivo)", "+10 a su nombre",
+  `saldo Z = ${await saldoDe("mem-z-a")}, actor = ${movEmpleado.actor}`, (await saldoDe("mem-z-a")) === 60 && movEmpleado.actor === EMPLEADO_A);
+
+await accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-z-a", "1", idOperacion()], { cookie: cookieDuenaA });
+const movDuena = await uno(sql`SELECT id, actor FROM movimientos_puntos WHERE membresia_id = 'mem-z-a' AND motivo = 'compra' ORDER BY id DESC LIMIT 1`);
+registrar("dueña de A", "sumar un sello (control positivo)", "+10 a su nombre",
+  `saldo Z = ${await saldoDe("mem-z-a")}, actor = ${movDuena.actor}`, (await saldoDe("mem-z-a")) === 70 && movDuena.actor === DUENA_A);
+
+// Escanear la tarjeta del socio (el QR): solo un empleado o la dueña, con el código firmado de un socio de SU local.
+const codigoSocio = (mem) => `MF1:${mem}.${firmaL(`socio:${mem}`)}`;
+const escanear = async (texto, cookie) => (await accionArgs("accionEscanearSocioPortal", ["e2e-bg7k2m4p", "barberia-guemes", texto], cookie ? { cookie } : {})).text();
+let respEsc = await escanear(codigoSocio("mem-z-a"), cookieEmpleadoA);
+registrar("empleado de A", "escanear la tarjeta de una socia de su local (control positivo)", "devuelve a la socia",
+  `ok = ${respEsc.includes('"ok":true')}, nombre = ${respEsc.includes("Zeta")}`, respEsc.includes('"ok":true') && respEsc.includes("Zeta"));
+registrar("empleado de A", "el celular de la socia llega tapado", "sin el número completo", `completo = ${respEsc.includes("3510000003")}`,
+  !respEsc.includes("3510000003"));
+respEsc = await escanear(codigoSocio("mem-z-a"));
+registrar("A con cuentas, sin sesión", "escanear una tarjeta con solo el código del portal", "denegado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+respEsc = await escanear(codigoSocio("mem-z-a").slice(0, -3) + "AAA", cookieEmpleadoA);
+registrar("empleado de A", "escanear un código con la firma adulterada", "rechazado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta") && respEsc.includes('"ok":false'));
+respEsc = await escanear(codigoSocio("mem-w-b"), cookieEmpleadoA);
+registrar("empleado de A", "escanear una tarjeta auténtica de una socia del local B", "rechazado, sin revelar quién es", `nombre = ${respEsc.includes("Doble")}`,
+  !respEsc.includes("Doble") && respEsc.includes('"ok":false'));
+respEsc = await escanear(`mem-z-a.${firmaL("tarjeta:mem-z-a")}`, cookieEmpleadoA);
+registrar("empleado de A", "escanear el link de tarjeta (otro token) en vez del código del socio", "rechazado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+respEsc = await escanear(codigoSocio("mem-z-a"), cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "escanear una tarjeta", "denegado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+const rechazados = Number((await uno(sql`SELECT count(*)::int AS n FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'escaneo_rechazado'`)).n);
+registrar("A", "los escaneos rechazados quedan registrados", "al menos 2", `eventos = ${rechazados}`, rechazados >= 2);
+
+// Equipo del portal: solo la dueña, identificada con Google, administra las cuentas.
+const miembrosA = async () => (await sql`SELECT email, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' ORDER BY email`).map((r) => `${r.email}:${r.rol}`);
+const antesEquipo = (await miembrosA()).join(",");
+const NUEVO = "nuevo-empleado@ejemplo.test";
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "sumar una cuenta al equipo", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"]);
+registrar("A con cuentas, sin sesión", "sumar una cuenta con solo el código del portal", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"], { cookie: cookiePortal("intruso@ejemplo.test") });
+registrar("cuenta de Google ajena", "sumar una cuenta al equipo", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", "<script>@x.com", "X", "empleado"], { cookie: cookieDuenaA });
+registrar("dueña de A", "sumar un mail con caracteres raros", "rechazado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+
+const entradasAntes = Number((await uno(sql`SELECT count(*)::int AS n FROM auditoria WHERE accion = 'portal_equipo_agregar' AND admin_email = ${DUENA_A} AND detalle LIKE ${"%" + NUEVO + "%"}`)).n);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO.toUpperCase(), "Nuevo\u0000 Nombre", "empleado"], { cookie: cookieDuenaA });
+const nuevoFila = await uno(sql`SELECT email, nombre, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`);
+registrar("dueña de A", "sumar un empleado (control positivo)", "queda en minúsculas, sin caracteres de control y como empleado",
+  `fila = ${JSON.stringify(nuevoFila)}`, nuevoFila.rol === "empleado" && nuevoFila.nombre === "Nuevo Nombre");
+// Quién recibe la lista del equipo: la cuenta recién sumada solo existe en esa lista (no en la Caja).
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieDuenaA } });
+const paginaDuena = await r.text();
+registrar("dueña de A", "abrir el portal (control positivo del equipo)", "recibe la lista del equipo", `la recibe = ${paginaDuena.includes(NUEVO)}`, paginaDuena.includes(NUEVO));
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieEmpleadoA } });
+const paginaEmpleado = await r.text();
+registrar("empleado de A", "abrir el portal", "no recibe la lista del equipo", `la recibe = ${paginaEmpleado.includes(NUEVO)}`, !paginaEmpleado.includes(NUEVO));
+const entradasAuditoria = async () => Number((await uno(sql`SELECT count(*)::int AS n FROM auditoria WHERE accion = 'portal_equipo_agregar' AND admin_email = ${DUENA_A} AND detalle LIKE ${"%" + NUEVO + "%"}`)).n);
+// El CI corre los dos modos seguidos sobre la misma base: se cuenta lo que suma ESTA corrida, no el total.
+registrar("dueña de A", "sumar a alguien queda en la auditoría con su mail", "una entrada más que antes", `entradas = ${await entradasAuditoria()} (antes ${entradasAntes})`,
+  (await entradasAuditoria()) === entradasAntes + 1);
+
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Otra vez", "dueno"], { cookie: cookieDuenaA });
+registrar("dueña de A", "sumar dos veces la misma cuenta (para subirle el rol por la puerta de atrás)", "rechazado; sigue como empleado",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "empleado");
+
+await accionArgs("accionCambiarRolMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "dueno"], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "subirse o subirle el rol a alguien a dueño", "denegado",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "empleado");
+await accionArgs("accionCambiarRolMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "dueno"], { cookie: cookieDuenaA });
+registrar("dueña de A", "pasar a un empleado a dueño (control positivo)", "permitido",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "dueno");
+
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", DUENA_A], { cookie: cookieDuenaA });
+registrar("dueña de A", "quitarse a sí misma", "rechazado", `sigue = ${(await miembrosA()).some((m) => m.startsWith(DUENA_A))}`, (await miembrosA()).some((m) => m.startsWith(DUENA_A)));
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "quitar a alguien del equipo", "denegado", `sigue = ${(await miembrosA()).some((m) => m.startsWith(NUEVO))}`, (await miembrosA()).some((m) => m.startsWith(NUEVO)));
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "resto-nueva-cordoba", NUEVO], { cookie: cookieDuenaA });
+registrar("dueña de A", "tocar el equipo del local B con el código de A", "denegado", `equipo de B = ${Number((await uno(sql`SELECT count(*)::int AS n FROM portal_usuarios WHERE comercio_id = 'resto-nueva-cordoba'`)).n)}`,
+  Number((await uno(sql`SELECT count(*)::int AS n FROM portal_usuarios WHERE comercio_id = 'resto-nueva-cordoba'`)).n) === 0);
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO], { cookie: cookieDuenaA });
+registrar("dueña de A", "quitar a una cuenta del equipo (control positivo)", "permitido", `sigue = ${(await miembrosA()).some((m) => m.startsWith(NUEVO))}`, !(await miembrosA()).some((m) => m.startsWith(NUEVO)));
+
+// Un empleado deshace lo suyo, no lo de otra persona.
+await accionArgs("accionDeshacerPortal", ["e2e-bg7k2m4p", "barberia-guemes", Number(movDuena.id)], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "deshacer un sello que cargó la dueña", "denegado", `saldo Z = ${await saldoDe("mem-z-a")}`,
+  (await saldoDe("mem-z-a")) === 70);
+await accionArgs("accionDeshacerPortal", ["e2e-bg7k2m4p", "barberia-guemes", Number(movEmpleado.id)], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "deshacer un sello que cargó él (control positivo)", "permitido", `saldo Z = ${await saldoDe("mem-z-a")}`,
+  (await saldoDe("mem-z-a")) === 60);
+
+// Un empleado no cambia nada de lo de la dueña: carteles, premios, tarjeta.
+await accionForm("accionActualizarUrlLinkPortal", {
+  codigo: "e2e-bg7k2m4p", comercioId: "barberia-guemes", linkId: "barberia-guemes-mostrador",
+  etiqueta: "Mostrador", urlDestino: "https://empleado.example",
+}, { cookie: cookieEmpleadoA });
+u = await urlLink("barberia-guemes-mostrador");
+registrar("empleado de A", "cambiar el destino del cartel", "denegado", `url de A = '${u}'`, u === "https://propio.example");
+
+const premiosAntes = (await uno(sql`SELECT count(*)::int AS n FROM beneficios WHERE comercio_id = 'barberia-guemes'`)).n;
+await accionArgs("accionGuardarBeneficioPortal", ["e2e-bg7k2m4p", "barberia-guemes", null, "Premio del empleado", "10"], { cookie: cookieEmpleadoA });
+const premiosDespues = (await uno(sql`SELECT count(*)::int AS n FROM beneficios WHERE comercio_id = 'barberia-guemes'`)).n;
+registrar("empleado de A", "crear un premio", "denegado", `premios ${premiosAntes}→${premiosDespues}`, premiosDespues === premiosAntes);
+
+await accionArgs("accionGuardarBeneficioPortal", ["e2e-bg7k2m4p", "barberia-guemes", null, "Premio de la dueña", "500"], { cookie: cookieDuenaA });
+const premiosDuena = (await uno(sql`SELECT count(*)::int AS n FROM beneficios WHERE comercio_id = 'barberia-guemes'`)).n;
+registrar("dueña de A", "crear un premio (control positivo)", "permitido", `premios ${premiosAntes}→${premiosDuena}`, premiosDuena === premiosAntes + 1);
+await sql`DELETE FROM beneficios WHERE comercio_id = 'barberia-guemes' AND nombre = 'Premio de la dueña'`;
+
+await accionForm("accionActualizarUrlLinkPortal", {
+  codigo: "e2e-bg7k2m4p", comercioId: "barberia-guemes", linkId: "barberia-guemes-mostrador",
+  etiqueta: "Mostrador", urlDestino: "https://duena.example",
+}, { cookie: cookieDuenaA });
+u = await urlLink("barberia-guemes-mostrador");
+registrar("dueña de A", "cambiar el destino del cartel (control positivo)", "permitido", `url de A = '${u}'`, u === "https://duena.example");
+
+// Hora pico: cada sello de la Caja refresca la página dos veces. Con sesión de Google el
+// límite es por cuenta y amplio, así que una Caja ocupada (o varios del local detrás de la
+// misma IP) no se queda con una página 404. Sin sesión sigue el límite estricto (se prueba abajo).
+const ipLocal = ipNueva();
+let cortadas = 0;
+for (let i = 0; i < 45; i++) {
+  const rr = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipLocal, cookie: cookieEmpleadoA } });
+  if (rr.status !== 200) cortadas++;
+  await rr.text();
+}
+registrar("empleado de A", "45 visitas seguidas al portal desde la misma IP (hora pico)", "ninguna cortada",
+  `cortadas = ${cortadas}`, cortadas === 0);
+
+// Lo que ve cada uno: el empleado no recibe la base de clientes.
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieDuenaA } });
+const cuerpoDuena = await r.text();
+registrar("dueña de A", "abrir el portal (control positivo)", "recibe la base de clientes con teléfonos",
+  `HTTP ${r.status}, teléfono de un socio: ${cuerpoDuena.includes("3510000001")}`, r.status === 200 && cuerpoDuena.includes("3510000001"));
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieEmpleadoA } });
+cuerpo = await r.text();
+registrar("empleado de A", "abrir el portal", "ve la Caja; no recibe teléfonos ni la base de clientes",
+  `HTTP ${r.status}, Caja: ${cuerpo.includes("Caja")}, teléfonos: ${cuerpo.includes("3510000001") || cuerpo.includes("3510000003")}, tamaño ${cuerpo.length} vs ${cuerpoDuena.length}`,
+  r.status === 200 && cuerpo.includes("Caja") && !cuerpo.includes("3510000001") && !cuerpo.includes("3510000003") && cuerpo.length < cuerpoDuena.length / 2);
+
+// ---------- Servicios por comercio: reseñas, club o los dos ----------
+// Quien contrató solo el club no recibe los paneles de reseñas (ni el menú ni lo que se manda
+// al navegador); con las reseñas, el portal sigue igual que siempre.
+const htmlPortalA = async (cookie) => (await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { cookie } })).text();
+await sql`UPDATE comercios SET tiene_resenas = true WHERE id = 'barberia-guemes'`;
+const conResenas = await htmlPortalA(cookieDuenaA);
+registrar("dueña de A con reseñas y club", "ve los paneles de reseñas (control positivo)", "los recibe",
+  `calificación = ${conResenas.includes("Calificación en Google")}`, conResenas.includes("Calificación en Google"));
+await sql`UPDATE comercios SET tiene_resenas = false WHERE id = 'barberia-guemes'`;
+const soloClub = await htmlPortalA(cookieDuenaA);
+registrar("dueña de A con solo el club", "recibir los paneles de reseñas", "no se envían",
+  `calificación = ${soloClub.includes("Calificación en Google")}, competidores = ${soloClub.includes("Competidores")}`,
+  !soloClub.includes("Calificación en Google") && !soloClub.includes("Competidores"));
+registrar("dueña de A con solo el club", "ver el club (control positivo)", "lo recibe",
+  `club = ${soloClub.includes("Club de clientes")}`, soloClub.includes("Club de clientes"));
+const empleadoSoloClub = await htmlPortalA(cookieEmpleadoA);
+registrar("empleado de A con solo el club", "recibir algo más que la Caja", "solo la Caja",
+  `seguimiento = ${empleadoSoloClub.includes("Seguimiento")}, ofertas = ${empleadoSoloClub.includes("Ofertas")}`,
+  !empleadoSoloClub.includes("Seguimiento") && !empleadoSoloClub.includes("Ofertas"));
+await sql`UPDATE comercios SET tiene_resenas = true WHERE id = 'barberia-guemes'`;
 
 // ---------- Lote de regresiones del audit run-2 ----------
 // Código publicado en el repo (el propio de db/seed.sql, sin el prefijo
@@ -508,8 +728,8 @@ const saldoAntesConc = await saldoDe("mem-x-a");
 await nuevoCanje("CONC01", "mem-x-a", "barberia-guemes");
 await nuevoCanje("CONC02", "mem-x-a", "barberia-guemes");
 await Promise.all([
-  accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "CONC01"]),
-  accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "CONC02"]),
+  accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "CONC01"], { cookie: cookieDuenaA }),
+  accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", "CONC02"], { cookie: cookieDuenaA }),
 ]);
 const validadosConc = Number((await canjeValidado("CONC01")) === true) + Number((await canjeValidado("CONC02")) === true);
 registrar("X con dos códigos", `validar los dos a la vez con saldo ${saldoAntesConc} (costo 50 c/u)`, "uno solo",
@@ -577,6 +797,9 @@ if (MODO !== "produccion") {
     `comercio = ${comercioBorrado}, link = ${linkBorrado}`, comercioBorrado === 0 && linkBorrado === 0);
 }
 
+// Las pruebas que siguen entran a A solo con el código: se quitan las cuentas de Google de prueba.
+await sql`DELETE FROM portal_usuarios WHERE comercio_id = 'barberia-guemes'`;
+
 // ---------- Acciones de admin sin sesión ----------
 const [{ n: comerciosAntes }] = await sql`SELECT count(*)::int AS n FROM comercios`;
 for (const pagina of ["/portal/x", "/login", "/admin/clientes"]) {
@@ -587,6 +810,12 @@ for (const pagina of ["/portal/x", "/login", "/admin/clientes"]) {
 await accionForm("accionAgregarAdmin", { email: "atacante@ejemplo.test" });
 let [{ n: adminsAtacante }] = await sql`SELECT count(*)::int AS n FROM admins WHERE email = 'atacante@ejemplo.test'`;
 registrar("anónimo", "agregarse como admin", "denegado", `filas = ${adminsAtacante}`, adminsAtacante === 0);
+
+// Los servicios que ve un cliente solo los cambia el equipo con sesión.
+await accionForm("accionGuardarServicios", { id: "taller-alberdi", plan: "club" });
+const servTaller = await uno(sql`SELECT tiene_resenas, tiene_loyalty FROM comercios WHERE id = 'taller-alberdi'`);
+registrar("anónimo", "cambiar los servicios de un cliente", "denegado",
+  `reseñas = ${servTaller.tiene_resenas}, club = ${servTaller.tiene_loyalty}`, servTaller.tiene_resenas === true && servTaller.tiene_loyalty === false);
 
 await accionForm("accionEliminarCliente", { id: "taller-alberdi" }, {
   pagina: "/admin/clientes", cookie: "admin_session=123.falsa; admin_google_session=x.y",

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularSellos, colorMarcaValido, colorSobre, iconoSelloValido } from "@/lib/loyalty-sellos";
+import { calcularSellos, colorMarcaValido, colorSobre, iconoSelloValido, normalizarIconoSello, trazoDeIcono, ICONOS_SELLO } from "@/lib/loyalty-sellos";
 
 describe("calcularSellos", () => {
   it("8 visitas = beneficio de 8 puntos: 3 puntos son 3 sellos de 8", () => {
@@ -31,8 +31,18 @@ describe("validadores de personalización", () => {
     for (const x of ["red", "#fff", "#12345g", "javascript:1", "#123456;x", "", null, 5]) expect(colorMarcaValido(x)).toBeNull();
   });
   it("el ícono solo sale de la lista cerrada", () => {
-    expect(iconoSelloValido("☕")).toBe(true);
-    for (const x of ["<script>", "☕☕", "", "x", null]) expect(iconoSelloValido(x)).toBe(false);
+    expect(iconoSelloValido("taza")).toBe(true);
+    for (const x of ["<script>", "☕", "taza ", "", "x", null]) expect(iconoSelloValido(x)).toBe(false);
+  });
+  it("los emojis guardados antes se siguen entendiendo, y lo raro no", () => {
+    expect(normalizarIconoSello("☕")).toBe("taza");
+    expect(normalizarIconoSello("⭐")).toBe("estrella");
+    expect(normalizarIconoSello("corazon")).toBe("corazon");
+    for (const x of ["<svg onload=1>", "", "ZZ", null, 4]) expect(normalizarIconoSello(x)).toBeNull();
+  });
+  it("cada ícono tiene un dibujo y uno desconocido cae al de siempre", () => {
+    for (const i of ICONOS_SELLO) expect(trazoDeIcono(i.id).length).toBeGreaterThan(5);
+    expect(trazoDeIcono("nada")).toBe(ICONOS_SELLO[0].trazo);
   });
   it("texto blanco sobre fondos oscuros y oscuro sobre claros", () => {
     expect(colorSobre("#10131a")).toBe("#ffffff");

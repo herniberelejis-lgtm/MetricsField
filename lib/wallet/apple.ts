@@ -26,6 +26,8 @@ export interface DatosPaseApple {
   /** Link firmado "Ver mis puntos" (página web de la tarjeta). Va en el
    * dorso del pase; opcional para no romper pases ya emitidos. */
   linkTarjeta?: string;
+  /** Lo que dice el QR del pase: lo escanea el local para sumar el sello. */
+  codigoSocio?: string;
   /** Color de la marca del comercio (#rrggbb); sin él, el azul oscuro de siempre. */
   colorMarca?: string;
 }
@@ -79,6 +81,13 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
     foregroundColor: letraSobre(datos.colorMarca),
     labelColor: letraSobre(datos.colorMarca),
     description: `Tarjeta de fidelidad — ${datos.nombreComercio}`,
+    ...(datos.codigoSocio
+      ? {
+          barcodes: [
+            { format: "PKBarcodeFormatQR", message: datos.codigoSocio, messageEncoding: "iso-8859-1", altText: "Mostralo en la caja" },
+          ],
+        }
+      : {}),
     // Pase estático (Fase A): sin webServiceURL ni authenticationToken, por
     // lo tanto Apple nunca intenta empujar actualizaciones — el saldo que
     // ve el cliente es el del momento en que guardó el pase. Fase B agrega
@@ -93,7 +102,7 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
         {
           key: "info",
           label: "Sobre esta tarjeta",
-          value: "Pase estático — actualizá tu saldo tocando el cartel en el local.",
+          value: "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. El saldo que ves es el del momento en que la guardaste: para ver el actual, abrí tu tarjeta.",
         },
       ],
     },

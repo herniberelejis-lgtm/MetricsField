@@ -8,6 +8,8 @@ import { alertarResenaMala, mailResumenSemanal } from "@/lib/alertas";
 import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { businessProfileHabilitado } from "@/lib/gbp";
 import * as loyaltyDb from "@/lib/db/loyalty";
+import { MSG_FALTA_022, setServicios } from "@/lib/db/servicios";
+import { planValido, serviciosDePlan } from "@/lib/servicios";
 import { urlSegura } from "@/lib/url";
 import { desactivarTarjetasDeCuenta, liberarTelefonoYTarjetas, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
 import { normalizarTelefono } from "@/lib/loyalty-firma";
@@ -26,7 +28,7 @@ import type {
   TipoSoporte,
   Zona,
 } from "@/lib/types";
-import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloValido } from "@/lib/loyalty-sellos";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
 
 // Server actions: reciben los formularios, validan lo mínimo indispensable
 // y delegan en lib/db. Después de cada mutación se revalida todo el árbol
@@ -313,8 +315,9 @@ export async function accionAgregarUsuarioPortal(fd: FormData): Promise<void> {
   const id = str(fd, "id");
   const email = str(fd, "email");
   const nombre = str(fd, "nombre");
-  await db.agregarUsuarioPortal(id, email, nombre);
-  await auditar("agregar_usuario_portal", `${id}: ${email}`);
+  const rol = db.rolPortalValido(str(fd, "rol"));
+  await db.agregarUsuarioPortal(id, email, nombre, rol);
+  await auditar("agregar_usuario_portal", `${id}: ${email} (${rol})`);
   revalidatePath("/", "layout");
   redirect(`/admin/clientes/${id}`);
 }
@@ -327,6 +330,51 @@ export async function accionQuitarUsuarioPortal(fd: FormData): Promise<void> {
   await auditar("quitar_usuario_portal", `${id}: ${email}`);
   revalidatePath("/", "layout");
   redirect(`/admin/clientes/${id}`);
+}
+
+// ---------- Servicios por comercio (reseñas, club o los dos) ----------
+
+export async function accionGuardarServicios(fd: FormData): Promise<void> {
+  await requireAdmin();
+  const id = str(fd, "id");
+  const plan = planValido(fd.get("plan"));
+  const vuelta = (q: string) => `/admin/clientes/${encodeURIComponent(id)}${q}`;
+  if (!plan) redirect(vuelta("?servicios=invalido"));
+  const c = await db.getCliente(id);
+  if (!c) throw new Error("Cliente inexistente.");
+  // Los servicios son de la cuenta: una sucursal usa los de su cuenta raíz.
+  if (c.comercioPadreId) redirect(vuelta("?servicios=sucursal"));
+  const s = serviciosDePlan(plan);
+  try {
+    await setServicios(id, s);
+  } catch (e) {
+    if (e instanceof Error && e.message === MSG_FALTA_022) redirect(vuelta("?servicios=falta-022"));
+    throw e;
+  }
+  if (s.club) {
+    // El club arranca con un programa propio: 1 visita = 1 sello, sin sellos de regalo al registrarse.
+    let programa = await loyaltyDb.getProgramaLoyalty(id);
+    if (!programa) {
+      programa = await loyaltyDb.guardarProgramaLoyalty(id, {
+        puntosBienvenida: 0,
+        puntosPorVisita: 1,
+        activo: true,
+        colorMarca: COLOR_MARCA_DEFAULT,
+        iconoSello: ICONO_SELLO_DEFAULT,
+      });
+    }
+    if (walletGoogleConfigurado()) {
+      try {
+        const comercio = await loyaltyDb.getComercioLoyalty(id);
+        if (comercio) await sincronizarClaseGoogle(comercio, programa.colorMarca);
+      } catch (e) {
+        console.error("Servicios: no se pudo sincronizar la clase de Google:", e instanceof Error ? e.message : e);
+      }
+    }
+  }
+  await auditar("guardar_servicios", `${id}: ${plan}`);
+  revalidatePath("/", "layout");
+  redirect(vuelta("?servicios=ok"));
 }
 
 // ---------- Links NFC ----------
@@ -666,7 +714,7 @@ export async function accionGuardarLoyalty(fd: FormData): Promise<void> {
     puntosPorVisita: enteroEntre(fd, "puntosPorVisita", 0, 10_000),
     activo: fd.get("activo") === "on",
     colorMarca: colorMarcaValido(str(fd, "colorMarca")) ?? COLOR_MARCA_DEFAULT,
-    iconoSello: iconoSelloValido(str(fd, "iconoSello")) ? str(fd, "iconoSello") : ICONO_SELLO_DEFAULT,
+    iconoSello: normalizarIconoSello(str(fd, "iconoSello")) ?? ICONO_SELLO_DEFAULT,
   });
   await auditar("guardar_loyalty", `${id}: ${tieneLoyalty ? "activo" : "apagado"}, bienvenida ${programa.puntosBienvenida}, visita ${programa.puntosPorVisita}`);
 
@@ -674,7 +722,7 @@ export async function accionGuardarLoyalty(fd: FormData): Promise<void> {
   if (tieneLoyalty && walletGoogleConfigurado()) {
     try {
       const comercio = await loyaltyDb.getComercioLoyalty(id);
-      if (comercio) await sincronizarClaseGoogle(comercio);
+      if (comercio) await sincronizarClaseGoogle(comercio, programa.colorMarca);
     } catch (e) {
       console.error("Loyalty: no se pudo sincronizar la clase de Google:", e instanceof Error ? e.message : e);
       query = "?error=google";

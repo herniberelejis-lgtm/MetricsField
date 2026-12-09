@@ -29,8 +29,10 @@ teléfono).
 2. Cae en `/l/<comercio>`. La primera vez se registra con nombre, celular y
    aceptando el uso de sus datos. Recibe puntos de bienvenida.
 3. Se le crea la tarjeta de Google y ve el botón **Guardar en Google Wallet**.
-4. Cada vez que vuelve a tocar el cartel suma puntos (máximo una visita cada
-   20 horas).
+4. En cada visita, el local le suma el sello desde la Caja: un empleado, con su
+   cuenta de Google, escanea con la cámara el QR de la tarjeta del socio (o lo busca
+   por nombre o celular). Tocar el cartel solo abre la
+   tarjeta: no suma nada, porque ese link lo puede abrir cualquiera desde su casa.
 5. Puede ganar más puntos con misiones: opinar en Google, seguir al local en
    redes, o invitar a un amigo nuevo (tope de 20 invitaciones).
 6. Cuando le alcanza, pide un canje: se genera un código de 6 letras que vence
@@ -333,3 +335,111 @@ cuando esté todo lo de arriba (migraciones en la base de producción incluidas)
 - Pruebas: `test/loyalty-*.test.ts`, `scripts/prueba-permisos.mjs`
 - Reporte del audit: en el scratchpad de la sesión,
   `security-audit/MetricsField/run-2/REPORT.md`
+
+
+---
+
+## Actualización 09/12/2026 — constructor de tarjeta del dueño
+
+Dentro del portal de cada comercio (`/portal/<código>`, pestaña **Tarjeta del club**) el
+dueño ahora arma su propia tarjeta sin pasar por el equipo:
+
+- **Imagen:** sube o cambia el logo (PNG/JPG/WEBP hasta 2 MB; el formato se verifica por los
+  bytes del archivo), elige color y sello (íconos de línea, sin emojis).
+- **Premio:** nombre, cuántos sellos hacen falta (2 a 12) y sellos de regalo al registrarse.
+  Modelo: 1 visita = 1 sello = 1 punto. El premio de la meta es el beneficio activo más barato.
+- **Vista previa en vivo** de la tarjeta web, con un deslizador para verla con N sellos.
+- **Probar:** lista de lo que falta (premio, logo, cartel que lleve al club, Google Wallet,
+  Apple Wallet) y el código QR de cada pieza para registrarse como cliente desde el celular.
+- Al guardar se actualiza la clase de Google Wallet; si Google falla, queda guardado en la
+  base y se avisa.
+
+Sin cambios de esquema nuevos (la migración 017 ya está corrida; ahora también está en
+`db/schema.sql`). Los emojis guardados antes se siguen entendiendo.
+
+**Falta para Apple Wallet:** el Pass Type ID y los certificados (variables `APPLE_*`), probar un
+pase real en un iPhone y, después, la tira de sellos dentro del pase.
+
+
+### Seguimiento del club (portal del dueño)
+
+Pestaña **Seguimiento del club** en `/portal/<código>`, solo lectura:
+
+- Métricas del mes (socios, visitas, volvieron, canjes) y "del toque al socio" (toques al cartel,
+  registros, toques en Guardar en Wallet).
+- Frecuencia de visita, premios más canjeados y visitas por día de la semana.
+- **A quiénes contactar:** cerca del premio, en riesgo (venían y no vienen hace más de 30 días),
+  nuevos de la semana y mejores clientes (8 o más visitas), con nombre, celular, sellos y si
+  aceptaron promociones.
+
+**Decisión del dueño (09/12/2026): los avisos a los clientes los hace el dueño en persona.**
+El sistema no envía mensajes ni se va a construir un canal de envío (WhatsApp, correo o push).
+Los segmentos están para que el dueño sepa a quién hablarle; a quien dijo que no a las
+promociones se le marca "No acepta" y la pantalla recuerda no escribirle publicidad.
+
+
+### Caja (mostrador) y su seguridad
+
+Pestaña **Caja** en `/portal/<código>`: entregar premios en dos pasos (consultar el código, ver de quién
+es y confirmar), sumar de 1 a 3 sellos por compra con buscador, y ver y deshacer lo de hoy.
+
+Lo que protege la caja:
+
+- **Topes:** hasta 3 sellos por operación, 3 por socio por día y 300 por local por día, verificados
+  dentro de la transacción con candados (diez cajeros a la vez no pueden pasarse del tope). Se cuentan
+  netos de lo que se deshizo.
+- **Canje en dos pasos:** consultar no consume el código; el cajero ve cliente y premio antes de
+  entregar. Una captura de la tarjeta no vale: solo vale lo que dice el sistema. El código es de un
+  solo uso, de ese local, vence a los 15 minutos y se genera con `crypto.randomInt`.
+- **Registro de quién:** cada movimiento guarda el actor (mail con login de Google, o "código del
+  portal" si no hay). Los códigos inválidos quedan anotados y, pasado un umbral por hora, la pantalla
+  avisa y el canje se frena un rato.
+- **Libro de puntos inmutable:** un trigger de la base (migración 018) impide `UPDATE` sobre
+  `movimientos_puntos`. Un error se corrige con un ajuste compensatorio; "deshacer" no borra nada.
+- **Datos personales:** el buscador devuelve el celular enmascarado (`··· 5592`), con mínimo de 3
+  letras o 4 dígitos, comodines de `LIKE` escapados y parámetros siempre enlazados.
+- Se eliminó la vía anterior que permitía sumar hasta 500 puntos por operación.
+
+**Migración 018 (hay que correrla a mano en Neon antes de usar la caja):**
+`db/migrations/018_loyalty_caja.sql`. Sin ella, sumar sellos y deshacer devuelven un mensaje claro y la
+pantalla avisa; validar canjes sigue andando.
+
+**Roles del portal y login obligatorio (migración 021, también a mano en Neon):**
+`db/migrations/021_loyalty_roles_portal.sql` agrega `portal_usuarios.rol` (`dueno` o `empleado`).
+- La Caja (sumar sellos, validar canjes, deshacer) **no se opera solo con el código del portal**: hace falta
+  una cuenta de Google cargada en `portal_usuarios`. Un local sin cuentas cargadas ve el aviso y no puede operar.
+- **Dueña/dueño** ve todo (reseñas, Google, carteles, base de clientes, premios, tarjeta y Caja).
+- **Empleado** solo ve la Caja. No recibe la base de clientes ni los teléfonos, no cambia carteles ni premios,
+  y solo deshace lo que cargó él.
+- **La dueña administra su propio equipo** desde la pestaña **Equipo** del portal: suma cuentas de Google
+  con su rol, pasa a alguien de empleado a dueña/o y viceversa, y quita cuentas (con confirmación). La
+  primera cuenta de cada local la sigue cargando el equipo de MetricsField desde `/admin/clientes/<id>`:
+  un portal sin cuentas abre solo con el código, y si ahí se pudiera sumar gente, cualquiera con el código
+  se agregaría como dueño.
+- Reglas del equipo: tiene que quedar al menos una dueña o un dueño; nadie se quita a sí mismo ni se cambia
+  su propio rol (lo hace otra dueña); tope de 15 cuentas; cada cambio queda en la auditoría con el mail de
+  quien lo hizo. Quien se quita deja de entrar en el acto, aunque conserve la cookie.
+- Sin la 021 el portal sigue andando: todos los que ya estaban en la lista son dueños, y cargar un empleado
+  avisa que falta correr la migración.
+
+Prueba: `test/caja.db.test.ts` corre contra un Postgres real (carreras, topes, aislamiento entre
+locales, inmutabilidad) y se activa con `TEST_DATABASE_URL`; en el CI común se salta.
+
+**Límites conocidos:** con un único código de portal no se sabe qué persona opera (se resuelve con el
+ingreso de Google del equipo); no hay roles todavía (un cajero ve lo mismo que el dueño); el texto legal
+de `/privacy#loyalty` sigue sin revisión legal.
+
+## Actualización 09/12/2026 — panel unificado: servicios por comercio
+
+Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se adapta.
+
+- **Dónde se elige:** `/admin/clientes/<id>` → "Servicios contratados" (tres opciones). Solo en la cuenta, no en una sucursal. Queda en la auditoría (`guardar_servicios`).
+- **Migración 022 (a mano en Neon):** `db/migrations/022_servicios_por_comercio.sql` agrega `comercios.tiene_resenas` (DEFAULT TRUE). Es aditiva y se puede correr dos veces. Todo cliente existente queda con las reseñas, así que su portal no cambia. Sin la 022 el portal sigue andando igual y el panel del equipo avisa que falta correrla al intentar guardar.
+- **Qué ve cada plan:**
+  - *Solo reseñas:* el portal de siempre.
+  - *Reseñas y club:* "Inicio" (cómo viene cada servicio y qué hacer hoy), el grupo "Club de clientes" (Caja, Clientes, Ofertas, Tarjeta del club, Seguimiento) y el grupo "Reseñas y Google" (resumen, reseñas, conclusiones, calificación, competidores, mes, dispositivos, escaneos).
+  - *Solo club:* Inicio con el club, el grupo del club y "Carteles y chips". Los paneles de reseñas no se envían al navegador, ni el botón "Conectar con Google".
+- **Red de seguridad:** si el club no está disponible en ese momento (módulo apagado, programa pausado), un comercio "solo club" ve las reseñas: el portal nunca queda vacío.
+- **Equipo:** la dueña carga empleados desde "Equipo" del portal, y el equipo de MetricsField desde la misma pantalla del cliente. Un empleado ve solo la Caja, en cualquier plan.
+- **Un cliente nuevo con club** arranca con 1 visita = 1 sello y sin sellos de regalo al registrarse (la decisión de la bienvenida sigue abierta).
+- **Pruebas:** `test/servicios.test.ts`, `test/portal-nav.test.ts` y casos nuevos en `scripts/prueba-permisos.mjs` (solo club no recibe paneles de reseñas; sin sesión nadie cambia los servicios).

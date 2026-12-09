@@ -5,16 +5,50 @@
 // desincronizarse del saldo.
 
 export const COLOR_MARCA_DEFAULT = "#10131a";
-export const ICONO_SELLO_DEFAULT = "⭐";
 /** Sellos que se dibujan como casilleros; más que esto se vuelve ilegible en un celular. */
 export const MAX_SELLOS_VISIBLES = 12;
 
-/** Emojis que el equipo puede elegir (lista cerrada: se guarda en la base y se
- * pinta en la página pública, así que no aceptamos texto libre). */
-export const ICONOS_SELLO = ["⭐", "☕", "🍕", "🍔", "🍦", "🥐", "🍺", "🍷", "💈", "💅", "🛍️", "❤️", "🌿", "🐾"] as const;
+/** Íconos de sello que puede elegir el dueño: de línea, sobrios, sin emojis (el
+ * manual de marca no los admite en la interfaz). Lista cerrada: el id se guarda
+ * en la base y se pinta en la página pública, así que no aceptamos texto libre.
+ * `trazo` es el dibujo en una grilla de 24 x 24 (se pinta con `stroke`). */
+export const ICONOS_SELLO = [
+  { id: "estrella", nombre: "Estrella", trazo: "M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9 6.8 19.7l1-5.9L3.5 9.7l5.9-.8z" },
+  { id: "taza", nombre: "Taza", trazo: "M5 9h11v5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2 2 0 0 1 0 4h-2M8 3v3M12 3v3" },
+  { id: "corazon", nombre: "Corazón", trazo: "M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" },
+  { id: "check", nombre: "Tilde", trazo: "M5 12.5l4.5 4.5L19 7.5" },
+  { id: "hoja", nombre: "Hoja", trazo: "M5 19c0-8 5-14 14-14 0 9-6 14-14 14zM5 19l7-7" },
+  { id: "bolsa", nombre: "Bolsa", trazo: "M5 8h14l-1 12H6zM9 8V6a3 3 0 0 1 6 0v2" },
+  { id: "copa", nombre: "Copa", trazo: "M7 3h10v5a5 5 0 0 1-10 0zM12 13v7M8 20h8" },
+  { id: "corona", nombre: "Corona", trazo: "M4 18h16M4 18L3 8l5 4 4-7 4 7 5-4-1 10" },
+  { id: "rayo", nombre: "Rayo", trazo: "M13 3L5 13h6l-1 8 8-10h-6z" },
+  { id: "diamante", nombre: "Diamante", trazo: "M6 4h12l3 5-9 11L3 9zM3 9h18" },
+] as const;
 
-export function iconoSelloValido(v: unknown): v is (typeof ICONOS_SELLO)[number] {
-  return typeof v === "string" && (ICONOS_SELLO as readonly string[]).includes(v);
+export type IconoSelloId = (typeof ICONOS_SELLO)[number]["id"];
+export const ICONO_SELLO_DEFAULT: IconoSelloId = "estrella";
+
+/** Emojis que se guardaron antes de que existieran los íconos (migración 017
+ * dejaba "⭐" por defecto): se siguen entendiendo, sin tocar la base. */
+const EMOJI_VIEJOS: Record<string, IconoSelloId> = {
+  "⭐": "estrella", "☕": "taza", "❤️": "corazon", "🌿": "hoja", "🛍️": "bolsa", "🍺": "copa", "🍷": "copa",
+  "🍕": "estrella", "🍔": "estrella", "🍦": "estrella", "🥐": "taza", "💈": "estrella", "💅": "estrella", "🐾": "corazon",
+};
+
+/** El id de ícono que corresponde a lo guardado (un id nuevo o un emoji viejo), o null. */
+export function normalizarIconoSello(v: unknown): IconoSelloId | null {
+  if (typeof v !== "string") return null;
+  const directo = ICONOS_SELLO.find((i) => i.id === v);
+  if (directo) return directo.id;
+  return EMOJI_VIEJOS[v] ?? null;
+}
+
+export function iconoSelloValido(v: unknown): v is IconoSelloId {
+  return typeof v === "string" && ICONOS_SELLO.some((i) => i.id === v);
+}
+
+export function trazoDeIcono(id: unknown): string {
+  return (ICONOS_SELLO.find((i) => i.id === normalizarIconoSello(id)) ?? ICONOS_SELLO[0]).trazo;
 }
 
 /** #rrggbb en minúscula, o null. */

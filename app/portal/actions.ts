@@ -17,6 +17,12 @@ import {
   crearCompetidorConTope,
   sincronizarCompetidor,
   eliminarCompetidor,
+  guardarLogoComercio,
+  eliminarLogoComercio,
+  registrarAuditoria,
+  sumarMiembroEquipo,
+  cambiarRolMiembroEquipo,
+  quitarMiembroEquipo,
   type TapsPorHora,
 } from "@/lib/db";
 import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
@@ -24,28 +30,51 @@ import { MAX_COMPETIDORES_PORTAL } from "@/lib/competencia-portal";
 import type { Cliente } from "@/lib/types";
 import { urlSegura } from "@/lib/url";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
-import { portalRequiereLoginGoogle, tieneAccesoPortal } from "@/lib/portal-auth";
-import { comercioConLoyalty, reflejarSaldoEnWallet } from "@/lib/loyalty";
+import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
+import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
+import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { MENSAJE_SOLO_LECTURA, portalSoloLectura } from "@/lib/portal-demo";
 import {
+  acreditarSellosCaja,
   actualizarBeneficio,
-  calcularSaldo,
+  buscarSociosCaja,
+  getSocioCajaPorMembresia,
+  consultarCanje,
   contarBeneficios,
+  contarRechazosCanje,
+  deshacerCompraCaja,
   crearBeneficio,
   getBeneficio,
-  getClienteFinal,
+  getBeneficios,
+  getComercioLoyalty,
+  getProgramaLoyalty,
+  guardarProgramaLoyalty,
   getMembresiaPorId,
   registrarEventoLoyalty,
-  registrarMovimiento,
   setBeneficioActivo,
   validarCanje,
 } from "@/lib/db/loyalty";
+import { emailSesionPortal, portalRequiereLoginGoogle, rolSesionPortal } from "@/lib/portal-auth";
+import { rolAlcanza, rolPortalValido, type RolPortal } from "@/lib/portal-roles";
+import { emailMiembroValido, nombreMiembroLimpio } from "@/lib/portal-equipo";
+import { leerCodigoSocio } from "@/lib/loyalty-firma";
 import {
+  MAX_RESULTADOS_BUSQUEDA,
+  RECHAZOS_ALERTA_HORA,
+  actorDeOperacion,
+  enmascararTelefono,
+  normalizarConsulta,
+  operacionValida,
+  sellosOperacionValidos,
+} from "@/lib/loyalty-caja";
+import {
+  LOGO_TAMANO_MAXIMO,
+  sellosBienvenidaValida,
+  sellosMetaValida,
+  tipoImagenReal,
   MAX_BENEFICIOS,
   costoBeneficioValido,
   nombreBeneficioValido,
-  nonceValido,
-  puntosManualValido,
 } from "@/lib/loyalty-panel";
 
 // Server actions públicas del portal: no hay sesión de admin, el código de
@@ -69,18 +98,38 @@ async function comercioAutorizado(
   codigo: string,
   comercioId: string,
   modo: "escritura" | "lectura" = "escritura",
+  opciones: {
+    /** Rol mínimo. Por defecto "dueno": una acción sin clasificar queda cerrada para empleados. */
+    rol?: RolPortal;
+    /** La acción mueve valor del club: no alcanza el código solo, hace falta una cuenta de Google. */
+    identificado?: boolean;
+  } = {},
 ): Promise<Cliente> {
   limpiarVencidos();
   const ip = ipDelRequest(await headers());
-  if (!(await permitir(`portal-accion:${ip}`, 60, 10 * 60_000))) {
+  // Con sesión de Google, el límite es por cuenta y más amplio: una Caja ocupada hace
+  // decenas de acciones en pocos minutos, y varios del local comparten la misma IP.
+  const emailSesion = await emailSesionPortal();
+  const dentroDelLimite = emailSesion
+    ? await permitir(`portal-accion-sesion:${emailSesion}`, 400, 10 * 60_000)
+    : await permitir(`portal-accion:${ip}`, 60, 10 * 60_000);
+  if (!dentroDelLimite) {
     throw new Error("Demasiados intentos. Probá de nuevo en un rato.");
   }
   const cuenta = await getClientePorCodigo(codigo);
   if (!cuenta || cuenta.estado === "baja") throw new Error("Portal inválido.");
   // Cuentas demo/seed con código publicado: se miran, no se tocan.
   if (modo === "escritura" && portalSoloLectura(codigo)) throw new Error(MENSAJE_SOLO_LECTURA);
-  if ((await portalRequiereLoginGoogle(cuenta.id)) && !(await tieneAccesoPortal(cuenta.id))) {
-    throw new Error("Iniciá sesión con Google para hacer cambios en este portal.");
+  const exigeLogin = await portalRequiereLoginGoogle(cuenta.id);
+  if (opciones.identificado && !exigeLogin) {
+    throw new Error("Para operar la Caja el local necesita al menos una cuenta de Google cargada. Pedísela al equipo de MetricsField.");
+  }
+  if (exigeLogin) {
+    const rol = await rolSesionPortal(cuenta.id);
+    if (!rol) throw new Error("Iniciá sesión con Google para hacer cambios en este portal.");
+    if (!rolAlcanza(rol, opciones.rol ?? "dueno")) {
+      throw new Error("Esta acción es solo para la dueña o el dueño del local.");
+    }
   }
   if (comercioId === cuenta.id) return cuenta;
   const sucursal = await getCliente(comercioId);
@@ -381,15 +430,23 @@ export async function accionValidarCanjePortal(
   codigoCanje: string,
 ): Promise<ResultadoCanjePortal> {
   try {
-    const comercio = await comercioAutorizado(String(codigo), String(comercioId));
+    const comercio = await comercioAutorizado(String(codigo), String(comercioId), "escritura", { rol: "empleado", identificado: true });
     if (!(await permitir(`portal-canje:${comercio.id}`, 30, 10 * 60_000))) {
       return { ok: false, error: "Demasiados intentos seguidos. Esperá unos minutos." };
     }
     if (!(await comercioConLoyalty(comercio.id))) {
       return { ok: false, error: "Este local no tiene el club de beneficios activo." };
     }
-    const r = await validarCanje(comercio.id, String(codigoCanje ?? ""), "portal");
-    if (!r.ok) return r;
+    // Candado contra adivinar códigos: muchos inválidos seguidos frenan el canje un rato.
+    if ((await contarRechazosCanje(comercio.id, 1)) >= RECHAZOS_BLOQUEO_HORA) {
+      return { ok: false, error: "Hubo demasiados códigos inválidos en la última hora. Esperá un rato o avisale al equipo de MetricsField." };
+    }
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await validarCanje(comercio.id, String(codigoCanje ?? ""), actor);
+    if (!r.ok) {
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "canje_rechazado", detalle: "validar" }).catch(() => {});
+      return r;
+    }
     // El canje YA quedó validado: lo que sigue es accesorio y un fallo acá no
     // puede decirle al cajero "probá de nuevo" (vería "ya se usó" y le
     // negaría el beneficio a quien ya pagó con sus puntos).
@@ -421,9 +478,19 @@ export async function accionValidarCanjePortal(
 
 export type ResultadoPanel = { ok: true; mensaje: string } | { ok: false; error: string };
 
-async function autorizarClub(codigo: string, comercioId: string, limite: string): Promise<Cliente> {
-  const comercio = await comercioAutorizado(String(codigo), String(comercioId));
-  if (!(await permitir(`${limite}:${comercio.id}`, 60, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+/** Las acciones del club. `caja` = lo que hace el mostrador (el empleado puede, siempre con
+ * cuenta de Google); el resto (premios, tarjeta, logo) es solo de la dueña o el dueño. */
+async function autorizarClub(codigo: string, comercioId: string, limite: string, caja = false): Promise<Cliente> {
+  const comercio = await comercioAutorizado(
+    String(codigo),
+    String(comercioId),
+    "escritura",
+    caja ? { rol: "empleado", identificado: true } : { rol: "dueno", identificado: true },
+  );
+  // La Caja busca y suma en cada venta: tiene más margen que los cambios de premios o tarjeta.
+  // Los topes de negocio (3 por socio y 300 por local por día) son los que frenan el abuso.
+  const maximo = caja ? 300 : 60;
+  if (!(await permitir(`${limite}:${comercio.id}`, maximo, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
   if (!(await comercioConLoyalty(comercio.id))) throw new Error("Este local no tiene el club de beneficios activo.");
   return comercio;
 }
@@ -482,47 +549,328 @@ export async function accionActivarBeneficioPortal(
   }
 }
 
-export type ResultadoSumar = { ok: true; cliente: string; puntos: number; saldo: number; repetido: boolean } | { ok: false; error: string };
+// ---------- Loyalty: constructor de la tarjeta ----------
+// El dueño arma su propia tarjeta: color, sello, premio, meta y regalo de
+// bienvenida. Modelo: 1 visita = 1 sello = 1 punto (puntosPorVisita queda en 1).
+// El premio de la meta es el beneficio activo más barato; si no hay ninguno, se
+// crea. Al guardar se actualiza la clase de Google Wallet; si Google falla, lo
+// guardado en la base queda y se avisa (la base es la verdad, Google una copia).
 
-/** Suma puntos a un socio de ESTE local (una compra, una promo en caja). El
- * `nonce` lo genera el formulario: reenviar la misma operación (doble toque,
- * reintento de red) no suma dos veces. */
-export async function accionSumarPuntosPortal(
+export type ResultadoTarjeta =
+  | { ok: true; mensaje: string; google: "ok" | "error" | "omitido" }
+  | { ok: false; error: string };
+
+export async function accionGuardarTarjetaPortal(
+  codigo: string,
+  comercioId: string,
+  datos: { color: string; icono: string; premio: string; sellosMeta: string; sellosBienvenida: string },
+): Promise<ResultadoTarjeta> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-tarjeta");
+    const programa = await getProgramaLoyalty(comercio.id);
+    if (!programa) return { ok: false, error: "Este local todavía no tiene su club armado. Pedíselo al equipo." };
+    const color = colorMarcaValido(datos?.color);
+    const icono = normalizarIconoSello(datos?.icono);
+    const premio = nombreBeneficioValido(datos?.premio);
+    const meta = sellosMetaValida(datos?.sellosMeta);
+    if (!color) return { ok: false, error: "El color no es válido." };
+    if (!icono) return { ok: false, error: "Elegí uno de los sellos de la lista." };
+    if (!premio) return { ok: false, error: "Poné el nombre del premio, de 2 a 80 letras." };
+    if (!meta) return { ok: false, error: "La meta tiene que ser de 2 a 12 sellos." };
+    const bienvenida = sellosBienvenidaValida(datos?.sellosBienvenida, meta);
+    if (bienvenida === null) return { ok: false, error: `Los sellos de bienvenida van de 0 a ${meta - 1}: la tarjeta no puede nacer completa.` };
+
+    await guardarProgramaLoyalty(comercio.id, {
+      puntosBienvenida: bienvenida,
+      puntosPorVisita: 1,
+      activo: programa.activo,
+      colorMarca: color,
+      iconoSello: icono,
+    });
+    const activos = await getBeneficios(comercio.id, true);
+    const principal = activos[0];
+    if (principal) await actualizarBeneficio(comercio.id, principal.id, premio, meta);
+    else await crearBeneficio(comercio.id, premio, meta);
+
+    let google: "ok" | "error" | "omitido" = "omitido";
+    if (walletGoogleConfigurado()) {
+      try {
+        const local = await getComercioLoyalty(comercio.id);
+        if (local) await sincronizarClaseGoogle(local, color);
+        google = "ok";
+      } catch (e) {
+        google = "error";
+        console.error("Tarjeta guardada, pero Google no actualizó la clase:", e instanceof Error ? e.message : e);
+      }
+    }
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Tarjeta guardada.", google };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** Sube o reemplaza el logo del local. Se mira el formato por los bytes del
+ * archivo, no por lo que declare el navegador. */
+export async function accionSubirLogoPortal(fd: FormData): Promise<ResultadoPanel> {
+  try {
+    const codigo = String(fd.get("codigo") ?? "");
+    const comercio = await autorizarClub(codigo, String(fd.get("comercioId") ?? ""), "portal-logo");
+    const archivo = fd.get("logo");
+    if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elegí una imagen antes de subir." };
+    if (archivo.size > LOGO_TAMANO_MAXIMO) return { ok: false, error: "La imagen pesa más de 2 MB. Achicala y probá de nuevo." };
+    const datosImg = Buffer.from(await archivo.arrayBuffer());
+    const tipo = tipoImagenReal(datosImg);
+    if (!tipo) return { ok: false, error: "Formato no soportado: usá PNG, JPG o WEBP." };
+    let miniatura: Buffer | null = null;
+    try {
+      miniatura = await componerMiniaturaLogo(datosImg, tipo);
+    } catch {
+      miniatura = null; // el logo se guarda igual; la miniatura de WhatsApp cae a la genérica
+    }
+    await guardarLogoComercio(comercio.id, datosImg, tipo, miniatura);
+    revalidatePath(`/portal/${encodeURIComponent(codigo)}`);
+    return { ok: true, mensaje: "Logo actualizado." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionQuitarLogoPortal(codigo: string, comercioId: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-logo");
+    await eliminarLogoComercio(comercio.id);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Logo quitado." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+
+// ---------- Caja (mostrador) ----------
+// Sumar sellos por una compra, entregar premios y deshacer un error. Es lo más
+// sensible del club: cada operación pasa por comercioAutorizado, tiene su propio
+// límite de intentos, suma pocos sellos con topes por socio y por local (dentro de
+// la transacción, en lib/db/loyalty.ts) y queda registrada con quién la hizo.
+
+/** Después de esta cantidad de códigos inválidos en una hora, el canje se frena un rato. */
+const RECHAZOS_BLOQUEO_HORA = Math.max(RECHAZOS_ALERTA_HORA * 4, 20);
+
+export type SocioCajaVista = { membresiaId: string; nombre: string; telefono: string; sellos: number; saldo: number };
+export type ResultadoBusquedaCaja =
+  | { ok: true; socios: SocioCajaVista[]; meta: number }
+  | { ok: false; error: string };
+
+async function metaDelClub(comercioId: string): Promise<{ meta: number; pv: number }> {
+  const [programa, activos] = await Promise.all([getProgramaLoyalty(comercioId), getBeneficios(comercioId, true)]);
+  const pv = Math.max(1, programa?.puntosPorVisita ?? 1);
+  const principal = activos[0];
+  return { pv, meta: principal ? Math.ceil(principal.costoPuntos / pv) : 0 };
+}
+
+export async function accionBuscarSociosPortal(codigo: string, comercioId: string, texto: string): Promise<ResultadoBusquedaCaja> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    // Tope propio para que nadie recorra la lista de socios a fuerza de búsquedas.
+    if (!(await permitir(`portal-busqueda:${comercio.id}`, 40, 10 * 60_000))) {
+      return { ok: false, error: "Demasiadas búsquedas seguidas. Esperá unos minutos." };
+    }
+    const consulta = normalizarConsulta(texto);
+    if (!consulta) return { ok: false, error: "Escribí al menos 3 letras del nombre o 4 números del celular." };
+    const [encontrados, { meta, pv }] = await Promise.all([buscarSociosCaja(comercio.id, consulta, MAX_RESULTADOS_BUSQUEDA), metaDelClub(comercio.id)]);
+    return {
+      ok: true,
+      meta,
+      socios: encontrados.map((s) => ({
+        membresiaId: s.membresiaId,
+        nombre: s.nombre,
+        telefono: enmascararTelefono(s.telefono),
+        saldo: s.saldo,
+        sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
+      })),
+    };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** El local escaneó el QR de la tarjeta de un socio. Devuelve al socio para confirmar quién es
+ * antes de sumar el sello (el empleado ve el nombre y compara con la persona que tiene adelante).
+ * El código solo identifica una membresía; que sea de ESTE local lo comprueba el servidor. */
+export async function accionEscanearSocioPortal(codigo: string, comercioId: string, textoLeido: string): Promise<ResultadoBusquedaCaja> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const membresiaId = leerCodigoSocio(String(textoLeido ?? ""));
+    // Mismo mensaje para un código falso, vencido o de otro local: no se le dice a nadie cuál fue el motivo.
+    const rechazo: ResultadoBusquedaCaja = { ok: false, error: "Ese código no es de una tarjeta de este local. Probá de nuevo o buscá al socio por nombre." };
+    if (!membresiaId) {
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "firma" }).catch(() => {});
+      return rechazo;
+    }
+    const [socio, { meta, pv }] = await Promise.all([getSocioCajaPorMembresia(comercio.id, membresiaId), metaDelClub(comercio.id)]);
+    if (!socio) {
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "otro_local" }).catch(() => {});
+      return rechazo;
+    }
+    return {
+      ok: true,
+      meta,
+      socios: [
+        {
+          membresiaId: socio.membresiaId,
+          nombre: socio.nombre,
+          telefono: enmascararTelefono(socio.telefono),
+          saldo: socio.saldo,
+          sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, socio.saldo) / pv)) : 0,
+        },
+      ],
+    };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export type ResultadoSumaCajaVista = { ok: true; nombre: string; sellos: number; sellosTotales: number; meta: number; repetido: boolean } | { ok: false; error: string };
+
+export async function accionSumarSellosPortal(
   codigo: string,
   comercioId: string,
   membresiaId: string,
-  puntos: string,
-  nonce: string,
-): Promise<ResultadoSumar> {
+  sellos: string,
+  operacion: string,
+): Promise<ResultadoSumaCajaVista> {
   try {
-    const comercio = await autorizarClub(codigo, comercioId, "portal-puntos");
-    const p = puntosManualValido(puntos);
-    const clave = nonceValido(nonce);
-    if (!p) return { ok: false, error: "Los puntos tienen que ser un número entero entre 1 y 500." };
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const n = sellosOperacionValidos(sellos);
+    const clave = operacionValida(operacion);
+    if (!n) return { ok: false, error: "Se pueden sumar de 1 a 3 sellos por operación." };
     if (!clave) return { ok: false, error: "Recargá la página y probá de nuevo." };
-    // El socio tiene que pertenecer a ESTE local: nunca se confía en el id que manda el navegador.
-    const membresia = await getMembresiaPorId(String(membresiaId));
-    if (!membresia || membresia.comercioId !== comercio.id) return { ok: false, error: "Ese socio no es de este local." };
-    const persona = await getClienteFinal(membresia.clienteFinalId);
-    const r = await registrarMovimiento({
-      membresiaId: membresia.id,
-      delta: p,
-      motivo: "compra",
-      idemClave: `compra:${membresia.id}:${clave}`,
-    });
-    if (r.aplicado) {
+    const { meta, pv } = await metaDelClub(comercio.id);
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await acreditarSellosCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), sellos: n, puntosPorVisita: pv, clave, actor });
+    if (!r.ok) return r;
+    if (!r.repetido) {
+      // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
       try {
-        await registrarEventoLoyalty({ comercioId: comercio.id, clienteFinalId: membresia.clienteFinalId, tipo: "puntos_manuales", detalle: `+${p}` });
-        await reflejarSaldoEnWallet(membresia, r.saldo);
+        const membresia = await getMembresiaPorId(String(membresiaId));
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
         revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
       } catch (e) {
-        // Los puntos YA se sumaron: lo accesorio no puede hacer que parezca que falló.
-        console.error("Puntos sumados, pero falló el registro posterior:", e instanceof Error ? e.message : e);
+        console.error("Sellos sumados, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);
       }
     }
-    return { ok: true, cliente: persona?.nombre ?? "el socio", puntos: p, saldo: r.saldo ?? (await calcularSaldo(membresia.id)), repetido: !r.aplicado };
+    return { ok: true, nombre: r.nombre, sellos: r.sellos, sellosTotales: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, r.saldo) / pv)) : 0, meta, repetido: r.repetido };
   } catch (e) {
-    const r = errorPanel(e);
-    return { ok: false, error: r.error };
+    return errorPanel(e);
+  }
+}
+
+export async function accionDeshacerPortal(codigo: string, comercioId: string, movimientoId: number): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const id = Number(movimientoId);
+    if (!Number.isSafeInteger(id) || id <= 0) return { ok: false, error: "Operación inválida." };
+    const actor = actorDeOperacion(await emailSesionPortal());
+    // Un empleado deshace solo lo que cargó él; la dueña o el dueño, cualquier operación del día.
+    const cuenta = await getClientePorCodigo(String(codigo));
+    const rol = cuenta ? await rolSesionPortal(cuenta.id) : null;
+    const r = await deshacerCompraCaja({
+      comercioId: comercio.id,
+      movimientoId: id,
+      actor,
+      soloDe: rol === "empleado" ? actor : undefined,
+    });
+    if (!r.ok) return r;
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: r.repetido ? "Esa operación ya estaba deshecha." : "Operación deshecha." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export type ConsultaCanjeVista =
+  | { ok: true; codigo: string; cliente: string; beneficio: string; costoPuntos: number; saldo: number; segundosRestantes: number }
+  | { ok: false; error: string };
+
+/** Primer paso del canje: mira el código SIN consumirlo, para verificar de quién es antes de entregar. */
+export async function accionConsultarCanjePortal(codigo: string, comercioId: string, codigoCanje: string): Promise<ConsultaCanjeVista> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-canje-consulta", true);
+    if ((await contarRechazosCanje(comercio.id, 1)) >= RECHAZOS_BLOQUEO_HORA) {
+      return { ok: false, error: "Hubo demasiados códigos inválidos en la última hora. Esperá un rato o avisale al equipo de MetricsField." };
+    }
+    const r = await consultarCanje(comercio.id, String(codigoCanje ?? ""));
+    if (!r.ok) {
+      // Un código mal tipeado no cuenta como ataque; uno que no existe, ya usado o vencido, sí queda anotado.
+      if (r.motivo !== "formato") await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "canje_rechazado", detalle: r.motivo }).catch(() => {});
+      return { ok: false, error: r.error };
+    }
+    return r;
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+
+// ---------- Equipo: la dueña administra las cuentas de su portal ----------
+// Solo una dueña o un dueño identificado con su cuenta de Google (nunca el código solo, ni un
+// empleado). Las cuentas viven en la CUENTA RAÍZ, aunque se opere desde una sucursal. Cada cambio
+// queda en la auditoría con el mail de quien lo hizo. Las reglas (última dueña, uno mismo, tope)
+// están en lib/portal-equipo.ts y se aplican dentro de una transacción con candado.
+
+async function autorizarEquipo(codigo: string, comercioId: string): Promise<{ cuentaId: string; actor: string }> {
+  await comercioAutorizado(String(codigo), String(comercioId), "escritura", { rol: "dueno", identificado: true });
+  const cuenta = await getClientePorCodigo(String(codigo));
+  const actor = (await emailSesionPortal())?.trim().toLowerCase();
+  if (!cuenta || !actor) throw new Error("Iniciá sesión con Google para administrar el equipo.");
+  if (!(await permitir(`portal-equipo:${cuenta.id}`, 30, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+  return { cuentaId: cuenta.id, actor };
+}
+
+export async function accionAgregarMiembroPortal(codigo: string, comercioId: string, email: string, nombre: string, rol: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Revisá el mail: tiene que ser la cuenta de Google de la persona, por ejemplo nombre@gmail.com." };
+    const rolValido: RolPortal = rolPortalValido(rol);
+    const r = await sumarMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail, nombre: nombreMiembroLimpio(nombre), rol: rolValido });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_agregar", `${cuentaId}: ${mail} (${rolValido})`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: `${mail} ya puede entrar con su cuenta de Google.` };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionCambiarRolMiembroPortal(codigo: string, comercioId: string, email: string, rol: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Cuenta inválida." };
+    const rolValido: RolPortal = rolPortalValido(rol);
+    const r = await cambiarRolMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail, rol: rolValido });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_cambiar_rol", `${cuentaId}: ${mail} → ${rolValido}`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: rolValido === "dueno" ? `${mail} ahora es dueña o dueño: ve todo.` : `${mail} ahora es empleado: solo ve la Caja.` };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionQuitarMiembroPortal(codigo: string, comercioId: string, email: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Cuenta inválida." };
+    const r = await quitarMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_quitar", `${cuentaId}: ${mail}`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: `${mail} ya no puede entrar al portal.` };
+  } catch (e) {
+    return errorPanel(e);
   }
 }

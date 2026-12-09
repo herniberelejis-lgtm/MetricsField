@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { esEmailAutorizadoPortal, portalRequiereLoginGoogle } from "./db";
+import { esEmailAutorizadoPortal, getRolUsuarioPortal, portalRequiereLoginGoogle } from "./db";
+import type { RolPortal } from "./portal-roles";
 import {
   SESION_MAX_MS,
   crearCookieSesionGoogle as crearCookieSesionGoogleFormato,
@@ -47,4 +48,13 @@ export async function tieneAccesoPortal(comercioId: string): Promise<boolean> {
   const email = await emailSesionPortal();
   if (!email) return false;
   return esEmailAutorizadoPortal(comercioId, email);
+}
+
+/** Rol de quien está mirando ahora en el portal de este comercio (cuenta
+ * raíz), o null si no tiene sesión de Google válida o no está en la lista.
+ * Es lo que decide si ve todo (dueño) o solo la Caja (empleado). */
+export async function rolSesionPortal(comercioId: string): Promise<RolPortal | null> {
+  const email = await emailSesionPortal();
+  if (!email) return null;
+  return getRolUsuarioPortal(comercioId, email);
 }

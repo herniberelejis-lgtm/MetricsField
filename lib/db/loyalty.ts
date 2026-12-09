@@ -4,7 +4,9 @@ import { sql } from "../sql";
 import type postgres from "postgres";
 import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalty } from "../types";
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
-import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloValido } from "../loyalty-sellos";
+import type { SocioSeguimiento } from "../loyalty-seguimiento";
+import { MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, MAX_RESULTADOS_BUSQUEDA, verificarTopes, type Consulta } from "../loyalty-caja";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "../loyalty-sellos";
 
 // Capa de datos del módulo Loyalty. Vive en lib/db/ (no en lib/db.ts) porque
 // el brief original ya anticipó este split — a diferencia de lib/types.ts,
@@ -17,7 +19,6 @@ import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloV
 // nunca un número guardado aparte. Toda escritura de puntos lleva una
 // idem_clave única, así un doble click o un reintento de red no duplican.
 
-const VENTANA_VISITA = "20 hours";
 const MAX_REFERIDOS = 20;
 const CANJE_VALIDEZ_MIN = 15;
 
@@ -74,7 +75,7 @@ function mapPrograma(r: Record<string, unknown>): ProgramaLoyalty {
     puntosPorVisita: Number(r.puntos_por_visita),
     activo: Boolean(r.activo),
     colorMarca: colorMarcaValido(r.color_marca) ?? COLOR_MARCA_DEFAULT,
-    iconoSello: iconoSelloValido(r.icono_sello) ? (r.icono_sello as string) : ICONO_SELLO_DEFAULT,
+    iconoSello: normalizarIconoSello(r.icono_sello) ?? ICONO_SELLO_DEFAULT,
   };
 }
 
@@ -492,33 +493,6 @@ export async function calcularSaldo(membresiaId: string): Promise<number> {
   return Number(rows[0].saldo);
 }
 
-/** Suma una visita si no hubo otra en las últimas 20 h (antifraude Nivel 1).
- * El chequeo y el insert van en la misma transacción con un lock por
- * membresía: dos taps simultáneos no pueden sumar dos veces. La base es la
- * fuente de verdad del cooldown — no el rate limit en memoria, que en
- * serverless es por instancia. */
-export async function acreditarVisita(
-  membresiaId: string,
-  puntos: number,
-): Promise<{ aplicado: boolean; saldo: number }> {
-  const aplicado = await sql.begin(async (tx) => {
-    await tx`SELECT pg_advisory_xact_lock(hashtext(${`visita:${membresiaId}`}))`;
-    const reciente = await tx`
-      SELECT 1 FROM movimientos_puntos
-      WHERE membresia_id = ${membresiaId} AND motivo IN ('visita', 'bienvenida')
-        AND creado_en > now() - ${VENTANA_VISITA}::interval
-      LIMIT 1
-    `;
-    if (reciente.length > 0 || puntos <= 0) return false;
-    await tx`
-      INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave)
-      VALUES (${membresiaId}, ${puntos}, 'visita', ${`visita:${membresiaId}:${crypto.randomUUID()}`})
-    `;
-    return true;
-  });
-  return { aplicado, saldo: await calcularSaldo(membresiaId) };
-}
-
 /** Ids de las misiones que esta membresía ya cobró (cada una paga una vez). */
 export async function getMisionesCumplidas(membresiaId: string): Promise<Set<string>> {
   const rows = await sql`
@@ -580,8 +554,8 @@ export async function acreditarReferido(
 const ALFABETO_CANJE = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
 function codigoCanje(): string {
-  const bytes = crypto.randomBytes(6);
-  return Array.from(bytes, (b) => ALFABETO_CANJE[b % ALFABETO_CANJE.length]).join("");
+  // randomInt reparte parejo (sin el sesgo de módulo de `byte % 31`).
+  return Array.from({ length: 6 }, () => ALFABETO_CANJE[crypto.randomInt(ALFABETO_CANJE.length)]).join("");
 }
 
 /** Candado de saldo por membresía (vive hasta el fin de la transacción).
@@ -752,6 +726,14 @@ export async function registrarEventoLoyalty(datos: {
   `;
 }
 
+// ---------- Qué cuenta como una visita ----------
+// Desde que el sello lo carga el local (Caja), una visita es un sello cargado
+// ('compra' con puntos a favor) que no se deshizo. Se sigue contando el
+// motivo 'visita' de los datos anteriores, cuando el toque al cartel sumaba solo.
+// El alias de la tabla tiene que ser `mp` (movimientos_puntos).
+const esVisita = () => sql`(mp.motivo = 'visita' OR (mp.motivo = 'compra' AND mp.delta > 0 AND NOT EXISTS (
+  SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer:' || mp.id::text)))`;
+
 // ---------- Métricas para el portal y el panel ----------
 
 export interface MetricasLoyalty {
@@ -768,7 +750,7 @@ export interface MetricasLoyalty {
 }
 
 export async function getMetricasLoyalty(comercioId: string): Promise<MetricasLoyalty> {
-  const [tarjetas, eventos, retorno, canjes] = await Promise.all([
+  const [tarjetas, eventos, retorno, canjes, visitas] = await Promise.all([
     sql`
       SELECT COUNT(*)::int AS total,
              COUNT(*) FILTER (WHERE estado_google = 'emitido')::int AS en_wallet,
@@ -778,14 +760,14 @@ export async function getMetricasLoyalty(comercioId: string): Promise<MetricasLo
     sql`
       SELECT tipo, COUNT(*)::int AS n FROM eventos_loyalty
       WHERE comercio_id = ${comercioId} AND creado_en > now() - interval '30 days'
-        AND tipo IN ('tap', 'registro', 'wallet_guardada')
+        AND tipo IN ('registro', 'wallet_guardada')
       GROUP BY tipo
     `,
     sql`
       SELECT COUNT(*)::int AS base,
              COUNT(*) FILTER (WHERE EXISTS (
                SELECT 1 FROM movimientos_puntos mp
-               WHERE mp.membresia_id = m.id AND mp.motivo = 'visita'
+               WHERE mp.membresia_id = m.id AND ${esVisita()}
                  AND mp.creado_en > now() - interval '30 days'
              ))::int AS volvieron
       FROM membresias m
@@ -795,17 +777,65 @@ export async function getMetricasLoyalty(comercioId: string): Promise<MetricasLo
       SELECT COUNT(*)::int AS n FROM canjes
       WHERE comercio_id = ${comercioId} AND validado AND validado_en > now() - interval '30 days'
     `,
+    sql`
+      SELECT COUNT(*)::int AS n
+      FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+      WHERE m.comercio_id = ${comercioId} AND mp.creado_en > now() - interval '30 days' AND ${esVisita()}
+    `,
   ]);
   const ev = (tipo: string) => Number(eventos.find((e) => e.tipo === tipo)?.n ?? 0);
   return {
     tarjetas: Number(tarjetas[0].total),
     tarjetasEnWallet: Number(tarjetas[0].en_wallet),
     nuevas30d: Number(tarjetas[0].nuevas),
-    visitas30d: ev("tap"),
+    visitas30d: Number(visitas[0].n),
     retorno30d: { volvieron: Number(retorno[0].volvieron), base: Number(retorno[0].base) },
     canjes30d: Number(canjes[0].n),
     registros30d: ev("registro"),
     clicsWallet30d: ev("wallet_guardada"),
+  };
+}
+
+// ---------- Comparativa y "hoy" para el Inicio del portal ----------
+
+export interface ComparativaClub {
+  /** Lo de hoy (día de Córdoba). */
+  hoy: { visitas: number; canjes: number; nuevos: number };
+  /** Los últimos 30 días contra los 30 anteriores. */
+  visitas: { actual: number; anterior: number };
+  nuevos: { actual: number; anterior: number };
+  canjes: { actual: number; anterior: number };
+}
+
+export async function getComparativaClub(comercioId: string): Promise<ComparativaClub> {
+  const inicioHoy = sql`(date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+  const [visitas, canjes, nuevos] = await Promise.all([
+    sql`
+      SELECT COUNT(*) FILTER (WHERE mp.creado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE mp.creado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE mp.creado_en <= now() - interval '30 days')::int AS anterior
+      FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+      WHERE m.comercio_id = ${comercioId} AND mp.creado_en > now() - interval '60 days' AND ${esVisita()}
+    `,
+    sql`
+      SELECT COUNT(*) FILTER (WHERE validado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE validado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE validado_en <= now() - interval '30 days')::int AS anterior
+      FROM canjes
+      WHERE comercio_id = ${comercioId} AND validado AND validado_en > now() - interval '60 days'
+    `,
+    sql`
+      SELECT COUNT(*) FILTER (WHERE creado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE creado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE creado_en <= now() - interval '30 days')::int AS anterior
+      FROM membresias WHERE comercio_id = ${comercioId} AND creado_en > now() - interval '60 days'
+    `,
+  ]);
+  return {
+    hoy: { visitas: Number(visitas[0].hoy), canjes: Number(canjes[0].hoy), nuevos: Number(nuevos[0].hoy) },
+    visitas: { actual: Number(visitas[0].actual), anterior: Number(visitas[0].anterior) },
+    canjes: { actual: Number(canjes[0].actual), anterior: Number(canjes[0].anterior) },
+    nuevos: { actual: Number(nuevos[0].actual), anterior: Number(nuevos[0].anterior) },
   };
 }
 
@@ -827,7 +857,7 @@ export async function getSociosLoyalty(comercioId: string, limite = 300): Promis
     SELECT m.id AS membresia_id, cf.nombre, cf.telefono, cf.email, m.creado_en AS alta,
            COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo,
            (SELECT MAX(creado_en) FROM movimientos_puntos mp
-             WHERE mp.membresia_id = m.id AND mp.motivo IN ('visita', 'bienvenida')) AS ultima_visita,
+             WHERE mp.membresia_id = m.id AND (${esVisita()} OR mp.motivo = 'bienvenida')) AS ultima_visita,
            COALESCE((SELECT co.marketing FROM consentimientos co
              WHERE co.cliente_final_id = cf.id AND co.comercio_id = m.comercio_id
              ORDER BY co.creado_en DESC LIMIT 1), FALSE) AS marketing
@@ -881,4 +911,334 @@ export async function contarTarjetasConError(comercioId: string): Promise<number
     SELECT COUNT(*)::int AS n FROM membresias WHERE comercio_id = ${comercioId} AND estado_google = 'error'
   `;
   return Number(rows[0].n);
+}
+
+
+// ---------- Caja (mostrador) ----------
+// Lo más sensible del club: acá se suman sellos y se entregan premios. Todo corre
+// en transacciones con candado, los topes se verifican DENTRO de la transacción
+// (no antes: dos cajeros a la vez no pueden pasarse del tope juntos), y cada
+// movimiento guarda quién lo hizo (columna `actor`, migración 018). Aislamiento:
+// toda consulta exige comercio_id y la membresía tiene que ser de ese local.
+
+const TZ_CAJA = "America/Argentina/Cordoba";
+const MSG_FALTA_018 = "Falta aplicar la migración 018 en la base de datos. Avisale al equipo de MetricsField.";
+
+function esColumnaFaltante(e: unknown): boolean {
+  return typeof e === "object" && e !== null && (e as { code?: string }).code === "42703";
+}
+
+export type SocioCaja = { membresiaId: string; nombre: string; telefono: string; saldo: number };
+
+/** Busca socios de ESTE local por nombre o por los últimos dígitos del celular. Devuelve el celular
+ * completo: quien llama lo enmascara antes de mandarlo al navegador. */
+export async function buscarSociosCaja(comercioId: string, consulta: Consulta, limite = MAX_RESULTADOS_BUSQUEDA): Promise<SocioCaja[]> {
+  const tope = Math.min(Math.max(1, Math.floor(limite)), MAX_RESULTADOS_BUSQUEDA);
+  const rows =
+    consulta.tipo === "telefono"
+      ? await sql`
+          SELECT m.id AS membresia_id, cf.nombre, cf.telefono,
+                 COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo
+          FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+          WHERE m.comercio_id = ${comercioId} AND cf.telefono LIKE ${"%" + consulta.valor + "%"}
+          ORDER BY cf.nombre LIMIT ${tope}`
+      : await sql`
+          SELECT m.id AS membresia_id, cf.nombre, cf.telefono,
+                 COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo
+          FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+          WHERE m.comercio_id = ${comercioId} AND cf.nombre ILIKE ${"%" + consulta.valor + "%"} ESCAPE '\\'
+          ORDER BY cf.nombre LIMIT ${tope}`;
+  return rows.map((r) => ({ membresiaId: r.membresia_id as string, nombre: r.nombre as string, telefono: r.telefono as string, saldo: Number(r.saldo) }));
+}
+
+/** Un socio de ESTE local por su membresía (lo que se escaneó del QR). Si la membresía existe pero
+ * es de otro local, devuelve null: el aislamiento entre comercios lo hace el código, no la base. */
+export async function getSocioCajaPorMembresia(comercioId: string, membresiaId: string): Promise<SocioCaja | null> {
+  const rows = await sql`
+    SELECT m.id AS membresia_id, cf.nombre, cf.telefono,
+           COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo
+    FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    WHERE m.id = ${membresiaId} AND m.comercio_id = ${comercioId}
+    LIMIT 1`;
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return { membresiaId: r.membresia_id as string, nombre: r.nombre as string, telefono: r.telefono as string, saldo: Number(r.saldo) };
+}
+
+export type ResultadoSumaCaja =
+  | { ok: true; repetido: boolean; saldo: number; sellos: number; nombre: string }
+  | { ok: false; error: string };
+
+/** Suma sellos por una compra. Candado por local (los topes del local no se pasan aunque haya dos cajeros
+ * a la vez) y por socio. `clave` hace idempotente la operación: reenviarla no suma dos veces. */
+export async function acreditarSellosCaja(datos: {
+  comercioId: string;
+  membresiaId: string;
+  sellos: number;
+  puntosPorVisita: number;
+  clave: string;
+  actor: string;
+}): Promise<ResultadoSumaCaja> {
+  const { comercioId, membresiaId, sellos, puntosPorVisita, clave, actor } = datos;
+  const claveIdem = `compra:${membresiaId}:${clave}`;
+  try {
+    return await sql.begin(async (tx): Promise<ResultadoSumaCaja> => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
+      const mem = await tx`
+        SELECT m.id, m.cliente_final_id, cf.nombre
+        FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+        WHERE m.id = ${membresiaId} AND m.comercio_id = ${comercioId}`;
+      if (mem.length === 0) return { ok: false, error: "Ese socio no es de este local." };
+      await bloquearSaldo(tx, membresiaId);
+      const nombre = mem[0].nombre as string;
+
+      const ya = await tx`SELECT delta FROM movimientos_puntos WHERE idem_clave = ${claveIdem}`;
+      if (ya.length > 0) {
+        const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+        return { ok: true, repetido: true, saldo: Number(s[0].saldo), sellos: Math.round(Number(ya[0].delta) / Math.max(1, puntosPorVisita)), nombre };
+      }
+
+      // Sellos por compra de hoy, NETOS de lo que se deshizo (hora de Córdoba).
+      const hoySocio = await tx`
+        SELECT COALESCE(SUM(delta), 0)::int AS n FROM movimientos_puntos
+        WHERE membresia_id = ${membresiaId}
+          AND (motivo = 'compra' OR (motivo = 'ajuste_manual' AND idem_clave LIKE 'deshacer:%'))
+          AND creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+      const hoyLocal = await tx`
+        SELECT COALESCE(SUM(mp.delta), 0)::int AS n
+        FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+        WHERE m.comercio_id = ${comercioId}
+          AND (mp.motivo = 'compra' OR (mp.motivo = 'ajuste_manual' AND mp.idem_clave LIKE 'deshacer:%'))
+          AND mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+      const pv = Math.max(1, puntosPorVisita);
+      const tope = verificarTopes({
+        sellos,
+        sellosSocioHoy: Math.floor(Number(hoySocio[0].n) / pv),
+        sellosLocalHoy: Math.floor(Number(hoyLocal[0].n) / pv),
+      });
+      if (!tope.ok) {
+        await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'compra_rechazada', 'tope')`;
+        return { ok: false, error: tope.error };
+      }
+      await tx`
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
+        VALUES (${membresiaId}, ${sellos * pv}, 'compra', ${claveIdem}, ${actor})`;
+      await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'compra_acreditada', ${`+${sellos}`})`;
+      const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+      return { ok: true, repetido: false, saldo: Number(s[0].saldo), sellos, nombre };
+    });
+  } catch (e) {
+    if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
+    throw e;
+  }
+}
+
+export type FilaMovimientoCaja = {
+  id: number;
+  motivo: string;
+  delta: number;
+  creadoEn: string;
+  actor: string;
+  socio: string;
+  deshecho: boolean;
+};
+
+/** Movimientos de caja de hoy (compras, canjes y ajustes) de ESTE local, y cuándo empezó el día. */
+export async function getMovimientosCaja(comercioId: string, limite = 60): Promise<{ filas: FilaMovimientoCaja[]; inicioDelDia: number; migracionPendiente: boolean }> {
+  const inicio = await sql`SELECT (extract(epoch FROM (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})) * 1000)::float8 AS ms`;
+  const inicioDelDia = Number(inicio[0].ms);
+  try {
+    const rows = await sql`
+      SELECT mp.id, mp.motivo, mp.delta, mp.creado_en, cf.nombre,
+             -- En un canje, quién lo entregó está en el propio canje (no se toca el flujo de validación).
+             COALESCE(NULLIF(mp.actor, ''), cj.admin_email, '') AS actor,
+             EXISTS (SELECT 1 FROM movimientos_puntos r WHERE r.idem_clave = 'deshacer:' || mp.id::text) AS deshecho
+      FROM movimientos_puntos mp
+      JOIN membresias m ON m.id = mp.membresia_id
+      JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+      LEFT JOIN canjes cj ON mp.motivo = 'canje' AND mp.idem_clave = 'canje:' || cj.id
+      WHERE m.comercio_id = ${comercioId}
+        AND mp.motivo IN ('compra', 'canje', 'ajuste_manual')
+        AND mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})
+      ORDER BY mp.creado_en DESC, mp.id DESC
+      LIMIT ${limite}`;
+    return {
+      inicioDelDia,
+      migracionPendiente: false,
+      filas: rows.map((r) => ({
+        id: Number(r.id),
+        motivo: r.motivo as string,
+        delta: Number(r.delta),
+        creadoEn: new Date(r.creado_en as string).toISOString(),
+        actor: (r.actor as string) || "",
+        socio: r.nombre as string,
+        deshecho: Boolean(r.deshecho),
+      })),
+    };
+  } catch (e) {
+    if (esColumnaFaltante(e)) return { filas: [], inicioDelDia, migracionPendiente: true };
+    throw e;
+  }
+}
+
+export type ResultadoDeshacer = { ok: true; repetido: boolean; saldo: number } | { ok: false; error: string };
+
+/** Deshace una suma por compra de HOY con un ajuste compensatorio (nunca borra ni edita el original). */
+export async function deshacerCompraCaja(datos: {
+  comercioId: string;
+  movimientoId: number;
+  actor: string;
+  /** Si viene, solo se puede deshacer lo que cargó esa persona (un empleado no deshace lo de otro). */
+  soloDe?: string;
+}): Promise<ResultadoDeshacer> {
+  const { comercioId, movimientoId, actor, soloDe } = datos;
+  try {
+    return await sql.begin(async (tx): Promise<ResultadoDeshacer> => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
+      const rows = await tx`
+        SELECT mp.id, mp.delta, mp.membresia_id, m.cliente_final_id, mp.actor,
+               mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA}) AS es_de_hoy
+        FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+        WHERE mp.id = ${movimientoId} AND m.comercio_id = ${comercioId} AND mp.motivo = 'compra' AND mp.delta > 0`;
+      if (rows.length === 0) return { ok: false, error: "No encontramos esa operación en este local." };
+      const mov = rows[0];
+      if (soloDe !== undefined && String(mov.actor ?? "") !== soloDe) {
+        return { ok: false, error: "Solo podés deshacer lo que cargaste vos. Pedile a la dueña o al dueño que lo revise." };
+      }
+      if (!mov.es_de_hoy) return { ok: false, error: "Solo se pueden deshacer las operaciones de hoy." };
+      const membresiaId = mov.membresia_id as string;
+      await bloquearSaldo(tx, membresiaId);
+      const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+      const saldo = Number(s[0].saldo);
+      const claveIdem = `deshacer:${movimientoId}`;
+      const ya = await tx`SELECT 1 FROM movimientos_puntos WHERE idem_clave = ${claveIdem}`;
+      if (ya.length > 0) return { ok: true, repetido: true, saldo };
+      const delta = Number(mov.delta);
+      if (saldo < delta) return { ok: false, error: "El socio ya usó esos sellos en un canje: no se puede deshacer." };
+      await tx`
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
+        VALUES (${membresiaId}, ${-delta}, 'ajuste_manual', ${claveIdem}, ${actor})`;
+      await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mov.cliente_final_id as string}, 'compra_deshecha', ${`-${delta}`})`;
+      return { ok: true, repetido: false, saldo: saldo - delta };
+    });
+  } catch (e) {
+    if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
+    throw e;
+  }
+}
+
+export type ConsultaCanje =
+  | { ok: true; codigo: string; cliente: string; beneficio: string; costoPuntos: number; saldo: number; segundosRestantes: number }
+  | { ok: false; error: string; motivo: "formato" | "no_existe" | "usado" | "vencido" | "saldo" };
+
+/** Mira un código de canje SIN consumirlo: el cajero ve de quién es y qué premio es antes de entregarlo. */
+export async function consultarCanje(comercioId: string, codigoCrudo: string): Promise<ConsultaCanje> {
+  const codigo = String(codigoCrudo ?? "").slice(0, 40).toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (codigo.length !== 6) return { ok: false, motivo: "formato", error: "El código tiene 6 letras y números." };
+  const rows = await sql`
+    SELECT c.validado, c.costo_puntos, GREATEST(0, extract(epoch FROM (c.expira_en - now())))::int AS segundos,
+           c.expira_en > now() AS vigente, b.nombre AS beneficio, cf.nombre AS cliente,
+           COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = c.membresia_id), 0) AS saldo
+    FROM canjes c
+    JOIN beneficios b ON b.id = c.beneficio_id
+    JOIN membresias m ON m.id = c.membresia_id
+    JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    WHERE c.id = ${codigo} AND c.comercio_id = ${comercioId}`;
+  if (rows.length === 0) return { ok: false, motivo: "no_existe", error: "Ese código no existe en este local." };
+  const c = rows[0];
+  if (c.validado) return { ok: false, motivo: "usado", error: "Ese código ya se usó." };
+  if (!c.vigente) return { ok: false, motivo: "vencido", error: "Ese código venció. Pedile al cliente que genere uno nuevo." };
+  const costo = Number(c.costo_puntos);
+  const saldo = Number(c.saldo);
+  if (saldo < costo) return { ok: false, motivo: "saldo", error: `Al cliente no le alcanzan los puntos (tiene ${saldo}).` };
+  return { ok: true, codigo, cliente: c.cliente as string, beneficio: c.beneficio as string, costoPuntos: costo, saldo, segundosRestantes: Number(c.segundos) };
+}
+
+/** Cuántos códigos inválidos se probaron en el local en la última hora (señal de alguien adivinando). */
+export async function contarRechazosCanje(comercioId: string, horas = 1): Promise<number> {
+  const rows = await sql`
+    SELECT COUNT(*)::int AS n FROM eventos_loyalty
+    WHERE comercio_id = ${comercioId} AND tipo = 'canje_rechazado'
+      AND creado_en > now() - (${horas}::text || ' hours')::interval`;
+  return Number(rows[0].n);
+}
+
+export const TOPES_CAJA = { socioPorDia: MAX_SELLOS_SOCIO_DIA, localPorDia: MAX_SELLOS_LOCAL_DIA };
+
+// ---------- Seguimiento del club (portal del dueño) ----------
+// Solo lectura. Toda consulta filtra por comercio_id: el aislamiento entre
+// comercios lo hace el código, no la base (ver docs/LOYALTY-PARA-AGENTES.md §2.1).
+
+const TZ_SEGUIMIENTO = "America/Argentina/Cordoba";
+
+/** Una fila por socio con lo necesario para armar los segmentos: saldo (suma del
+ * ledger), cantidad de visitas reales, última visita y si aceptó promociones. */
+export async function getSeguimientoSocios(comercioId: string, limite = 2000): Promise<SocioSeguimiento[]> {
+  const rows = await sql`
+    SELECT m.id AS membresia_id, cf.nombre, cf.telefono, m.creado_en AS alta,
+           COALESCE(SUM(mp.delta), 0) AS saldo,
+           COUNT(*) FILTER (WHERE ${esVisita()}) AS visitas,
+           MAX(mp.creado_en) FILTER (WHERE ${esVisita()} OR mp.motivo = 'bienvenida') AS ultima_visita,
+           COALESCE((SELECT co.marketing FROM consentimientos co
+             WHERE co.cliente_final_id = cf.id AND co.comercio_id = m.comercio_id
+             ORDER BY co.creado_en DESC LIMIT 1), FALSE) AS marketing
+    FROM membresias m
+    JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    LEFT JOIN movimientos_puntos mp ON mp.membresia_id = m.id
+    WHERE m.comercio_id = ${comercioId}
+    GROUP BY m.id, cf.id, cf.nombre, cf.telefono, m.creado_en
+    LIMIT ${limite}
+  `;
+  return rows.map((r) => ({
+    membresiaId: r.membresia_id as string,
+    nombre: r.nombre as string,
+    telefono: r.telefono as string,
+    alta: new Date(r.alta as string).toISOString(),
+    saldo: Number(r.saldo),
+    visitas: Number(r.visitas),
+    ultimaVisita: r.ultima_visita ? new Date(r.ultima_visita as string).toISOString() : null,
+    aceptaPromos: Boolean(r.marketing),
+  }));
+}
+
+/** Toques a las piezas de ESTE local que llevan al club, en los últimos `dias`. */
+export async function getToquesClub(comercioId: string, dias = 30): Promise<number> {
+  const rows = await sql`
+    SELECT COUNT(*)::int AS n
+    FROM taps t JOIN links_nfc l ON l.id = t.link_id
+    WHERE l.comercio_id = ${comercioId} AND l.destino = 'loyalty'
+      AND t.creado_en > now() - (${dias}::text || ' days')::interval
+  `;
+  return Number(rows[0].n);
+}
+
+/** Visitas por día de la semana (lunes primero), hora de Córdoba. */
+export async function getVisitasPorDiaSemana(comercioId: string, dias = 90): Promise<number[]> {
+  const rows = await sql`
+    SELECT EXTRACT(ISODOW FROM (mp.creado_en AT TIME ZONE ${TZ_SEGUIMIENTO}))::int AS dia, COUNT(*)::int AS n
+    FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+    WHERE m.comercio_id = ${comercioId} AND ${esVisita()}
+      AND mp.creado_en > now() - (${dias}::text || ' days')::interval
+    GROUP BY 1
+  `;
+  const out = [0, 0, 0, 0, 0, 0, 0];
+  for (const r of rows) {
+    const i = Number(r.dia) - 1;
+    if (i >= 0 && i < 7) out[i] = Number(r.n);
+  }
+  return out;
+}
+
+/** Los premios que más se canjearon (canjes validados) en los últimos `dias`. */
+export async function getPremiosMasCanjeados(comercioId: string, dias = 30, limite = 5): Promise<{ nombre: string; canjes: number }[]> {
+  const rows = await sql`
+    SELECT b.nombre, COUNT(*)::int AS n
+    FROM canjes c JOIN beneficios b ON b.id = c.beneficio_id
+    WHERE c.comercio_id = ${comercioId} AND c.validado
+      AND c.validado_en > now() - (${dias}::text || ' days')::interval
+    GROUP BY b.nombre
+    ORDER BY n DESC, b.nombre
+    LIMIT ${limite}
+  `;
+  return rows.map((r) => ({ nombre: r.nombre as string, canjes: Number(r.n) }));
 }

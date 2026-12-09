@@ -9,6 +9,7 @@ import {
   getTapsPorHoraSemana,
   getPiezaMasUsadaSemana,
   getLinks,
+  getLogoActualizadoEn,
   getChecklist,
   getAudits,
   getResenas,
@@ -35,7 +36,8 @@ import { businessProfileHabilitado } from "@/lib/gbp";
 import { fetchResenasGooglePublicas } from "@/lib/places";
 import { vistasMapaResenas, type ResenaParaSemaforo } from "@/lib/semaforo";
 import { type LocalConResenasGoogle } from "@/components/portal/ResenasGoogle";
-import { portalRequiereLoginGoogle, tieneAccesoPortal } from "@/lib/portal-auth";
+import { portalRequiereLoginGoogle, rolSesionPortal, tieneAccesoPortal } from "@/lib/portal-auth";
+import { panelesVisibles, type RolPortal } from "@/lib/portal-roles";
 import { oauthVerificado } from "@/lib/google-oauth";
 import PortalGateGoogle from "./_components/PortalGateGoogle";
 import { metricaActual, metricaAnterior } from "@/lib/types";
@@ -54,8 +56,19 @@ import PortalShell, { type PortalNavEntry } from "@/components/portal/PortalShel
 import AnaliticaPortal from "@/components/portal/AnaliticaPortal";
 import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRango } from "./_lib";
 import PanelLoyalty from "./_components/PanelLoyalty";
-import { comercioConLoyalty, origenLoyalty } from "@/lib/loyalty";
-import { getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import EquipoPortal from "@/components/portal/EquipoPortal";
+import { getUsuariosPortal } from "@/lib/db";
+import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
+import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
+import PanelSeguimiento from "./_components/PanelSeguimiento";
+import PanelCaja from "./_components/PanelCaja";
+import PanelInicio, { type ResumenClubInicio } from "./_components/PanelInicio";
+import { getServicios } from "@/lib/db/servicios";
+import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
+import { emailSesionPortal } from "@/lib/portal-auth";
+import { clasificarSocios } from "@/lib/loyalty-seguimiento";
+import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
+import { getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -84,7 +97,16 @@ export default async function PortalPage({
   // código inválido, para no confirmarle a quien enumera si pegó cerca.
   limpiarVencidos();
   const ip = ipDelRequest(await headers());
-  if (!(await permitir(`portal-codigo:${ip}`, 20, 10 * 60_000))) notFound();
+  // Quien ya tiene una sesión de Google firmada (solo la verificación de la firma, sin base)
+  // no es quien enumera códigos: va con un presupuesto propio y amplio por cuenta. Si no,
+  // cada sello de la Caja (que refresca la página dos veces) agotaba los 20 por IP y el
+  // cajero, o varios que comparten el wifi del local, quedaban con una página 404 en plena
+  // hora pico. Sin sesión sigue valiendo el límite estricto por IP.
+  const emailSesion = await emailSesionPortal();
+  const dentroDelLimite = emailSesion
+    ? await permitir(`portal-sesion:${emailSesion}`, 600, 10 * 60_000)
+    : await permitir(`portal-codigo:${ip}`, 20, 10 * 60_000);
+  if (!dentroDelLimite) notFound();
 
   const crudo = await getClientePorCodigo(codigo);
   if (!crudo || crudo.estado === "baja") notFound();
@@ -96,10 +118,16 @@ export default async function PortalPage({
   // para este comercio (portal_usuarios) — sin ninguno, el portal sigue
   // abriendo solo con el código, como siempre. Siempre contra la cuenta
   // raíz `c` (una sucursal nunca tiene su propio gate).
+  // Rol de quien mira: la dueña o el dueño ve todo; un empleado, solo la Caja.
+  // Sin gate de Google (portal que todavía abre solo con el código) rige lo de siempre.
+  let rolPortal: RolPortal = "dueno";
+  let portalConLogin = false;
   if (await portalRequiereLoginGoogle(c.id)) {
+    portalConLogin = true;
     if (!(await tieneAccesoPortal(c.id))) {
       return <PortalGateGoogle codigo={codigo} error={google} />;
     }
+    rolPortal = (await rolSesionPortal(c.id)) ?? "dueno";
   }
 
   // Multi-sucursal: `c` es siempre la CUENTA (identidad del portal, código
@@ -566,9 +594,16 @@ export default async function PortalPage({
   // portal sigue andando sin la pestaña: nunca romper Reviews por Loyalty.
   const loyalty = await comercioConLoyalty(activo.id).catch(() => null);
 
+  // Servicios de la cuenta (reseñas, club o los dos). Quien tiene solo el club ve el portal sin
+  // reseñas, pero si el club no está disponible en este momento (módulo apagado) se muestran las
+  // reseñas: el portal nunca queda vacío.
+  const servicios = await getServicios(c.id).catch(() => ({ resenas: true, club: false }));
+  const conResenas = servicios.resenas || !loyalty;
+
   const nav: PortalNavEntry[] = construirNav({
     resenasPendientes: resenasPendientesCombinadas.length,
     conLoyalty: Boolean(loyalty),
+    conResenas,
   });
 
   const panels: Record<string, ReactNode> = {};
@@ -731,6 +766,7 @@ export default async function PortalPage({
     />
   );
 
+  let resumenClub: ResumenClubInicio | null = null;
   if (loyalty) {
     const [metricasLoyalty, sociosLoyalty, canjesLoyalty, beneficiosLoyalty, programaLoyalty] = await Promise.all([
       getMetricasLoyalty(activo.id),
@@ -739,7 +775,116 @@ export default async function PortalPage({
       getBeneficios(activo.id),
       getProgramaLoyalty(activo.id),
     ]);
-    panels.loyalty = (
+    // Tarjeta del club (constructor + prueba). El premio de la meta es el
+    // beneficio activo más barato; sin ninguno se ofrece un borrador.
+    const activosLoyalty = beneficiosLoyalty.filter((b) => b.activo).sort((a, b) => a.costoPuntos - b.costoPuntos);
+    const principal = activosLoyalty[0] ?? null;
+    const prog = programaLoyalty ?? loyalty.programa;
+    const [versionLogo, erroresTarjeta] = await Promise.all([getLogoActualizadoEn(activo.id), contarTarjetasConError(activo.id).catch(() => 0)]);
+    const origen = await origenLoyalty();
+    const cartelesPrueba: CartelPrueba[] = await Promise.all(
+      links
+        .filter((l) => l.activo && l.destino === "loyalty")
+        .slice(0, 4)
+        .map(async (l) => {
+          const url = urlPublicaDeTap(l.id, origen);
+          const png = await generarQrPng(url).catch(() => null);
+          return {
+            id: l.id,
+            etiqueta: l.etiqueta,
+            soporte: l.tipo === "nfc" ? "Chip NFC" : l.tipo === "qr" ? "Código QR" : "NFC y QR",
+            url,
+            qr: png ? `data:image/png;base64,${png.toString("base64")}` : null,
+          };
+        }),
+    );
+    panels.tarjeta = (
+      <PanelTarjeta
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        nombreLocal={activo.nombre}
+        linkClub={`${origen}/l/${encodeURIComponent(activo.id)}`}
+        inicial={{
+          color: prog.colorMarca,
+          icono: prog.iconoSello,
+          premio: principal?.nombre ?? "",
+          sellosMeta: principal ? Math.min(12, Math.max(2, Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)))) : 8,
+          sellosBienvenida: Math.min(11, Math.floor(prog.puntosBienvenida / Math.max(1, prog.puntosPorVisita))),
+        }}
+        puntosPorVisita={prog.puntosPorVisita}
+        tieneLogo={loyalty.comercio.tieneLogo}
+        logoSrc={loyalty.comercio.tieneLogo ? `/api/loyalty/logo/${encodeURIComponent(activo.id)}?v=${versionLogo ?? 0}` : null}
+        tienePremio={Boolean(principal)}
+        googleConectado={walletGoogleConfigurado()}
+        claseGoogle={Boolean(prog.googleClassId)}
+        appleListo={walletAppleConfigurado()}
+        tarjetasConError={erroresTarjeta}
+        carteles={cartelesPrueba}
+      />
+    );
+
+    // Seguimiento del club: se arma con lo que ya hay en la base; solo lectura.
+    const [sociosSeg, toquesClub, premiosTop, visitasDia] = await Promise.all([
+      getSeguimientoSocios(activo.id),
+      getToquesClub(activo.id),
+      getPremiosMasCanjeados(activo.id),
+      getVisitasPorDiaSemana(activo.id),
+    ]);
+    const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
+    const segmentosClub = clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita });
+    const comparativa = await getComparativaClub(activo.id).catch(() => null);
+    resumenClub = {
+      socios: metricasLoyalty.tarjetas,
+      nuevos30d: metricasLoyalty.nuevas30d,
+      visitas30d: metricasLoyalty.visitas30d,
+      retorno:
+        metricasLoyalty.retorno30d.base > 0
+          ? `${Math.round((metricasLoyalty.retorno30d.volvieron / metricasLoyalty.retorno30d.base) * 100)}%`
+          : "—",
+      retornoDetalle:
+        metricasLoyalty.retorno30d.base > 0
+          ? `${metricasLoyalty.retorno30d.volvieron} de ${metricasLoyalty.retorno30d.base} socios`
+          : "Con 30 días de antigüedad",
+      canjes30d: metricasLoyalty.canjes30d,
+      cercaDelPremio: segmentosClub.find((x) => x.id === "cerca")?.socios.length ?? 0,
+      enRiesgo: segmentosClub.find((x) => x.id === "riesgo")?.socios.length ?? 0,
+      conCartel: cartelesPrueba.length > 0,
+      hoy: comparativa?.hoy ?? { visitas: 0, canjes: 0, nuevos: 0 },
+      cambios: {
+        visitas: comparativa ? cambioDeConteo(comparativa.visitas.actual, comparativa.visitas.anterior, "los 30 días anteriores") : null,
+        nuevos: comparativa ? cambioDeConteo(comparativa.nuevos.actual, comparativa.nuevos.anterior, "los 30 días anteriores") : null,
+        canjes: comparativa ? cambioDeConteo(comparativa.canjes.actual, comparativa.canjes.anterior, "los 30 días anteriores") : null,
+      },
+    };
+    panels.seguimiento = (
+      <PanelSeguimiento
+        metricas={metricasLoyalty}
+        toques30d={toquesClub}
+        frecuencia={sociosSeg.map((s) => s.visitas)}
+        premios={premiosTop}
+        visitasPorDia={visitasDia}
+        segmentos={segmentosClub}
+        meta={metaSeg}
+        conCartel={cartelesPrueba.length > 0}
+      />
+    );
+
+    // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
+    const [cajaHoy, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(activo.id), contarRechazosCanje(activo.id, 1), emailSesionPortal()]);
+    panels.caja = (
+      <PanelCaja
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        movimientos={cajaHoy.filas}
+        inicioDelDia={cajaHoy.inicioDelDia}
+        migracionPendiente={cajaHoy.migracionPendiente}
+        pv={Math.max(1, prog.puntosPorVisita)}
+        rechazosHora={rechazosHora}
+        identificado={Boolean(emailCaja)}
+      />
+    );
+
+    panels.clientes = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}
         comercioId={activo.id}
@@ -749,7 +894,21 @@ export default async function PortalPage({
         socios={sociosLoyalty}
         canjes={canjesLoyalty}
         beneficios={beneficiosLoyalty}
-        puntosPorVisita={programaLoyalty?.puntosPorVisita ?? 10}
+        vista="clientes"
+      />
+    );
+
+    panels.ofertas = (
+      <PanelLoyalty
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        nombreLocal={activo.nombre}
+        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(activo.id)}`}
+        metricas={metricasLoyalty}
+        socios={sociosLoyalty}
+        canjes={canjesLoyalty}
+        beneficios={beneficiosLoyalty}
+        vista="ofertas"
       />
     );
   }
@@ -769,6 +928,73 @@ export default async function PortalPage({
       detalleMensual={detalleMensual}
     />
   );
+
+  // Inicio (solo con club): cómo vienen las reseñas y el club, juntos. Quien tiene solo reseñas
+  // conserva el Resumen de siempre.
+  if (loyalty && resumenClub) {
+    const hero = heroDeCalificacion(activo);
+    panels.inicio = (
+      <PanelInicio
+        nombreLocal={modoTodos ? c.nombre : activo.nombre}
+        resenas={
+          conResenas
+            ? {
+                calificacion: hero.rating,
+                // Contra el mes anterior; en la vista combinada de varios locales no hay una sola calificación.
+                cambioCalificacion: !modoTodos && m && prev ? cambioDeCalificacion(m.ratingPromedio, prev.ratingPromedio, "el mes anterior") : null,
+                totalResenas: hero.totalResenas,
+                nuevasMes: resenasNuevasMesTotal,
+                nuevasMesPasado: !modoTodos && prev ? prev.resenasNuevas : null,
+                pendientes: resenasPendientesCombinadas.length,
+                toquesMes: tapsMes,
+                hoy: resenasHoy,
+              }
+            : null
+        }
+        club={resumenClub}
+      />
+    );
+  }
+  // Quien contrató solo el club no recibe los paneles de reseñas: ni se envían al navegador.
+  if (!conResenas) {
+    for (const id of ["resumen", "conclusiones", "resenas", "rating", "competidores", "mes"]) delete panels[id];
+  }
+
+  // Equipo: solo la dueña o el dueño con login de Google. Sin cuentas cargadas (portal que abre solo
+  // con el código) no se puede administrar desde acá: la primera la carga el equipo de MetricsField.
+  if (rolPortal === "dueno" && portalConLogin && emailSesion) {
+    const miembros = await getUsuariosPortal(c.id);
+    panels.equipo = (
+      <div className="mx-auto max-w-3xl space-y-4 px-1 py-2">
+        <div>
+          <h2 className="text-base font-semibold text-slate-900">Equipo</h2>
+          <p className="mt-1 text-sm text-slate-600">Quién puede entrar a tu portal y qué ve cada uno. Cada persona entra con su propia cuenta de Google.</p>
+        </div>
+        <EquipoPortal
+          codigo={c.codigoAcceso}
+          comercioId={c.id}
+          miembros={miembros.map((m) => ({ email: m.email, nombre: m.nombre, rol: m.rol }))}
+          yo={emailSesion.trim().toLowerCase()}
+          linkPortal={`${await origenLoyalty()}/portal/${encodeURIComponent(c.codigoAcceso)}`}
+        />
+      </div>
+    );
+  }
+
+  // El empleado solo recibe el panel de la Caja: lo demás ni se envía al navegador.
+  const esEmpleado = rolPortal === "empleado";
+  const idsVisibles = new Set(panelesVisibles(rolPortal, Object.keys(panels)));
+  const panelsVisibles: Record<string, ReactNode> = Object.fromEntries(
+    Object.entries(panels).filter(([id]) => idsVisibles.has(id)),
+  );
+  if (esEmpleado && !panelsVisibles.caja) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center text-sm text-slate-700">
+        <p className="font-semibold text-slate-900">Todavía no hay nada para vos en este portal.</p>
+        <p className="mt-2">La Caja aparece cuando el local tiene el club de beneficios activo.</p>
+      </main>
+    );
+  }
 
   // Estadísticas de uso del portal (Google Analytics), solo si hay ID.
   const gaId = process.env.NEXT_PUBLIC_GA_ID;
@@ -794,16 +1020,21 @@ export default async function PortalPage({
         // API de Business Profile todavía no esté aprobada: la conexión queda
         // hecha y las visitas/llamadas aparecen solas el día que se prenda
         // GOOGLE_BUSINESS_PROFILE_HABILITADO.
-        google={{
-          conectado: gbpConectado,
-          conectarHref: `/api/portal/google/oauth/start?codigo=${c.codigoAcceso}&comercioId=${activo.id}`,
-          perfilPanelId: "rating",
-        }}
+        // Un empleado no ve el botón: conectar la ficha de Google es cosa de la dueña o el dueño.
+        google={
+          esEmpleado || !conResenas
+            ? undefined
+            : {
+                conectado: gbpConectado,
+                conectarHref: `/api/portal/google/oauth/start?codigo=${c.codigoAcceso}&comercioId=${activo.id}`,
+                perfilPanelId: "rating",
+              }
+        }
         whatsappHref={AGENCIA_WHATSAPP ? waUrl(AGENCIA_WHATSAPP, `Hola! Te escribo por mi panel de ${c.nombre}`) : null}
-        prioridades={prioridades}
-        nav={nav}
-        panels={panels}
-        defaultPanel="resumen"
+        prioridades={esEmpleado || !conResenas ? [] : prioridades}
+        nav={esEmpleado ? nav.flatMap((e) => (e.type === "group" ? e.items : [e])).filter((l) => idsVisibles.has(l.id)) : nav}
+        panels={panelsVisibles}
+        defaultPanel={esEmpleado ? "caja" : panelsVisibles.inicio ? "inicio" : "resumen"}
       />
     </>
   );

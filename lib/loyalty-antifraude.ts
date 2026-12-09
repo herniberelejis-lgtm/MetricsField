@@ -17,6 +17,11 @@ export type TipoEventoLoyalty =
   | "canje_solicitado"
   | "canje_validado"
   | "puntos_manuales"
+  | "compra_acreditada"
+  | "compra_deshecha"
+  | "compra_rechazada"
+  | "canje_rechazado"
+  | "escaneo_rechazado"
   | "cooldown_bloqueado"
   | "baja";
 

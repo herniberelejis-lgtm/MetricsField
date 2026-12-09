@@ -6,6 +6,7 @@ import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
 import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import { hashearIp } from "@/lib/loyalty-antifraude";
 import { comercioConLoyalty, linkTarjeta, origenLoyalty, walletAppleConfigurado } from "@/lib/loyalty";
+import { crearCodigoSocio } from "@/lib/loyalty-firma";
 import { calcularSaldo, getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
 import { getLogoComercio } from "@/lib/db";
 import { generarPkpass } from "@/lib/wallet/apple";
@@ -57,6 +58,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ codi
         saldo,
         colorMarca: ctx.programa.colorMarca,
         linkTarjeta: linkTarjeta(origen, codigo, membresia.id),
+        codigoSocio: crearCodigoSocio(membresia.id),
       },
       await assets(codigo),
     );
