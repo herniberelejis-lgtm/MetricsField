@@ -26,3 +26,32 @@ export const puntosManualValido = (v: unknown) => enteroEnRango(v, 1, MAX_PUNTOS
 export function nonceValido(v: unknown): string | null {
   return typeof v === "string" && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : null;
 }
+
+// ---------- Constructor de tarjeta ----------
+
+/** Meta de sellos que entra como casilleros en un celular (ver MAX_SELLOS_VISIBLES). */
+export const MIN_SELLOS_META = 2;
+export const MAX_SELLOS_META = 12;
+
+export const sellosMetaValida = (v: unknown) => enteroEnRango(v, MIN_SELLOS_META, MAX_SELLOS_META);
+
+/** Sellos de regalo al registrarse: de 0 a uno menos que la meta (si no, la
+ * tarjeta nacería completa). Se valida contra la meta ya validada. */
+export function sellosBienvenidaValida(v: unknown, meta: number): number | null {
+  return enteroEnRango(v, 0, Math.max(0, meta - 1));
+}
+
+export const LOGO_TAMANO_MAXIMO = 2 * 1024 * 1024; // 2 MB, igual que en el panel del equipo
+export const LOGO_TIPOS = ["image/png", "image/jpeg", "image/webp"] as const;
+
+/** El formato REAL de una imagen según sus primeros bytes. El `type` que manda
+ * el navegador lo controla quien sube el archivo; con el código del portal como
+ * única credencial no alcanza para confiar en él. */
+export function tipoImagenReal(b: Uint8Array): (typeof LOGO_TIPOS)[number] | null {
+  if (b.length >= 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+    return "image/webp";
+  }
+  return null;
+}

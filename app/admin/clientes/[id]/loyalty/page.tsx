@@ -189,8 +189,8 @@ export default async function LoyaltyClientePage({
             <Field label="Sello" hint="Lo que se estampa en cada visita.">
               <select name="iconoSello" defaultValue={programa?.iconoSello ?? ICONO_SELLO_DEFAULT} className={inputCls}>
                 {ICONOS_SELLO.map((i) => (
-                  <option key={i} value={i}>
-                    {i}
+                  <option key={i.id} value={i.id}>
+                    {i.nombre}
                   </option>
                 ))}
               </select>

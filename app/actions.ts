@@ -26,7 +26,7 @@ import type {
   TipoSoporte,
   Zona,
 } from "@/lib/types";
-import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, iconoSelloValido } from "@/lib/loyalty-sellos";
+import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
 
 // Server actions: reciben los formularios, validan lo mínimo indispensable
 // y delegan en lib/db. Después de cada mutación se revalida todo el árbol
@@ -666,7 +666,7 @@ export async function accionGuardarLoyalty(fd: FormData): Promise<void> {
     puntosPorVisita: enteroEntre(fd, "puntosPorVisita", 0, 10_000),
     activo: fd.get("activo") === "on",
     colorMarca: colorMarcaValido(str(fd, "colorMarca")) ?? COLOR_MARCA_DEFAULT,
-    iconoSello: iconoSelloValido(str(fd, "iconoSello")) ? str(fd, "iconoSello") : ICONO_SELLO_DEFAULT,
+    iconoSello: normalizarIconoSello(str(fd, "iconoSello")) ?? ICONO_SELLO_DEFAULT,
   });
   await auditar("guardar_loyalty", `${id}: ${tieneLoyalty ? "activo" : "apagado"}, bienvenida ${programa.puntosBienvenida}, visita ${programa.puntosPorVisita}`);
 

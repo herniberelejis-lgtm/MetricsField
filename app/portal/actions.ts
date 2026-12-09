@@ -17,6 +17,8 @@ import {
   crearCompetidorConTope,
   sincronizarCompetidor,
   eliminarCompetidor,
+  guardarLogoComercio,
+  eliminarLogoComercio,
   type TapsPorHora,
 } from "@/lib/db";
 import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
@@ -25,7 +27,9 @@ import type { Cliente } from "@/lib/types";
 import { urlSegura } from "@/lib/url";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { portalRequiereLoginGoogle, tieneAccesoPortal } from "@/lib/portal-auth";
-import { comercioConLoyalty, reflejarSaldoEnWallet } from "@/lib/loyalty";
+import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
+import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
+import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { MENSAJE_SOLO_LECTURA, portalSoloLectura } from "@/lib/portal-demo";
 import {
   actualizarBeneficio,
@@ -33,6 +37,10 @@ import {
   contarBeneficios,
   crearBeneficio,
   getBeneficio,
+  getBeneficios,
+  getComercioLoyalty,
+  getProgramaLoyalty,
+  guardarProgramaLoyalty,
   getClienteFinal,
   getMembresiaPorId,
   registrarEventoLoyalty,
@@ -41,6 +49,10 @@ import {
   validarCanje,
 } from "@/lib/db/loyalty";
 import {
+  LOGO_TAMANO_MAXIMO,
+  sellosBienvenidaValida,
+  sellosMetaValida,
+  tipoImagenReal,
   MAX_BENEFICIOS,
   costoBeneficioValido,
   nombreBeneficioValido,
@@ -524,5 +536,104 @@ export async function accionSumarPuntosPortal(
   } catch (e) {
     const r = errorPanel(e);
     return { ok: false, error: r.error };
+  }
+}
+
+
+// ---------- Loyalty: constructor de la tarjeta ----------
+// El dueño arma su propia tarjeta: color, sello, premio, meta y regalo de
+// bienvenida. Modelo: 1 visita = 1 sello = 1 punto (puntosPorVisita queda en 1).
+// El premio de la meta es el beneficio activo más barato; si no hay ninguno, se
+// crea. Al guardar se actualiza la clase de Google Wallet; si Google falla, lo
+// guardado en la base queda y se avisa (la base es la verdad, Google una copia).
+
+export type ResultadoTarjeta =
+  | { ok: true; mensaje: string; google: "ok" | "error" | "omitido" }
+  | { ok: false; error: string };
+
+export async function accionGuardarTarjetaPortal(
+  codigo: string,
+  comercioId: string,
+  datos: { color: string; icono: string; premio: string; sellosMeta: string; sellosBienvenida: string },
+): Promise<ResultadoTarjeta> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-tarjeta");
+    const programa = await getProgramaLoyalty(comercio.id);
+    if (!programa) return { ok: false, error: "Este local todavía no tiene su club armado. Pedíselo al equipo." };
+    const color = colorMarcaValido(datos?.color);
+    const icono = normalizarIconoSello(datos?.icono);
+    const premio = nombreBeneficioValido(datos?.premio);
+    const meta = sellosMetaValida(datos?.sellosMeta);
+    if (!color) return { ok: false, error: "El color no es válido." };
+    if (!icono) return { ok: false, error: "Elegí uno de los sellos de la lista." };
+    if (!premio) return { ok: false, error: "Poné el nombre del premio, de 2 a 80 letras." };
+    if (!meta) return { ok: false, error: "La meta tiene que ser de 2 a 12 sellos." };
+    const bienvenida = sellosBienvenidaValida(datos?.sellosBienvenida, meta);
+    if (bienvenida === null) return { ok: false, error: `Los sellos de bienvenida van de 0 a ${meta - 1}: la tarjeta no puede nacer completa.` };
+
+    await guardarProgramaLoyalty(comercio.id, {
+      puntosBienvenida: bienvenida,
+      puntosPorVisita: 1,
+      activo: programa.activo,
+      colorMarca: color,
+      iconoSello: icono,
+    });
+    const activos = await getBeneficios(comercio.id, true);
+    const principal = activos[0];
+    if (principal) await actualizarBeneficio(comercio.id, principal.id, premio, meta);
+    else await crearBeneficio(comercio.id, premio, meta);
+
+    let google: "ok" | "error" | "omitido" = "omitido";
+    if (walletGoogleConfigurado()) {
+      try {
+        const local = await getComercioLoyalty(comercio.id);
+        if (local) await sincronizarClaseGoogle(local);
+        google = "ok";
+      } catch (e) {
+        google = "error";
+        console.error("Tarjeta guardada, pero Google no actualizó la clase:", e instanceof Error ? e.message : e);
+      }
+    }
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Tarjeta guardada.", google };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** Sube o reemplaza el logo del local. Se mira el formato por los bytes del
+ * archivo, no por lo que declare el navegador. */
+export async function accionSubirLogoPortal(fd: FormData): Promise<ResultadoPanel> {
+  try {
+    const codigo = String(fd.get("codigo") ?? "");
+    const comercio = await autorizarClub(codigo, String(fd.get("comercioId") ?? ""), "portal-logo");
+    const archivo = fd.get("logo");
+    if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elegí una imagen antes de subir." };
+    if (archivo.size > LOGO_TAMANO_MAXIMO) return { ok: false, error: "La imagen pesa más de 2 MB. Achicala y probá de nuevo." };
+    const datosImg = Buffer.from(await archivo.arrayBuffer());
+    const tipo = tipoImagenReal(datosImg);
+    if (!tipo) return { ok: false, error: "Formato no soportado: usá PNG, JPG o WEBP." };
+    let miniatura: Buffer | null = null;
+    try {
+      miniatura = await componerMiniaturaLogo(datosImg, tipo);
+    } catch {
+      miniatura = null; // el logo se guarda igual; la miniatura de WhatsApp cae a la genérica
+    }
+    await guardarLogoComercio(comercio.id, datosImg, tipo, miniatura);
+    revalidatePath(`/portal/${encodeURIComponent(codigo)}`);
+    return { ok: true, mensaje: "Logo actualizado." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionQuitarLogoPortal(codigo: string, comercioId: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-logo");
+    await eliminarLogoComercio(comercio.id);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Logo quitado." };
+  } catch (e) {
+    return errorPanel(e);
   }
 }
