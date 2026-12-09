@@ -21,6 +21,7 @@ export type TipoEventoLoyalty =
   | "compra_deshecha"
   | "compra_rechazada"
   | "canje_rechazado"
+  | "escaneo_rechazado"
   | "cooldown_bloqueado"
   | "baja";
 

@@ -14,6 +14,11 @@ const cabecerasSeguridad = [
   { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
 ];
 
+// El portal necesita la cámara en UN lugar: la Caja escanea la tarjeta del socio. Se habilita
+// solo para el propio sitio (`self`) y solo en las rutas del portal; en el resto de las páginas
+// sigue bloqueada. Esta regla va DESPUÉS de la general: ante la misma cabecera, gana la última.
+export const POLITICA_PERMISOS_PORTAL = "camera=(self), microphone=(), geolocation=()";
+
 // Páginas del sitio público (las mismas que reescribe rewrites() más abajo)
 // y del producto, para mandar cada una a su dominio.
 const RUTAS_SITIO = ["/reputacion", "/retail", "/loyalty", "/herramientas", "/guias", "/guias/:slug([a-z0-9-]+)"];
@@ -23,7 +28,10 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false, // no revelar "X-Powered-By: Next.js"
   async headers() {
-    return [{ source: "/(.*)", headers: cabecerasSeguridad }];
+    return [
+      { source: "/(.*)", headers: cabecerasSeguridad },
+      { source: "/portal/:path*", headers: [{ key: "Permissions-Policy", value: POLITICA_PERMISOS_PORTAL }] },
+    ];
   },
   // El dominio que asigna Vercel solo (geo-seo-analytics.vercel.app) sirve
   // el mismo sitio que app.metricsfield.com — sin este redirect, Google ve

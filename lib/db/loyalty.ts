@@ -908,6 +908,20 @@ export async function buscarSociosCaja(comercioId: string, consulta: Consulta, l
   return rows.map((r) => ({ membresiaId: r.membresia_id as string, nombre: r.nombre as string, telefono: r.telefono as string, saldo: Number(r.saldo) }));
 }
 
+/** Un socio de ESTE local por su membresía (lo que se escaneó del QR). Si la membresía existe pero
+ * es de otro local, devuelve null: el aislamiento entre comercios lo hace el código, no la base. */
+export async function getSocioCajaPorMembresia(comercioId: string, membresiaId: string): Promise<SocioCaja | null> {
+  const rows = await sql`
+    SELECT m.id AS membresia_id, cf.nombre, cf.telefono,
+           COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo
+    FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    WHERE m.id = ${membresiaId} AND m.comercio_id = ${comercioId}
+    LIMIT 1`;
+  if (rows.length === 0) return null;
+  const r = rows[0];
+  return { membresiaId: r.membresia_id as string, nombre: r.nombre as string, telefono: r.telefono as string, saldo: Number(r.saldo) };
+}
+
 export type ResultadoSumaCaja =
   | { ok: true; repetido: boolean; saldo: number; sellos: number; nombre: string }
   | { ok: false; error: string };

@@ -34,6 +34,7 @@ import {
   acreditarSellosCaja,
   actualizarBeneficio,
   buscarSociosCaja,
+  getSocioCajaPorMembresia,
   consultarCanje,
   contarBeneficios,
   contarRechazosCanje,
@@ -51,6 +52,7 @@ import {
 } from "@/lib/db/loyalty";
 import { emailSesionPortal, portalRequiereLoginGoogle, rolSesionPortal } from "@/lib/portal-auth";
 import { rolAlcanza, type RolPortal } from "@/lib/portal-roles";
+import { leerCodigoSocio } from "@/lib/loyalty-firma";
 import {
   MAX_RESULTADOS_BUSQUEDA,
   RECHAZOS_ALERTA_HORA,
@@ -682,6 +684,42 @@ export async function accionBuscarSociosPortal(codigo: string, comercioId: strin
         saldo: s.saldo,
         sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
       })),
+    };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** El local escaneó el QR de la tarjeta de un socio. Devuelve al socio para confirmar quién es
+ * antes de sumar el sello (el empleado ve el nombre y compara con la persona que tiene adelante).
+ * El código solo identifica una membresía; que sea de ESTE local lo comprueba el servidor. */
+export async function accionEscanearSocioPortal(codigo: string, comercioId: string, textoLeido: string): Promise<ResultadoBusquedaCaja> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const membresiaId = leerCodigoSocio(String(textoLeido ?? ""));
+    // Mismo mensaje para un código falso, vencido o de otro local: no se le dice a nadie cuál fue el motivo.
+    const rechazo: ResultadoBusquedaCaja = { ok: false, error: "Ese código no es de una tarjeta de este local. Probá de nuevo o buscá al socio por nombre." };
+    if (!membresiaId) {
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "firma" }).catch(() => {});
+      return rechazo;
+    }
+    const [socio, { meta, pv }] = await Promise.all([getSocioCajaPorMembresia(comercio.id, membresiaId), metaDelClub(comercio.id)]);
+    if (!socio) {
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "otro_local" }).catch(() => {});
+      return rechazo;
+    }
+    return {
+      ok: true,
+      meta,
+      socios: [
+        {
+          membresiaId: socio.membresiaId,
+          nombre: socio.nombre,
+          telefono: enmascararTelefono(socio.telefono),
+          saldo: socio.saldo,
+          sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, socio.saldo) / pv)) : 0,
+        },
+      ],
     };
   } catch (e) {
     return errorPanel(e);

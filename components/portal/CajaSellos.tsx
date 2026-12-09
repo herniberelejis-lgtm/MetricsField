@@ -2,9 +2,10 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { accionBuscarSociosPortal, accionSumarSellosPortal, type ResultadoSumaCajaVista, type SocioCajaVista } from "@/app/portal/actions";
+import { accionBuscarSociosPortal, accionEscanearSocioPortal, accionSumarSellosPortal, type ResultadoSumaCajaVista, type SocioCajaVista } from "@/app/portal/actions";
 import { MAX_SELLOS_POR_OPERACION } from "@/lib/loyalty-caja";
 import { btnPortal, btnPortalSec } from "@/components/ui";
+import CajaEscaner from "./CajaEscaner";
 
 // Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 a 3)
 // y se CONFIRMA. Cada operación lleva un identificador propio: un doble toque o un
@@ -38,8 +39,30 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
     });
   }
 
+  // El local escaneó el QR de la tarjeta: el servidor comprueba el código y devuelve al socio
+  // para que el empleado confirme quién es antes de sumar.
+  function escanear(leido: string) {
+    setError(null);
+    setResultado(null);
+    setConfirmando(null);
+    setTexto("");
+    start(async () => {
+      const r = await accionEscanearSocioPortal(codigo, comercioId, leido);
+      if (!r.ok) {
+        setSocios(null);
+        return setError(r.error);
+      }
+      setSocios(r.socios);
+      setMeta(r.meta);
+    });
+  }
+
   return (
     <div>
+      <div className="mb-4">
+        <CajaEscaner onLeido={escanear} deshabilitado={ocupado} />
+        <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">o buscá al socio</p>
+      </div>
       <form
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => {

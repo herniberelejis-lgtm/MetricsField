@@ -29,8 +29,9 @@ teléfono).
 2. Cae en `/l/<comercio>`. La primera vez se registra con nombre, celular y
    aceptando el uso de sus datos. Recibe puntos de bienvenida.
 3. Se le crea la tarjeta de Google y ve el botón **Guardar en Google Wallet**.
-4. En cada visita, el local le suma el sello desde la Caja (un empleado con su
-   cuenta de Google escanea la tarjeta del socio). Tocar el cartel solo abre la
+4. En cada visita, el local le suma el sello desde la Caja: un empleado, con su
+   cuenta de Google, escanea con la cámara el QR de la tarjeta del socio (o lo busca
+   por nombre o celular). Tocar el cartel solo abre la
    tarjeta: no suma nada, porque ese link lo puede abrir cualquiera desde su casa.
 5. Puede ganar más puntos con misiones: opinar en Google, seguir al local en
    redes, o invitar a un amigo nuevo (tope de 20 invitaciones).

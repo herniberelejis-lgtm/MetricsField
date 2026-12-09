@@ -77,7 +77,7 @@ export default function PanelCaja({
         <Card variant="glass">
           <h3 className="text-sm font-semibold text-slate-900">Sumar sellos por una compra</h3>
           <p className="mb-4 mt-0.5 text-xs text-slate-600">
-            Buscá al socio y sumale de 1 a 3 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
+            Escaneá la tarjeta del socio (o buscalo por nombre) y sumale de 1 a 3 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
           </p>
           <CajaSellos codigo={codigoAcceso} comercioId={comercioId} />
         </Card>

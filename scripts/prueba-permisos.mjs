@@ -424,6 +424,28 @@ const movDuena = await uno(sql`SELECT id, actor FROM movimientos_puntos WHERE me
 registrar("dueña de A", "sumar un sello (control positivo)", "+10 a su nombre",
   `saldo Z = ${await saldoDe("mem-z-a")}, actor = ${movDuena.actor}`, (await saldoDe("mem-z-a")) === 70 && movDuena.actor === DUENA_A);
 
+// Escanear la tarjeta del socio (el QR): solo un empleado o la dueña, con el código firmado de un socio de SU local.
+const codigoSocio = (mem) => `MF1:${mem}.${firmaL(`socio:${mem}`)}`;
+const escanear = async (texto, cookie) => (await accionArgs("accionEscanearSocioPortal", ["e2e-bg7k2m4p", "barberia-guemes", texto], cookie ? { cookie } : {})).text();
+let respEsc = await escanear(codigoSocio("mem-z-a"), cookieEmpleadoA);
+registrar("empleado de A", "escanear la tarjeta de una socia de su local (control positivo)", "devuelve a la socia",
+  `ok = ${respEsc.includes('"ok":true')}, nombre = ${respEsc.includes("Zeta")}`, respEsc.includes('"ok":true') && respEsc.includes("Zeta"));
+registrar("empleado de A", "el celular de la socia llega tapado", "sin el número completo", `completo = ${respEsc.includes("3510000003")}`,
+  !respEsc.includes("3510000003"));
+respEsc = await escanear(codigoSocio("mem-z-a"));
+registrar("A con cuentas, sin sesión", "escanear una tarjeta con solo el código del portal", "denegado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+respEsc = await escanear(codigoSocio("mem-z-a").slice(0, -3) + "AAA", cookieEmpleadoA);
+registrar("empleado de A", "escanear un código con la firma adulterada", "rechazado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta") && respEsc.includes('"ok":false'));
+respEsc = await escanear(codigoSocio("mem-w-b"), cookieEmpleadoA);
+registrar("empleado de A", "escanear una tarjeta auténtica de una socia del local B", "rechazado, sin revelar quién es", `nombre = ${respEsc.includes("Doble")}`,
+  !respEsc.includes("Doble") && respEsc.includes('"ok":false'));
+respEsc = await escanear(`mem-z-a.${firmaL("tarjeta:mem-z-a")}`, cookieEmpleadoA);
+registrar("empleado de A", "escanear el link de tarjeta (otro token) en vez del código del socio", "rechazado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+respEsc = await escanear(codigoSocio("mem-z-a"), cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "escanear una tarjeta", "denegado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
+const rechazados = Number((await uno(sql`SELECT count(*)::int AS n FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'escaneo_rechazado'`)).n);
+registrar("A", "los escaneos rechazados quedan registrados", "al menos 2", `eventos = ${rechazados}`, rechazados >= 2);
+
 // Un empleado deshace lo suyo, no lo de otra persona.
 await accionArgs("accionDeshacerPortal", ["e2e-bg7k2m4p", "barberia-guemes", Number(movDuena.id)], { cookie: cookieEmpleadoA });
 registrar("empleado de A", "deshacer un sello que cargó la dueña", "denegado", `saldo Z = ${await saldoDe("mem-z-a")}`,
