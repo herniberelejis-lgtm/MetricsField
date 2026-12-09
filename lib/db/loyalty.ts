@@ -180,6 +180,21 @@ export async function crearBeneficio(comercioId: string, nombre: string, costoPu
   `;
 }
 
+export async function contarBeneficios(comercioId: string): Promise<number> {
+  const rows = await sql`SELECT count(*)::int AS n FROM beneficios WHERE comercio_id = ${comercioId}`;
+  return Number(rows[0].n);
+}
+
+/** Cambia nombre y costo. Los canjes ya validados guardan el costo del momento, así que no se alteran. */
+export async function actualizarBeneficio(comercioId: string, id: string, nombre: string, costoPuntos: number): Promise<boolean> {
+  const rows = await sql`
+    UPDATE beneficios SET nombre = ${nombre}, costo_puntos = ${costoPuntos}
+    WHERE id = ${id} AND comercio_id = ${comercioId}
+    RETURNING id
+  `;
+  return rows.length > 0;
+}
+
 /** Los beneficios no se borran (un canje viejo los referencia): se apagan. */
 export async function setBeneficioActivo(comercioId: string, id: string, activo: boolean): Promise<void> {
   await sql`UPDATE beneficios SET activo = ${activo} WHERE id = ${id} AND comercio_id = ${comercioId}`;
@@ -447,7 +462,7 @@ export async function getObjetosGoogleDeCuenta(comercioId: string): Promise<stri
 
 // ---------- Ledger de puntos (append-only) ----------
 
-export type MotivoMovimiento = "bienvenida" | "visita" | "mision" | "referido" | "canje" | "ajuste_manual";
+export type MotivoMovimiento = "bienvenida" | "visita" | "mision" | "referido" | "canje" | "ajuste_manual" | "compra";
 
 /** Inserta un movimiento en el ledger y devuelve el saldo resultante.
  * `idemClave` es la defensa contra doble-submit: un mismo movimiento
@@ -795,6 +810,7 @@ export async function getMetricasLoyalty(comercioId: string): Promise<MetricasLo
 }
 
 export interface SocioLoyalty {
+  membresiaId: string;
   nombre: string;
   telefono: string;
   email: string;
@@ -808,7 +824,7 @@ export interface SocioLoyalty {
  * aceptó compartir con ESTE comercio al registrarse (consentimiento "datos"). */
 export async function getSociosLoyalty(comercioId: string, limite = 300): Promise<SocioLoyalty[]> {
   const rows = await sql`
-    SELECT cf.nombre, cf.telefono, cf.email, m.creado_en AS alta,
+    SELECT m.id AS membresia_id, cf.nombre, cf.telefono, cf.email, m.creado_en AS alta,
            COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = m.id), 0) AS saldo,
            (SELECT MAX(creado_en) FROM movimientos_puntos mp
              WHERE mp.membresia_id = m.id AND mp.motivo IN ('visita', 'bienvenida')) AS ultima_visita,
@@ -821,6 +837,7 @@ export async function getSociosLoyalty(comercioId: string, limite = 300): Promis
     LIMIT ${limite}
   `;
   return rows.map((r) => ({
+    membresiaId: r.membresia_id as string,
     nombre: r.nombre as string,
     telefono: r.telefono as string,
     email: r.email as string,
