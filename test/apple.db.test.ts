@@ -1,0 +1,298 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import JSZip from "jszip";
+import { PASS_TYPE_PRUEBA, iniciarApnsFalso, usarAppleDePrueba } from "./helpers/apple-pruebas";
+
+// El circuito completo del pase de Apple contra un Postgres REAL: el celular se
+// registra, la Caja suma un sello, Apple recibe el aviso y el pase que vuelve a
+// pedir ya trae el sello. No corre en la verificación común porque necesita una
+// base: se activa con TEST_DATABASE_URL apuntando a una base de prueba con
+// db/schema.sql y db/seed.sql cargados. NUNCA la apuntes a producción.
+
+const URL = process.env.TEST_DATABASE_URL;
+const BASE = "https://app.test.local";
+
+describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
+  const A = "barberia-guemes";
+  const B = "resto-nueva-cordoba";
+  const sufijo = Math.random().toString(36).slice(2, 8);
+  const dispositivo = `dev${sufijo}`.padEnd(32, "0");
+  const dispositivoB = `devb${sufijo}`.padEnd(32, "0");
+  const tokenPush = "a".repeat(64);
+  const tokenPushB = "a1".repeat(32);
+  const tokenMuerto = "b".repeat(64);
+
+  let sql: typeof import("@/lib/sql").sql;
+  let L: typeof import("@/lib/db/loyalty");
+  let D: typeof import("@/lib/db/apple");
+  let S: typeof import("@/lib/wallet/apple-servicio");
+  let AV: typeof import("@/lib/wallet/apple-aviso");
+  let PA: typeof import("@/lib/wallet/pase-apple");
+  let rutaRegistro: typeof import("@/app/api/apple/v1/devices/[dispositivo]/registrations/[passType]/[serial]/route");
+  let rutaLista: typeof import("@/app/api/apple/v1/devices/[dispositivo]/registrations/[passType]/route");
+  let rutaPase: typeof import("@/app/api/apple/v1/passes/[passType]/[serial]/route");
+  let rutaLog: typeof import("@/app/api/apple/v1/log/route");
+  let apns: Awaited<ReturnType<typeof iniciarApnsFalso>>;
+  let restaurarApple: () => void;
+  let mem: string;
+  let memB: string;
+  const cf: string[] = [];
+  const benef: string[] = [];
+  let creoPrograma = false;
+  const entorno: Record<string, string | undefined> = {};
+
+  async function crearSocio(comercio: string, etiqueta: string, tel: string) {
+    const c = `cf-ap-${sufijo}-${etiqueta}`;
+    const m = `mb-ap-${sufijo}-${etiqueta}`;
+    await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES (${c}, ${tel}, ${`Socio ${etiqueta}`})`;
+    await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES (${m}, ${c}, ${comercio})`;
+    cf.push(c);
+    return m;
+  }
+
+  const auth = (serial: string) => ({ authorization: `ApplePass ${S.tokenPaseApple(serial)}` });
+  const url = (ruta: string) => `${BASE}/api/apple/v1${ruta}`;
+  const ctxRegistro = (d: string, pt: string, serial: string) => ({ params: Promise.resolve({ dispositivo: d, passType: pt, serial }) });
+
+  const registrar = (d: string, serial: string, pushToken: unknown, headers: Record<string, string> = auth(serial), pt = PASS_TYPE_PRUEBA) =>
+    rutaRegistro.POST(
+      new NextRequest(url(`/devices/${d}/registrations/${pt}/${serial}`), { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ pushToken }) }),
+      ctxRegistro(d, pt, serial),
+    );
+  const listar = (d: string, desde?: string, pt = PASS_TYPE_PRUEBA) =>
+    rutaLista.GET(new NextRequest(url(`/devices/${d}/registrations/${pt}${desde ? `?passesUpdatedSince=${desde}` : ""}`)), {
+      params: Promise.resolve({ dispositivo: d, passType: pt }),
+    });
+  const pedirPase = (serial: string, headers: Record<string, string> = auth(serial), pt = PASS_TYPE_PRUEBA) =>
+    rutaPase.GET(new NextRequest(url(`/passes/${pt}/${serial}`), { headers }), { params: Promise.resolve({ passType: pt, serial }) });
+  const passJson = async (r: Response) => {
+    const zip = await JSZip.loadAsync(Buffer.from(await r.arrayBuffer()));
+    return { zip, pass: JSON.parse(await zip.file("pass.json")!.async("string")) as Record<string, any> };
+  };
+  const esperarMs = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const aqui = () => ({ host: apns.host, ca: apns.ca });
+
+  beforeAll(async () => {
+    for (const k of ["DATABASE_URL", "LOYALTY_ENABLED", "LOYALTY_PII_KEY", "NEXT_PUBLIC_BASE_URL"]) entorno[k] = process.env[k];
+    process.env.DATABASE_URL = URL;
+    process.env.LOYALTY_ENABLED = "true";
+    process.env.LOYALTY_PII_KEY = "clave-de-prueba-del-pase-de-apple";
+    process.env.NEXT_PUBLIC_BASE_URL = BASE;
+    restaurarApple = usarAppleDePrueba();
+    apns = await iniciarApnsFalso();
+    ({ sql } = await import("@/lib/sql"));
+    L = await import("@/lib/db/loyalty");
+    D = await import("@/lib/db/apple");
+    S = await import("@/lib/wallet/apple-servicio");
+    AV = await import("@/lib/wallet/apple-aviso");
+    PA = await import("@/lib/wallet/pase-apple");
+    rutaRegistro = await import("@/app/api/apple/v1/devices/[dispositivo]/registrations/[passType]/[serial]/route");
+    rutaLista = await import("@/app/api/apple/v1/devices/[dispositivo]/registrations/[passType]/route");
+    rutaPase = await import("@/app/api/apple/v1/passes/[passType]/[serial]/route");
+    rutaLog = await import("@/app/api/apple/v1/log/route");
+
+    // El comercio A con el club prendido, color y un premio de 8 sellos.
+    await sql`UPDATE comercios SET tiene_loyalty = true WHERE id = ${A}`;
+    creoPrograma = (await L.getProgramaLoyalty(A)) === null;
+    await L.guardarProgramaLoyalty(A, { puntosBienvenida: 0, puntosPorVisita: 1, activo: true, colorMarca: "#0f766e", iconoSello: "taza" });
+    await L.crearBeneficio(A, "Café gratis", 8);
+    benef.push(...(await L.getBeneficios(A)).filter((b) => b.nombre === "Café gratis").map((b) => b.id));
+    mem = await crearSocio(A, "a1", `35160${Math.floor(10000 + Math.random() * 89999)}`);
+    memB = await crearSocio(B, "b1", `35161${Math.floor(10000 + Math.random() * 89999)}`);
+  });
+
+  afterAll(async () => {
+    if (!sql) return;
+    for (const b of benef) await sql`DELETE FROM beneficios WHERE id = ${b}`;
+    for (const c of cf) await sql`DELETE FROM clientes_finales WHERE id = ${c}`;
+    await sql`DELETE FROM apple_dispositivos WHERE dispositivo_id IN (${dispositivo}, ${dispositivoB})`;
+    if (creoPrograma) await sql`DELETE FROM programas_loyalty WHERE comercio_id = ${A}`;
+    await sql`UPDATE comercios SET tiene_loyalty = false WHERE id = ${A}`;
+    await sql.end({ timeout: 2 });
+    restaurarApple?.();
+    for (const [k, v] of Object.entries(entorno)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await apns?.cerrar();
+  });
+
+  describe("registro del celular", () => {
+    it("rechaza sin token, con token de otra tarjeta y con token alterado", async () => {
+      expect((await registrar(dispositivo, mem, tokenPush, {})).status).toBe(401);
+      expect((await registrar(dispositivo, mem, tokenPush, auth(memB))).status).toBe(401);
+      expect((await registrar(dispositivo, mem, tokenPush, { authorization: `ApplePass ${S.tokenPaseApple(mem)}x` })).status).toBe(401);
+      expect(await D.estaRegistradoEnApple(dispositivo, mem)).toBe(false);
+    });
+
+    it("rechaza otro Pass Type ID, un push token que no es hexadecimal y un serial que no existe", async () => {
+      expect((await registrar(dispositivo, mem, tokenPush, auth(mem), "pass.com.ajeno")).status).toBe(404);
+      expect((await registrar(dispositivo, mem, "no-es-hex", auth(mem))).status).toBe(400);
+      const fantasma = "00000000-0000-0000-0000-000000000000";
+      expect((await registrar(dispositivo, fantasma, tokenPush, auth(fantasma))).status).toBe(404);
+    });
+
+    it("registra: 201 la primera vez y 200 si ya estaba", async () => {
+      expect((await registrar(dispositivo, mem, tokenPush)).status).toBe(201);
+      expect((await registrar(dispositivo, mem, tokenPush)).status).toBe(200);
+      expect(await D.estaRegistradoEnApple(dispositivo, mem)).toBe(true);
+    });
+
+    it("el celular registrado en una tarjeta no aparece en la de otro comercio", async () => {
+      expect(await D.estaRegistradoEnApple(dispositivo, memB)).toBe(false);
+    });
+  });
+
+  describe("qué pases cambiaron", () => {
+    it("lista la tarjeta registrada y devuelve la marca; con esa marca ya no hay novedades", async () => {
+      const r = await listar(dispositivo);
+      expect(r.status).toBe(200);
+      const cuerpo = await r.json();
+      expect(cuerpo.serialNumbers).toEqual([mem]);
+      expect((await listar(dispositivo, cuerpo.lastUpdated)).status).toBe(204);
+    });
+
+    it("vuelve a listarla cuando cambia", async () => {
+      const antes = (await (await listar(dispositivo)).json()).lastUpdated as string;
+      await esperarMs(15);
+      await D.marcarPaseAppleActualizado(mem);
+      const r = await listar(dispositivo, antes);
+      expect(r.status).toBe(200);
+      expect(Number((await r.json()).lastUpdated)).toBeGreaterThan(Number(antes));
+    });
+
+    it("un celular desconocido no recibe nada, y un Pass Type ID ajeno es 404", async () => {
+      expect((await listar(`otro${sufijo}`.padEnd(32, "0"))).status).toBe(204);
+      expect((await listar(dispositivo, undefined, "pass.com.ajeno")).status).toBe(404);
+    });
+
+    it("ignora una marca con basura en vez de tirar un error", async () => {
+      expect((await listar(dispositivo, "1%20OR%201=1")).status).toBe(200);
+    });
+  });
+
+  describe("el pase actualizado", () => {
+    it("lo entrega con el token de ESA tarjeta y lleva los datos de hoy", async () => {
+      const r = await pedirPase(mem);
+      expect(r.status).toBe(200);
+      expect(r.headers.get("content-type")).toBe("application/vnd.apple.pkpass");
+      expect(r.headers.get("last-modified")).toBeTruthy();
+      const { zip, pass } = await passJson(r);
+      expect(pass.serialNumber).toBe(mem);
+      expect(pass.webServiceURL).toBe(`${BASE}/api/apple`);
+      expect(pass.authenticationToken).toBe(S.tokenPaseApple(mem));
+      expect(pass.backgroundColor).toBe("rgb(15, 118, 110)");
+      expect(pass.storeCard.headerFields[0]).toMatchObject({ label: "SELLOS", value: "0 / 8" });
+      expect(pass.storeCard.auxiliaryFields[0].value).toBe("Te faltan 8 sellos");
+      expect(Object.keys(zip.files)).toContain("strip.png");
+    });
+
+    it("no entrega el pase de otra tarjeta ni sin token", async () => {
+      expect((await pedirPase(mem, auth(memB))).status).toBe(401);
+      expect((await pedirPase(mem, {})).status).toBe(401);
+      expect((await pedirPase(mem, auth(mem), "pass.com.ajeno")).status).toBe(404);
+    });
+
+    it("responde 304 si no cambió desde lo último que bajó el celular", async () => {
+      const futuro = new Date(Date.now() + 60_000).toUTCString();
+      expect((await pedirPase(mem, { ...auth(mem), "if-modified-since": futuro })).status).toBe(304);
+      expect((await pedirPase(mem, { ...auth(mem), "if-modified-since": "ayer" })).status).toBe(200);
+    });
+
+    it("cuando la Caja suma un sello, el pase que se vuelve a pedir ya lo trae", async () => {
+      const r = await L.acreditarSellosCaja({ comercioId: A, membresiaId: mem, sellos: 2, puntosPorVisita: 1, clave: `ap-${sufijo}-1`, actor: "cajero@local.com" });
+      expect(r.ok).toBe(true);
+      const { pass } = await passJson(await pedirPase(mem));
+      expect(pass.storeCard.headerFields[0].value).toBe("2 / 8");
+      expect(pass.storeCard.auxiliaryFields[0].value).toBe("Te faltan 6 sellos");
+    });
+
+    it("tarjeta completa: lo dice y deja de contar sellos faltantes", async () => {
+      // La Caja tiene tope diario por socio: para llegar a la meta se carga el resto como ajuste.
+      await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 6, 'ajuste_manual', ${`ap-${sufijo}-resto`})`;
+      const { pass } = await passJson(await pedirPase(mem));
+      expect(pass.storeCard.headerFields[0].value).toBe("8 / 8");
+      expect(pass.storeCard.auxiliaryFields[0].value).toMatch(/completa/i);
+    });
+
+    it("si el club se apaga, el servicio deja de entregar pases", async () => {
+      process.env.LOYALTY_ENABLED = "false";
+      try {
+        expect((await pedirPase(mem)).status).toBe(404);
+      } finally {
+        process.env.LOYALTY_ENABLED = "true";
+      }
+    });
+  });
+
+  describe("el aviso a Apple", () => {
+    it("un cambio de saldo marca el pase y avisa al celular registrado", async () => {
+      apns.recibidos.length = 0;
+      const antes = (await D.marcaPaseApple(mem))!;
+      await esperarMs(15);
+      await AV.avisarSaldoAApple(mem, aqui());
+      expect((await D.marcaPaseApple(mem))!).toBeGreaterThan(antes);
+      expect(apns.recibidos.map((p) => p.token)).toEqual([tokenPush]);
+      expect(apns.recibidos[0]).toMatchObject({ topic: PASS_TYPE_PRUEBA, cuerpo: "{}" });
+    });
+
+    it("un cambio de diseño avisa a los celulares de ese comercio y a nadie más", async () => {
+      expect((await registrar(dispositivoB, memB, tokenPushB)).status).toBe(201);
+      apns.recibidos.length = 0;
+      await AV.avisarDisenoAApple(A, aqui());
+      expect(apns.recibidos.map((p) => p.token)).toEqual([tokenPush]);
+      expect(await D.marcaPaseApple(memB)).not.toBeNull();
+    });
+
+    it("olvida el celular que Apple dice que ya no existe", async () => {
+      const muerto = `muerto${sufijo}`.padEnd(32, "0");
+      await sql`INSERT INTO apple_dispositivos (dispositivo_id, push_token) VALUES (${muerto}, ${tokenMuerto})`;
+      await sql`INSERT INTO apple_registros (dispositivo_id, membresia_id) VALUES (${muerto}, ${mem})`;
+      await AV.avisarSaldoAApple(mem, aqui());
+      expect((await sql`SELECT 1 FROM apple_dispositivos WHERE dispositivo_id = ${muerto}`).length).toBe(0);
+      expect(await D.estaRegistradoEnApple(muerto, mem)).toBe(false);
+      expect(await D.estaRegistradoEnApple(dispositivo, mem)).toBe(true);
+    });
+
+    it("si APNs no responde, el aviso no tira ni frena la operación", async () => {
+      await expect(AV.avisarSaldoAApple(mem, { host: "127.0.0.1:1", ca: apns.ca, timeoutMs: 1000 })).resolves.toBeUndefined();
+    });
+
+    it("sin credenciales de Apple no hace nada", async () => {
+      const cert = process.env.APPLE_PASS_CERT;
+      delete process.env.APPLE_PASS_CERT;
+      apns.recibidos.length = 0;
+      try {
+        await AV.avisarSaldoAApple(mem, aqui());
+      } finally {
+        process.env.APPLE_PASS_CERT = cert;
+      }
+      expect(apns.recibidos).toHaveLength(0);
+    });
+  });
+
+  describe("baja y borrado", () => {
+    it("el celular puede sacar su tarjeta, pero solo con el token", async () => {
+      const sin = await rutaRegistro.DELETE(new NextRequest(url(`/devices/${dispositivo}/registrations/${PASS_TYPE_PRUEBA}/${mem}`), { method: "DELETE" }), ctxRegistro(dispositivo, PASS_TYPE_PRUEBA, mem));
+      expect(sin.status).toBe(401);
+      expect(await D.estaRegistradoEnApple(dispositivo, mem)).toBe(true);
+      const con = await rutaRegistro.DELETE(new NextRequest(url(`/devices/${dispositivo}/registrations/${PASS_TYPE_PRUEBA}/${mem}`), { method: "DELETE", headers: auth(mem) }), ctxRegistro(dispositivo, PASS_TYPE_PRUEBA, mem));
+      expect(con.status).toBe(200);
+      expect(await D.estaRegistradoEnApple(dispositivo, mem)).toBe(false);
+      expect((await sql`SELECT 1 FROM apple_dispositivos WHERE dispositivo_id = ${dispositivo}`).length).toBe(0);
+    });
+
+    it("si el socio borra su tarjeta, se van también sus registros", async () => {
+      expect(await D.estaRegistradoEnApple(dispositivoB, memB)).toBe(true);
+      await sql`DELETE FROM clientes_finales WHERE id = ${`cf-ap-${sufijo}-b1`}`;
+      expect(await D.estaRegistradoEnApple(dispositivoB, memB)).toBe(false);
+    });
+  });
+
+  it("el log de Apple acepta basura sin romperse", async () => {
+    const ok = await rutaLog.POST(new NextRequest(url("/log"), { method: "POST", body: JSON.stringify({ logs: ["error de prueba"] }) }));
+    expect(ok.status).toBe(200);
+    const raro = await rutaLog.POST(new NextRequest(url("/log"), { method: "POST", body: "esto no es json" }));
+    expect(raro.status).toBe(200);
+  });
+});

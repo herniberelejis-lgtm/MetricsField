@@ -312,7 +312,7 @@ cuando esté todo lo de arriba (migraciones en la base de producción incluidas)
 |---|---|---|
 | Verificación del teléfono / "login de nuevo" | Cierra el último problema de seguridad y el caso "cambié de celular" | Tu decisión (sección 5) |
 | Apple Wallet (iPhone) | Sin esto, los iPhone no tienen tarjeta en Wallet | Cuenta Apple Developer (~99 USD/año) |
-| Actualización automática del pase de Apple | El pase de Apple muestra el saldo del momento | Apple Wallet primero |
+| Actualización automática del pase de Apple | **Hecha, falta probarla en un iPhone real**: sellos y diseño se actualizan solos (ver `docs/APPLE-ACTUALIZACION.md`) | Correr la migración 025 en Neon y borrar/volver a agregar los pases ya guardados |
 | Vencimiento / rotación del link de la tarjeta | Hoy no vence | Decisión: hay compromiso con los pases ya emitidos |
 | Antifraude nivel 2 (ubicación, etc.) | Solo si el fraude aparece como problema medido | Datos del piloto |
 | Modo offline en caja | Solo si algún comercio tiene mala conexión | Qué comercios se elijan |

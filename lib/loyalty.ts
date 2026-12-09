@@ -13,6 +13,7 @@ import {
   type Membresia,
 } from "./db/loyalty";
 import { actualizarPuntos, crearClase, crearOActualizarObjeto, desactivarObjeto, urlLogoTarjeta } from "./wallet/google";
+import { avisarSaldoAApple } from "./wallet/apple-aviso";
 import type { ProgramaLoyalty } from "./types";
 
 // Orquestación de Loyalty: une la base (fuente de verdad) con Google Wallet
@@ -133,6 +134,17 @@ export async function emitirTarjetaGoogle(datos: {
 /** Refleja el saldo nuevo en la tarjeta que el cliente ya tiene en su
  * Wallet. Si falla, la marca para re-emitir (la base ya tiene los puntos). */
 export async function reflejarSaldoEnWallet(membresia: Membresia, saldo: number): Promise<void> {
+  // Apple primero y sin esperar a Google: cada wallet falla por su lado y
+  // ninguna frena a la otra (los dos avisos son best-effort, nunca tiran).
+  const apple = avisarSaldoAApple(membresia.id);
+  try {
+    await reflejarEnGoogle(membresia, saldo);
+  } finally {
+    await apple;
+  }
+}
+
+async function reflejarEnGoogle(membresia: Membresia, saldo: number): Promise<void> {
   if (!walletGoogleConfigurado() || membresia.estadoGoogle !== "emitido" || !membresia.googleObjectId) return;
   try {
     await actualizarPuntos(membresia.googleObjectId, saldo);

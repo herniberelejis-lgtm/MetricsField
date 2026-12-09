@@ -1,0 +1,108 @@
+import "server-only";
+import path from "node:path";
+import { readFile } from "node:fs/promises";
+import sharp from "sharp";
+import { comercioConLoyalty, linkTarjeta, origenLoyalty } from "@/lib/loyalty";
+import { crearCodigoSocio } from "@/lib/loyalty-firma";
+import { calcularSellos, type EstadoSellos } from "@/lib/loyalty-sellos";
+import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId } from "@/lib/db/loyalty";
+import { marcaPaseApple } from "@/lib/db/apple";
+import { getLogoComercio } from "@/lib/db";
+import { generarPkpass } from "@/lib/wallet/apple";
+import { tokenPaseApple, urlServicioApple } from "@/lib/wallet/apple-servicio";
+import { tiraPng } from "@/lib/wallet/tira";
+
+// Arma el pase de Apple de una tarjeta con el estado de HOY. Lo usan dos
+// caminos: el botón "Agregar a Apple Wallet" y el servicio que le devuelve al
+// celular el pase actualizado. Mismo código para los dos, así lo que el
+// cliente descarga y lo que se actualiza solo nunca difieren.
+
+async function assets(comercioId: string): Promise<{ archivos: Record<string, Buffer>; conLogo: boolean }> {
+  const base = await readFile(path.join(process.cwd(), "public", "wallet", "logo-metricsfield.png"));
+  const logoComercio = await getLogoComercio(comercioId).catch(() => null);
+  const fuenteLogo = logoComercio ? Buffer.from(logoComercio.datos) : base;
+  const cuadrado = (px: number) => sharp(base).resize(px, px, { fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" }).png().toBuffer();
+  const logo = (w: number, h: number) =>
+    sharp(fuenteLogo, { limitInputPixels: 4096 * 4096 }).resize(w, h, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  return {
+    conLogo: Boolean(logoComercio),
+    archivos: {
+      "icon.png": await cuadrado(29),
+      "icon@2x.png": await cuadrado(58),
+      "icon@3x.png": await cuadrado(87),
+      "logo.png": await logo(160, 50),
+      "logo@2x.png": await logo(320, 100),
+    },
+  };
+}
+
+/** "Te faltan 5 sellos", "¡Tarjeta completa!"… según cómo viene la tarjeta. */
+export function mensajeDeProgreso(estado: EstadoSellos, saldo: number, costoPremio: number | null): string {
+  if (estado.modo === "sellos") {
+    if (estado.completa) return "¡Tarjeta completa! Canjeá tu premio en la caja";
+    return `Te faltan ${estado.faltan} ${estado.faltan === 1 ? "sello" : "sellos"}`;
+  }
+  if (costoPremio && saldo >= costoPremio) return "¡Ya podés canjear tu premio!";
+  if (costoPremio) return `Te faltan ${costoPremio - saldo} puntos`;
+  return "Sumá puntos en cada visita";
+}
+
+export interface PaseApple {
+  pkpass: Buffer;
+  /** Última modificación del pase en milisegundos, o null si la base todavía no tiene la migración 025. */
+  marca: number | null;
+}
+
+/** El pase de esa tarjeta, o null si la tarjeta, el comercio o el club ya no existen. */
+export async function armarPaseApple(membresiaId: string): Promise<PaseApple | null> {
+  const membresia = await getMembresiaPorId(membresiaId);
+  if (!membresia) return null;
+  const ctx = await comercioConLoyalty(membresia.comercioId);
+  const persona = await getClienteFinal(membresia.clienteFinalId);
+  if (!ctx || !persona) return null;
+
+  const [saldo, beneficios, origen, imagenes] = await Promise.all([
+    calcularSaldo(membresia.id),
+    getBeneficios(membresia.comercioId, true),
+    origenLoyalty(),
+    assets(membresia.comercioId),
+  ]);
+  const premio = beneficios[0] ?? null;
+  const estado = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
+
+  // La tira solo tiene sentido con casilleros. Si no se puede dibujar, el pase
+  // sale igual, con el formato de siempre.
+  const archivos = { ...imagenes.archivos };
+  let conTira = false;
+  if (estado.modo === "sellos") {
+    try {
+      const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color: ctx.programa.colorMarca, icono: ctx.programa.iconoSello };
+      archivos["strip.png"] = await tiraPng(datos, 1);
+      archivos["strip@2x.png"] = await tiraPng(datos, 2);
+      conTira = true;
+    } catch (e) {
+      console.error("apple wallet: no se pudo dibujar la tira de sellos:", e instanceof Error ? e.message : e);
+    }
+  }
+
+  const urlServicio = urlServicioApple(origen);
+  const pkpass = await generarPkpass(
+    {
+      serialNumber: membresia.id,
+      nombreComercio: ctx.comercio.nombre,
+      nombreCliente: persona.nombre,
+      saldo,
+      colorMarca: ctx.programa.colorMarca,
+      linkTarjeta: linkTarjeta(origen, membresia.comercioId, membresia.id),
+      codigoSocio: crearCodigoSocio(membresia.id),
+      ...(urlServicio ? { urlServicio, tokenAutenticacion: tokenPaseApple(membresia.id) } : {}),
+      sellos: { modo: estado.modo, conseguidos: estado.conseguidos, meta: estado.meta, mensaje: mensajeDeProgreso(estado, saldo, premio?.costoPuntos ?? null), premio: premio?.nombre },
+      tira: conTira,
+      // Si el local subió su logo, ya trae el nombre: repetirlo al lado se corta ("La…").
+      sinTextoLogo: imagenes.conLogo,
+    },
+    archivos,
+  );
+  const marca = await marcaPaseApple(membresia.id).catch(() => null);
+  return { pkpass, marca };
+}

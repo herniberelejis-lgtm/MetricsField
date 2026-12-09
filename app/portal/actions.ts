@@ -33,6 +33,7 @@ import { getContenidoPagina, getTienePagina, guardarCarta, guardarFotoPlato, gua
 import { FOTO_ENTRADA_MAXIMA, procesarFotoPlato } from "@/lib/foto-plato";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
+import { avisarDisenoAApple } from "@/lib/wallet/apple-aviso";
 import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
 import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { MENSAJE_SOLO_LECTURA, portalSoloLectura } from "@/lib/portal-demo";
@@ -527,6 +528,7 @@ export async function accionGuardarBeneficioPortal(
       }
       await crearBeneficio(comercio.id, n, c);
     }
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: beneficioId ? "Beneficio actualizado." : "Beneficio creado." };
   } catch (e) {
@@ -544,6 +546,7 @@ export async function accionActivarBeneficioPortal(
     const comercio = await autorizarClub(codigo, comercioId, "portal-beneficio");
     if (!(await getBeneficio(comercio.id, String(beneficioId)))) return { ok: false, error: "Ese beneficio no es de este local." };
     await setBeneficioActivo(comercio.id, String(beneficioId), Boolean(activo));
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: activo ? "Beneficio activado." : "Beneficio pausado." };
   } catch (e) {
@@ -605,6 +608,8 @@ export async function accionGuardarTarjetaPortal(
         console.error("Tarjeta guardada, pero Google no actualizó la clase:", e instanceof Error ? e.message : e);
       }
     }
+    // El pase de Apple de cada socio toma el color, el sello y el premio nuevos.
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: "Tarjeta guardada.", google };
   } catch (e) {
@@ -631,6 +636,7 @@ export async function accionSubirLogoPortal(fd: FormData): Promise<ResultadoPane
       miniatura = null; // el logo se guarda igual; la miniatura de WhatsApp cae a la genérica
     }
     await guardarLogoComercio(comercio.id, datosImg, tipo, miniatura);
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(codigo)}`);
     return { ok: true, mensaje: "Logo actualizado." };
   } catch (e) {
@@ -642,6 +648,7 @@ export async function accionQuitarLogoPortal(codigo: string, comercioId: string)
   try {
     const comercio = await autorizarClub(codigo, comercioId, "portal-logo");
     await eliminarLogoComercio(comercio.id);
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: "Logo quitado." };
   } catch (e) {
@@ -784,6 +791,15 @@ export async function accionDeshacerPortal(codigo: string, comercioId: string, m
       soloDe: rol === "empleado" ? actor : undefined,
     });
     if (!r.ok) return r;
+    if (!r.repetido) {
+      // Lo accesorio no puede hacer que parezca que falló: el ajuste ya está en la base.
+      try {
+        const membresia = await getMembresiaPorId(r.membresiaId);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+      } catch (e) {
+        console.error("Operación deshecha, pero falló el reflejo en la wallet:", e instanceof Error ? e.message : e);
+      }
+    }
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: r.repetido ? "Esa operación ya estaba deshecha." : "Operación deshecha." };
   } catch (e) {
