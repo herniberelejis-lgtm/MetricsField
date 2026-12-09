@@ -14,7 +14,7 @@
 /** Sellos que puede sumar una sola operación de caja. Una compra, un sello; hasta 2 para un ticket grande. */
 export const MAX_SELLOS_POR_OPERACION = 2;
 /** Sellos por compra que puede recibir UN socio en el día (hora de Córdoba). */
-export const MAX_SELLOS_SOCIO_DIA = 2;
+export const MAX_SELLOS_SOCIO_DIA = 5;
 /** Sellos por compra que puede sumar un LOCAL en el día. Tope de daño si el acceso se filtra. */
 export const MAX_SELLOS_LOCAL_DIA = 300;
 /** Premios que puede recibir UN socio en el día entregados desde la Caja (hora de Córdoba). */
