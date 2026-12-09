@@ -244,6 +244,9 @@ export default async function ClienteDetallePage({
                   <span>
                     {u.email}
                     {u.nombre && <span className="ml-2 text-slate-600">({u.nombre})</span>}
+                    <span className="ml-2 rounded-full bg-[#EEF0F3] px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {u.rol === "empleado" ? "Empleado: solo la Caja" : "Dueña/o: ve todo"}
+                    </span>
                   </span>
                   <form action={accionQuitarUsuarioPortal}>
                     <input type="hidden" name="id" value={c.id} />
@@ -272,6 +275,10 @@ export default async function ClienteDetallePage({
               placeholder="Nombre (opcional)"
               className="w-40 rounded-lg border border-[#D6D9DE] px-3 py-1.5 text-sm"
             />
+            <select name="rol" defaultValue="dueno" className="rounded-lg border border-[#D6D9DE] px-3 py-1.5 text-sm" aria-label="Rol">
+              <option value="dueno">Dueña/o (ve todo)</option>
+              <option value="empleado">Empleado (solo la Caja)</option>
+            </select>
             <button
               type="submit"
               className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F4E80] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#183F68]"

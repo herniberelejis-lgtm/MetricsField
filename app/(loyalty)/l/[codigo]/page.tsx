@@ -4,19 +4,16 @@ import { calcularSellos } from "@/lib/loyalty-sellos";
 import { notFound } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
-import { hashearIp } from "@/lib/loyalty-antifraude";
-import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal, tokenVisitaValido } from "@/lib/loyalty-firma";
+import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import {
   comercioConLoyalty,
   emitirTarjetaGoogle,
   loyaltyHabilitado,
   origenLoyalty,
-  reflejarSaldoEnWallet,
   walletAppleConfigurado,
   walletGoogleConfigurado,
 } from "@/lib/loyalty";
 import {
-  acreditarVisita,
   calcularSaldo,
   getBeneficios,
   getCanjePendiente,
@@ -25,7 +22,6 @@ import {
   getMembresia,
   getMisiones,
   getMisionesCumplidas,
-  registrarEventoLoyalty,
 } from "@/lib/db/loyalty";
 import { urlSegura } from "@/lib/url";
 import { accionDarseDeBaja } from "./actions";
@@ -145,7 +141,7 @@ export default async function LoyaltyLandingPage({
         )}
         <Tarjeta>
           <p className="text-lg font-semibold text-slate-900">
-            Sumá puntos en cada visita
+            Juntá sellos en cada visita
             {programa.puntosBienvenida > 0 && ` y arrancá con ${programa.puntosBienvenida} de regalo`}.
           </p>
           <p className="mt-1 text-sm text-slate-500">
@@ -167,27 +163,13 @@ export default async function LoyaltyLandingPage({
     );
   }
 
-  // ---------- Socio: visita, saldo, beneficios, misiones ----------
-  // La visita solo suma si llegó desde un tap real (token firmado de
-  // /t/<slug>, 15 min) y no hubo otra en las últimas 20 h.
+  // ---------- Socio: saldo, beneficios, misiones ----------
+  // Los sellos NO se suman acá: los carga el local escaneando esta tarjeta en la
+  // Caja, con una cuenta de Google identificada. Abrir el link del cartel no
+  // suma nada (cualquiera puede abrir ese link, esté o no en el local).
   let aviso: { texto: string; tono: "ok" | "info" } | null = null;
   if (sp.bienvenida) {
     aviso = { texto: "¡Listo! Ya tenés tu tarjeta. Guardala en Google Wallet para tenerla siempre a mano.", tono: "ok" };
-  }
-  if (tokenVisitaValido(sp.v, comercio.id)) {
-    const visita = await acreditarVisita(membresia.id, programa.puntosPorVisita);
-    await registrarEventoLoyalty({
-      comercioId: comercio.id,
-      clienteFinalId: persona.id,
-      tipo: visita.aplicado ? "tap" : "cooldown_bloqueado",
-      ipHash: hashearIp(ip),
-    });
-    if (visita.aplicado) {
-      await reflejarSaldoEnWallet(membresia, visita.saldo);
-      aviso = { texto: `¡Sumaste ${programa.puntosPorVisita} puntos por tu visita!`, tono: "ok" };
-    } else if (!sp.bienvenida) {
-      aviso = { texto: "Tu visita de hoy ya está sumada. ¡Te esperamos la próxima!", tono: "info" };
-    }
   }
   if (sp.wallet === "error") {
     aviso = { texto: "Google Wallet no respondió. Probá de nuevo en un rato: tus puntos están a salvo.", tono: "info" };
@@ -236,7 +218,7 @@ export default async function LoyaltyLandingPage({
         nombreBeneficio={beneficioMeta?.nombre ?? null}
       />
       <p className="-mt-3 text-center text-xs text-slate-500">
-        +{programa.puntosPorVisita} {programa.puntosPorVisita === 1 ? "punto" : "puntos"} por cada visita · tocá el cartel del local con tu celular
+        Mostrá esta tarjeta en la caja: el local escanea tu código y te suma el sello
       </p>
 
       {walletGoogleConfigurado() && !esIphone && (

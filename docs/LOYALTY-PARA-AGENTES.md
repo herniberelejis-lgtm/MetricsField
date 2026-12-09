@@ -84,13 +84,12 @@ hay un número de saldo guardado aparte.
   FROM movimientos_puntos` del repo está en `scripts/prueba-permisos.mjs`,
   sobre datos de prueba.
 
-**Cuidado con `idem_clave`.** La tabla la exige `UNIQUE`, pero en
-`acreditarVisita()` se arma con un `crypto.randomUUID()`: **ahí no deduplica
-nada**. Lo que evita que dos taps simultáneos sumen dos veces es otra cosa: un
-`pg_advisory_xact_lock` por membresía **más** el chequeo de la ventana de 20 h,
-los dos dentro de la misma transacción. No separes esos dos pasos, no saques el
-lock, y no lo reemplaces por un rate limit en memoria: en serverless es por
-instancia y no es confiable. La base es la fuente de verdad del cooldown.
+**Cuidado con `idem_clave`.** La tabla la exige `UNIQUE`. Los sellos de la Caja
+(`acreditarSellosCaja`) la arman con el identificador de operación que genera el
+formulario, así que un doble toque o un reintento de red no suma dos veces. Eso va
+**junto** con un `pg_advisory_xact_lock` por local y por membresía y con los topes,
+todos dentro de la misma transacción. No separes esos pasos, no saques el lock, y no
+lo reemplaces por un rate limit en memoria: en serverless es por instancia.
 
 ### 2.3 La base es la verdad; Google Wallet es una copia
 
@@ -111,11 +110,13 @@ propio prefijo dentro de la firma para que uno nunca valga como otro:
 | Token | Para qué | Dura |
 |---|---|---|
 | Sesión | La cookie del celular del cliente | 1 año |
-| Visita | Lo agrega `/t/<slug>` al mandar a `/l/<comercio>`: **prueba que hubo un tap real en el cartel** | 15 min |
+| Visita | **Ya no se usa.** Antes lo agregaba `/t/<slug>`; las funciones siguen en `lib/loyalty-firma.ts` (con sus tests) pero ninguna ruta las llama | 15 min |
 | Tarjeta | Va dentro del pase de Wallet ("Ver mis puntos"): le devuelve la sesión si cambió de celular | Sin vencimiento |
 
-- **Solo un tap real suma puntos.** Volver a abrir `/l/<comercio>` sin token de
-  visita válido no suma. No agregues un camino que acredite visitas sin él.
+- **Abrir el link del cartel no suma nada.** Ese link se lee del chip sin clave y el
+  QR es público: cualquiera puede abrirlo sin estar en el local. Los sellos los carga
+  el local desde la Caja (§ Caja), con una cuenta de Google identificada. **No agregues
+  un camino que acredite sellos o puntos sin un empleado identificado y sin topes.**
 - **Fallan cerradas.** En producción sin `LOYALTY_PII_KEY`, `claveLoyalty()`
   devuelve `null` y `loyaltyHabilitado()` da `false`: Loyalty no abre. No agregues
   una clave por defecto. (En desarrollo hay una clave de desarrollo a propósito;
@@ -180,7 +181,7 @@ No es un módulo aislado en archivos propios. Además de lo suyo, modifica:
 
 | Archivo | Qué toca |
 |---|---|
-| `app/t/[slug]/page.tsx` | La rama del router del tap: destino `loyalty` + `tiene_loyalty` + `comercioConLoyalty()` → redirige a `/l/<comercio>` con el token de visita. Si falta una condición, el cartel se comporta como siempre |
+| `app/t/[slug]/page.tsx` | La rama del router del tap: destino `loyalty` + `tiene_loyalty` + `comercioConLoyalty()` → redirige a `/l/<comercio>` (alta y saldo; no suma sellos). Si falta una condición, el cartel se comporta como siempre |
 | `app/actions.ts` | Seis acciones de admin (`accionGuardarLoyalty`, `accionCrearBeneficioLoyalty`, `accionToggleBeneficioLoyalty`, `accionCrearMisionLoyalty`, `accionToggleMisionLoyalty`, `accionLiberarTelefonoLoyalty`) |
 | `app/portal/actions.ts` | `accionValidarCanjePortal` (el canje en caja) |
 | `app/portal/[codigo]/` | `_components/PanelLoyalty.tsx` y la pestaña en `page.tsx` / `_lib.tsx` |
@@ -324,6 +325,7 @@ creer que pasó.
 | Que el dueño arme su tarjeta (color, sello, premio, meta, logo) y la pruebe | `app/portal/[codigo]/_components/PanelTarjeta.tsx`, `components/portal/ConstructorTarjeta.tsx` y las acciones `accionGuardarTarjetaPortal` / `accionSubirLogoPortal` en `app/portal/actions.ts`. Reglas puras en `lib/loyalty-panel.ts` y `lib/loyalty-sellos.ts` |
 | La Caja (sumar sellos, entregar premios, deshacer) | `app/portal/[codigo]/_components/PanelCaja.tsx`, `components/portal/Caja*.tsx`, acciones `*Portal` de caja en `app/portal/actions.ts`; reglas y topes en `lib/loyalty-caja.ts`; consultas al final de `lib/db/loyalty.ts`. Migración `018`. **No agregues una vía que sume puntos sin topes ni actor.** |
 | El seguimiento del club (métricas, embudo, frecuencia, segmentos) en el portal | `app/portal/[codigo]/_components/PanelSeguimiento.tsx`, `components/portal/SegmentosClub.tsx`; reglas puras en `lib/loyalty-seguimiento.ts`; consultas `getSeguimientoSocios` y compañía al final de `lib/db/loyalty.ts` |
+| Roles del portal (dueña/dueño vs empleado) y login obligatorio en la Caja | `lib/portal-roles.ts` (reglas puras), `lib/portal-auth.ts` (`rolSesionPortal`), `lib/db/portal-usuarios.ts`, `comercioAutorizado` y `autorizarClub` en `app/portal/actions.ts`, y la vista reducida en `app/portal/[codigo]/page.tsx`. Migración `021`. **Toda acción exige "dueno" por defecto; el empleado solo entra a las de la Caja, y siempre con una cuenta de Google cargada en `portal_usuarios`.** El empleado solo deshace lo que cargó él |
 | Diagnosticar Google Wallet | `app/admin/wallet-prueba/` |
 | Agregar una tabla o columna | Un `.sql` nuevo en `db/migrations/` **y** `db/schema.sql` |
 

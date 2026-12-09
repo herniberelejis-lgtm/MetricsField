@@ -36,7 +36,8 @@ import { businessProfileHabilitado } from "@/lib/gbp";
 import { fetchResenasGooglePublicas } from "@/lib/places";
 import { vistasMapaResenas, type ResenaParaSemaforo } from "@/lib/semaforo";
 import { type LocalConResenasGoogle } from "@/components/portal/ResenasGoogle";
-import { portalRequiereLoginGoogle, tieneAccesoPortal } from "@/lib/portal-auth";
+import { portalRequiereLoginGoogle, rolSesionPortal, tieneAccesoPortal } from "@/lib/portal-auth";
+import { panelesVisibles, type RolPortal } from "@/lib/portal-roles";
 import { oauthVerificado } from "@/lib/google-oauth";
 import PortalGateGoogle from "./_components/PortalGateGoogle";
 import { metricaActual, metricaAnterior } from "@/lib/types";
@@ -103,10 +104,14 @@ export default async function PortalPage({
   // para este comercio (portal_usuarios) — sin ninguno, el portal sigue
   // abriendo solo con el código, como siempre. Siempre contra la cuenta
   // raíz `c` (una sucursal nunca tiene su propio gate).
+  // Rol de quien mira: la dueña o el dueño ve todo; un empleado, solo la Caja.
+  // Sin gate de Google (portal que todavía abre solo con el código) rige lo de siempre.
+  let rolPortal: RolPortal = "dueno";
   if (await portalRequiereLoginGoogle(c.id)) {
     if (!(await tieneAccesoPortal(c.id))) {
       return <PortalGateGoogle codigo={codigo} error={google} />;
     }
+    rolPortal = (await rolSesionPortal(c.id)) ?? "dueno";
   }
 
   // Multi-sucursal: `c` es siempre la CUENTA (identidad del portal, código
@@ -860,6 +865,21 @@ export default async function PortalPage({
     />
   );
 
+  // El empleado solo recibe el panel de la Caja: lo demás ni se envía al navegador.
+  const esEmpleado = rolPortal === "empleado";
+  const idsVisibles = new Set(panelesVisibles(rolPortal, Object.keys(panels)));
+  const panelsVisibles: Record<string, ReactNode> = Object.fromEntries(
+    Object.entries(panels).filter(([id]) => idsVisibles.has(id)),
+  );
+  if (esEmpleado && !panelsVisibles.caja) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16 text-center text-sm text-slate-700">
+        <p className="font-semibold text-slate-900">Todavía no hay nada para vos en este portal.</p>
+        <p className="mt-2">La Caja aparece cuando el local tiene el club de beneficios activo.</p>
+      </main>
+    );
+  }
+
   // Estadísticas de uso del portal (Google Analytics), solo si hay ID.
   const gaId = process.env.NEXT_PUBLIC_GA_ID;
   const nonce = gaId ? ((await headers()).get("x-nonce") ?? undefined) : undefined;
@@ -890,10 +910,10 @@ export default async function PortalPage({
           perfilPanelId: "rating",
         }}
         whatsappHref={AGENCIA_WHATSAPP ? waUrl(AGENCIA_WHATSAPP, `Hola! Te escribo por mi panel de ${c.nombre}`) : null}
-        prioridades={prioridades}
-        nav={nav}
-        panels={panels}
-        defaultPanel="resumen"
+        prioridades={esEmpleado ? [] : prioridades}
+        nav={esEmpleado ? nav.flatMap((e) => (e.type === "group" ? e.items : [e])).filter((l) => idsVisibles.has(l.id)) : nav}
+        panels={panelsVisibles}
+        defaultPanel={esEmpleado ? "caja" : "resumen"}
       />
     </>
   );
