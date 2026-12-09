@@ -21,7 +21,10 @@ import {
   accionAgregarUsuarioPortal,
   accionQuitarUsuarioPortal,
   accionProbarResumenSemanal,
+  accionGuardarServicios,
 } from "@/app/actions";
+import { getServicios } from "@/lib/db/servicios";
+import { PLANES, planDe } from "@/lib/servicios";
 import {
   metricaActual,
   metricaAnterior,
@@ -69,11 +72,11 @@ export default async function ClienteDetallePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; mail?: string; detalle?: string }>;
+  searchParams: Promise<{ error?: string; mail?: string; detalle?: string; servicios?: string }>;
 }) {
   await asegurarAdminPagina();
   const { id } = await params;
-  const { error, mail, detalle } = await searchParams;
+  const { error, mail, detalle, servicios: msgServicios } = await searchParams;
   const [c, resenas, estadosGoogle] = await Promise.all([getCliente(id), getResenas(id), getEstadosSyncGoogle(id)]);
   if (!c) notFound();
   const resumenResenas = calcularResumenResenas(resenas);
@@ -92,6 +95,9 @@ export default async function ClienteDetallePage({
   const linkPortal = cuentaRaiz
     ? `/portal/${cuentaRaiz.codigoAcceso}?sucursal=${c.id}`
     : `/portal/${c.codigoAcceso}`;
+
+  // Servicios contratados (reseñas, club o los dos): viven en la cuenta raíz.
+  const planActual = c.comercioPadreId ? null : planDe(await getServicios(c.id).catch(() => ({ resenas: true, club: false })));
 
   // Resumen del lunes: el mismo que llega por mail, listo para WhatsApp.
   const [resumenSemanal, linkPortalAbsoluto, emailAdmin] = await Promise.all([
@@ -219,6 +225,47 @@ export default async function ClienteDetallePage({
               </button>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* Servicios contratados: qué ve este cliente en su portal. */}
+      {planActual && (
+        <div className="mb-4 rounded-xl border border-[#E4E6EA] bg-white p-4">
+          <div className="text-xs font-medium text-slate-600">Servicios contratados</div>
+          <p className="mt-1 text-xs text-slate-600">
+            Define qué ve el cliente en su portal. Elegir &ldquo;Solo reseñas&rdquo; deja todo como estaba hasta hoy.
+          </p>
+          {msgServicios && (
+            <p
+              className={`mt-3 rounded-lg px-3 py-2 text-xs ${msgServicios === "ok" ? "bg-emerald-50 text-emerald-800" : "bg-rose-50 text-rose-700"}`}
+            >
+              {msgServicios === "ok"
+                ? "Guardado: el portal del cliente ya muestra los servicios elegidos."
+                : msgServicios === "falta-022"
+                  ? "Falta correr la migración 022 en la base (db/migrations/022_servicios_por_comercio.sql)."
+                  : msgServicios === "sucursal"
+                    ? "Los servicios se eligen en la cuenta, no en una sucursal."
+                    : "Elegí una de las tres opciones."}
+            </p>
+          )}
+          <form action={accionGuardarServicios} className="mt-3 space-y-2">
+            <input type="hidden" name="id" value={c.id} />
+            {PLANES.map((p) => (
+              <label key={p.id} className="flex items-start gap-2 rounded-lg border border-[#EEF0F3] px-3 py-2 text-sm text-slate-800">
+                <input type="radio" name="plan" value={p.id} defaultChecked={p.id === planActual} className="mt-1" />
+                <span>
+                  <span className="font-medium">{p.nombre}</span>
+                  <span className="block text-xs text-slate-600">{p.detalle}</span>
+                </span>
+              </label>
+            ))}
+            <button
+              type="submit"
+              className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F4E80] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#183F68]"
+            >
+              Guardar servicios
+            </button>
+          </form>
         </div>
       )}
 

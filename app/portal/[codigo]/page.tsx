@@ -62,10 +62,13 @@ import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogle
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
 import PanelCaja from "./_components/PanelCaja";
+import PanelInicio, { type ResumenClubInicio } from "./_components/PanelInicio";
+import { getServicios } from "@/lib/db/servicios";
+import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
-import { contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -591,9 +594,16 @@ export default async function PortalPage({
   // portal sigue andando sin la pestaña: nunca romper Reviews por Loyalty.
   const loyalty = await comercioConLoyalty(activo.id).catch(() => null);
 
+  // Servicios de la cuenta (reseñas, club o los dos). Quien tiene solo el club ve el portal sin
+  // reseñas, pero si el club no está disponible en este momento (módulo apagado) se muestran las
+  // reseñas: el portal nunca queda vacío.
+  const servicios = await getServicios(c.id).catch(() => ({ resenas: true, club: false }));
+  const conResenas = servicios.resenas || !loyalty;
+
   const nav: PortalNavEntry[] = construirNav({
     resenasPendientes: resenasPendientesCombinadas.length,
     conLoyalty: Boolean(loyalty),
+    conResenas,
   });
 
   const panels: Record<string, ReactNode> = {};
@@ -756,6 +766,7 @@ export default async function PortalPage({
     />
   );
 
+  let resumenClub: ResumenClubInicio | null = null;
   if (loyalty) {
     const [metricasLoyalty, sociosLoyalty, canjesLoyalty, beneficiosLoyalty, programaLoyalty] = await Promise.all([
       getMetricasLoyalty(activo.id),
@@ -820,6 +831,31 @@ export default async function PortalPage({
       getVisitasPorDiaSemana(activo.id),
     ]);
     const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
+    const segmentosClub = clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita });
+    const comparativa = await getComparativaClub(activo.id).catch(() => null);
+    resumenClub = {
+      socios: metricasLoyalty.tarjetas,
+      nuevos30d: metricasLoyalty.nuevas30d,
+      visitas30d: metricasLoyalty.visitas30d,
+      retorno:
+        metricasLoyalty.retorno30d.base > 0
+          ? `${Math.round((metricasLoyalty.retorno30d.volvieron / metricasLoyalty.retorno30d.base) * 100)}%`
+          : "—",
+      retornoDetalle:
+        metricasLoyalty.retorno30d.base > 0
+          ? `${metricasLoyalty.retorno30d.volvieron} de ${metricasLoyalty.retorno30d.base} socios`
+          : "Con 30 días de antigüedad",
+      canjes30d: metricasLoyalty.canjes30d,
+      cercaDelPremio: segmentosClub.find((x) => x.id === "cerca")?.socios.length ?? 0,
+      enRiesgo: segmentosClub.find((x) => x.id === "riesgo")?.socios.length ?? 0,
+      conCartel: cartelesPrueba.length > 0,
+      hoy: comparativa?.hoy ?? { visitas: 0, canjes: 0, nuevos: 0 },
+      cambios: {
+        visitas: comparativa ? cambioDeConteo(comparativa.visitas.actual, comparativa.visitas.anterior, "los 30 días anteriores") : null,
+        nuevos: comparativa ? cambioDeConteo(comparativa.nuevos.actual, comparativa.nuevos.anterior, "los 30 días anteriores") : null,
+        canjes: comparativa ? cambioDeConteo(comparativa.canjes.actual, comparativa.canjes.anterior, "los 30 días anteriores") : null,
+      },
+    };
     panels.seguimiento = (
       <PanelSeguimiento
         metricas={metricasLoyalty}
@@ -827,7 +863,7 @@ export default async function PortalPage({
         frecuencia={sociosSeg.map((s) => s.visitas)}
         premios={premiosTop}
         visitasPorDia={visitasDia}
-        segmentos={clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita })}
+        segmentos={segmentosClub}
         meta={metaSeg}
         conCartel={cartelesPrueba.length > 0}
       />
@@ -848,7 +884,7 @@ export default async function PortalPage({
       />
     );
 
-    panels.loyalty = (
+    panels.clientes = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}
         comercioId={activo.id}
@@ -858,6 +894,21 @@ export default async function PortalPage({
         socios={sociosLoyalty}
         canjes={canjesLoyalty}
         beneficios={beneficiosLoyalty}
+        vista="clientes"
+      />
+    );
+
+    panels.ofertas = (
+      <PanelLoyalty
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        nombreLocal={activo.nombre}
+        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(activo.id)}`}
+        metricas={metricasLoyalty}
+        socios={sociosLoyalty}
+        canjes={canjesLoyalty}
+        beneficios={beneficiosLoyalty}
+        vista="ofertas"
       />
     );
   }
@@ -877,6 +928,37 @@ export default async function PortalPage({
       detalleMensual={detalleMensual}
     />
   );
+
+  // Inicio (solo con club): cómo vienen las reseñas y el club, juntos. Quien tiene solo reseñas
+  // conserva el Resumen de siempre.
+  if (loyalty && resumenClub) {
+    const hero = heroDeCalificacion(activo);
+    panels.inicio = (
+      <PanelInicio
+        nombreLocal={modoTodos ? c.nombre : activo.nombre}
+        resenas={
+          conResenas
+            ? {
+                calificacion: hero.rating,
+                // Contra el mes anterior; en la vista combinada de varios locales no hay una sola calificación.
+                cambioCalificacion: !modoTodos && m && prev ? cambioDeCalificacion(m.ratingPromedio, prev.ratingPromedio, "el mes anterior") : null,
+                totalResenas: hero.totalResenas,
+                nuevasMes: resenasNuevasMesTotal,
+                nuevasMesPasado: !modoTodos && prev ? prev.resenasNuevas : null,
+                pendientes: resenasPendientesCombinadas.length,
+                toquesMes: tapsMes,
+                hoy: resenasHoy,
+              }
+            : null
+        }
+        club={resumenClub}
+      />
+    );
+  }
+  // Quien contrató solo el club no recibe los paneles de reseñas: ni se envían al navegador.
+  if (!conResenas) {
+    for (const id of ["resumen", "conclusiones", "resenas", "rating", "competidores", "mes"]) delete panels[id];
+  }
 
   // Equipo: solo la dueña o el dueño con login de Google. Sin cuentas cargadas (portal que abre solo
   // con el código) no se puede administrar desde acá: la primera la carga el equipo de MetricsField.
@@ -940,7 +1022,7 @@ export default async function PortalPage({
         // GOOGLE_BUSINESS_PROFILE_HABILITADO.
         // Un empleado no ve el botón: conectar la ficha de Google es cosa de la dueña o el dueño.
         google={
-          esEmpleado
+          esEmpleado || !conResenas
             ? undefined
             : {
                 conectado: gbpConectado,
@@ -949,10 +1031,10 @@ export default async function PortalPage({
               }
         }
         whatsappHref={AGENCIA_WHATSAPP ? waUrl(AGENCIA_WHATSAPP, `Hola! Te escribo por mi panel de ${c.nombre}`) : null}
-        prioridades={esEmpleado ? [] : prioridades}
+        prioridades={esEmpleado || !conResenas ? [] : prioridades}
         nav={esEmpleado ? nav.flatMap((e) => (e.type === "group" ? e.items : [e])).filter((l) => idsVisibles.has(l.id)) : nav}
         panels={panelsVisibles}
-        defaultPanel={esEmpleado ? "caja" : "resumen"}
+        defaultPanel={esEmpleado ? "caja" : panelsVisibles.inicio ? "inicio" : "resumen"}
       />
     </>
   );
