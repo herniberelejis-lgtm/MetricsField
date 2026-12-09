@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { svgTira, tiraPng, TIRA_ALTO, TIRA_ANCHO } from "@/lib/wallet/tira";
+import { barraPng, svgBarra, svgTira, tiraPng, TIRA_ALTO, TIRA_ANCHO } from "@/lib/wallet/tira";
 
 // La tira de sellos va dentro del pase de Apple. Se dibuja desde datos que ya
 // vienen validados, pero igual se prueba que nada raro llegue al SVG.
@@ -67,11 +67,72 @@ describe("svgTira", () => {
   });
 });
 
+describe("proporción de Apple", () => {
+  it("la tira es de 375 x 144 puntos (así la muestra el iPhone, sin ampliarla ni recortarla)", () => {
+    expect([TIRA_ANCHO, TIRA_ALTO]).toEqual([375, 144]);
+  });
+
+  it("deja aire a los costados: ningún casillero toca el borde, ni con 4 columnas ni con 6", () => {
+    for (const meta of [4, 8, 12]) {
+      const svg = svgTira({ ...base, meta, conseguidos: 0 });
+      for (const m of svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)) {
+        const [cx, r] = [Number(m[1]), Number(m[3])];
+        expect(cx - r).toBeGreaterThanOrEqual(16);
+        expect(TIRA_ANCHO - (cx + r)).toBeGreaterThanOrEqual(16);
+      }
+    }
+  });
+
+  it("con pocos sellos los casilleros no se ponen enormes", () => {
+    const radios = [...svgTira({ ...base, meta: 3, conseguidos: 0 }).matchAll(/ r="([\d.]+)"/g)].map((m) => Number(m[1]));
+    for (const r of radios) expect(r * 2).toBeLessThanOrEqual(64);
+  });
+
+  it("se pide también triple resolución (iPhone nuevos)", async () => {
+    const tres = await sharp(await tiraPng(base, 3)).metadata();
+    expect([tres.width, tres.height]).toEqual([1125, 432]);
+  });
+});
+
 describe("tiraPng", () => {
   it("devuelve un PNG con transparencia del tamaño que pide Apple, a 1x y 2x", async () => {
     const uno = await sharp(await tiraPng(base, 1)).metadata();
     expect([uno.format, uno.width, uno.height, uno.hasAlpha]).toEqual(["png", TIRA_ANCHO, TIRA_ALTO, true]);
     const dos = await sharp(await tiraPng(base, 2)).metadata();
+    expect([dos.width, dos.height]).toEqual([TIRA_ANCHO * 2, TIRA_ALTO * 2]);
+  });
+});
+
+describe("barra de progreso (tarjetas por puntos)", () => {
+  const anchos = (svg: string) => [...svg.matchAll(/<rect [^>]*width="([\d.]+)"/g)].map((m) => Number(m[1]));
+
+  it("dibuja la pista y la parte llena en proporción al avance", () => {
+    const [pista, lleno] = anchos(svgBarra(0.5, "#0f766e"));
+    expect(lleno / pista).toBeCloseTo(0.5, 1);
+  });
+
+  it("sin avance solo hay pista; con avance mínimo se ve igual un trozo", () => {
+    expect(anchos(svgBarra(0, "#0f766e"))).toHaveLength(1);
+    expect(anchos(svgBarra(0.001, "#0f766e"))).toHaveLength(2);
+  });
+
+  it("no se pasa de 100% ni acepta valores raros", () => {
+    const [pista, lleno] = anchos(svgBarra(7, "#0f766e"));
+    expect(lleno).toBeCloseTo(pista, 1);
+    expect(anchos(svgBarra(NaN, "#0f766e"))).toHaveLength(1);
+    expect(anchos(svgBarra(-3, "#0f766e"))).toHaveLength(1);
+  });
+
+  it("un color inválido no entra al dibujo", () => {
+    const svg = svgBarra(0.4, '"><script>x</script>');
+    expect(svg).not.toContain("script");
+    expect(svg).toContain("#ffffff");
+  });
+
+  it("el PNG tiene el tamaño de la tira, a 1x y 2x", async () => {
+    const uno = await sharp(await barraPng(0.4, "#0f766e", 1)).metadata();
+    expect([uno.width, uno.height]).toEqual([TIRA_ANCHO, TIRA_ALTO]);
+    const dos = await sharp(await barraPng(0.4, "#0f766e", 2)).metadata();
     expect([dos.width, dos.height]).toEqual([TIRA_ANCHO * 2, TIRA_ALTO * 2]);
   });
 });

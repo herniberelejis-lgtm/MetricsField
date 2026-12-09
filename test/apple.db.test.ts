@@ -183,7 +183,8 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       expect(pass.authenticationToken).toBe(S.tokenPaseApple(mem));
       expect(pass.backgroundColor).toBe("rgb(15, 118, 110)");
       expect(pass.storeCard.headerFields[0]).toMatchObject({ label: "SELLOS", value: "0 / 8" });
-      expect(pass.storeCard.auxiliaryFields[0].value).toBe("Te faltan 8 sellos");
+      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ key: "faltan", label: "TE FALTAN", value: "8 sellos" });
+      expect(pass.storeCard.auxiliaryFields[0]).toMatchObject({ key: "premio", value: "Café gratis" });
       expect(Object.keys(zip.files)).toContain("strip.png");
     });
 
@@ -204,7 +205,7 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       expect(r.ok).toBe(true);
       const { pass } = await passJson(await pedirPase(mem));
       expect(pass.storeCard.headerFields[0].value).toBe("2 / 8");
-      expect(pass.storeCard.auxiliaryFields[0].value).toBe("Te faltan 6 sellos");
+      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "TE FALTAN", value: "6 sellos" });
     });
 
     it("tarjeta completa: lo dice y deja de contar sellos faltantes", async () => {
@@ -212,7 +213,36 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 6, 'ajuste_manual', ${`ap-${sufijo}-resto`})`;
       const { pass } = await passJson(await pedirPase(mem));
       expect(pass.storeCard.headerFields[0].value).toBe("8 / 8");
-      expect(pass.storeCard.auxiliaryFields[0].value).toMatch(/completa/i);
+      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "¡LISTO!", value: "Canjeá en caja" });
+    });
+
+    it("con un premio de más de 12 sellos, el pase muestra una barra hacia el premio en vez de casilleros", async () => {
+      await sql`UPDATE beneficios SET activo = false WHERE id = ${benef[0]}`;
+      await L.crearBeneficio(A, "Premio caro", 500);
+      const caro = (await L.getBeneficios(A)).find((b) => b.nombre === "Premio caro")!;
+      benef.push(caro.id);
+      try {
+        const { zip, pass } = await passJson(await pedirPase(mem));
+        expect(Object.keys(zip.files)).toContain("strip.png");
+        expect(pass.storeCard.headerFields[0]).toMatchObject({ label: "PUNTOS", value: "8" });
+        expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "TE FALTAN", value: "492 puntos" });
+        expect(pass.storeCard.secondaryFields.map((f: { key: string }) => f.key)).toEqual(["cliente", "faltan"]);
+        expect(pass.storeCard.auxiliaryFields.map((f: { key: string }) => f.key)).toEqual(["premio"]);
+      } finally {
+        await sql`DELETE FROM beneficios WHERE id = ${caro.id}`;
+        await sql`UPDATE beneficios SET activo = true WHERE id = ${benef[0]}`;
+      }
+    });
+
+    it("sin ningún premio cargado, el pase sale con el formato simple (sin tira)", async () => {
+      await sql`UPDATE beneficios SET activo = false WHERE id = ${benef[0]}`;
+      try {
+        const { zip, pass } = await passJson(await pedirPase(mem));
+        expect(Object.keys(zip.files)).not.toContain("strip.png");
+        expect(pass.storeCard.primaryFields[0]).toMatchObject({ key: "cliente" });
+      } finally {
+        await sql`UPDATE beneficios SET activo = true WHERE id = ${benef[0]}`;
+      }
     });
 
     it("si el club se apaga, el servicio deja de entregar pases", async () => {
