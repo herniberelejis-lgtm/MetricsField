@@ -50,21 +50,27 @@ img{max-width:100%;height:auto;display:block}
 .menu-movil.abierto{display:block}
 
 /* ---- hero ---- */
-.hero{padding:72px 0 36px}
-.hero-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:64px;align-items:stretch}
+.hero{padding:44px 0 28px}
+.hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:start}
 /* Título arriba y botones abajo: la columna mide lo mismo que la de la foto,
    así el título arranca a la par de la foto y los botones terminan a la par
    de la última solución. */
 .hero-main{display:flex;flex-direction:column;justify-content:flex-start;gap:28px}
-.hero h1{font-size:clamp(2.7rem,6vw,5.4rem);line-height:.95;letter-spacing:-.06em;margin:16px 0 24px;max-width:900px;font-weight:800}
+.hero-cabeza{margin-bottom:26px}
+.hero h1{font-size:clamp(2.3rem,5.2vw,4.6rem);line-height:.98;letter-spacing:-.055em;margin:12px 0 0;max-width:1100px;font-weight:800}
 .hero h1 span{display:block;color:#62656b}
 .hero-side p.lead{font-size:1.24rem;letter-spacing:-.02em;margin:0 0 12px;font-weight:600}
-.hero-foto{margin:0 0 22px}
-.hero-foto img{display:block;width:100%;height:auto;aspect-ratio:16/10;object-fit:cover;border-radius:18px}
+.hero-foto{margin:0 0 14px}
+.hero-foto img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:18px}
 .hero-foto figcaption{font-size:.8rem;color:var(--muted);margin-top:8px}
 .soluciones{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .soluciones .paso-fila{display:flex;align-items:center;gap:14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:#fff;color:var(--ink)}
 .hero-lead{font-size:1.12rem;margin:0;max-width:560px;color:var(--muted)}
+.cuenta{border:1px solid var(--line);border-radius:14px;background:#fff;padding:14px 16px}
+.cuenta p{margin:0;font-size:.92rem;color:var(--muted)}
+.cuenta .cuenta-t{font-size:.74rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink);margin-bottom:4px}
+.cuenta b{color:var(--ink)}
+.cuenta a{display:inline-block;margin-top:8px;font-size:.86rem;font-weight:700;color:var(--ink)}
 .precio-linea{font-size:.86rem;margin:14px 0 0;color:var(--muted)}
 .precio-linea b{color:var(--ink)}
 @media(min-width:981px){.switchboard.switchboard-otras{grid-template-columns:repeat(3,1fr)}}

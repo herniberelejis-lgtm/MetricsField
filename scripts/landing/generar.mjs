@@ -188,7 +188,8 @@ function fotoHome() {
 
 function home() {
   const cuerpo = `<section class="hero"><div class="wrap">
-  <div class="hero-grid"><div class="hero-main"><div><div class="eyebrow">MetricsField · Para que te elijan y para que vuelvan</div><h1>Que te elijan.<span>Y que vuelvan.</span></h1><p class="lead hero-lead">Un sticker en tu local para que te dejen reseñas en Google, otro para que se sumen a tu club de clientes en el celular, y una carta que cambiás cuando quieras. Todo en un solo panel.</p></div>
+  <div class="hero-cabeza"><div class="eyebrow">MetricsField · La forma nueva de hacer crecer tu local</div><h1>Más clientes nuevos.<span>Más clientes que vuelven.</span></h1></div>
+  <div class="hero-grid"><div class="hero-main"><p class="lead hero-lead">Reseñas en Google que te traen gente nueva, y un club en el celular que hace volver a los de siempre. Un solo panel, y una carta que cambiás cuando quieras.</p>
   <div><div class="actions">${ext(
     wa("Hola, quiero una DEMO de MetricsField"),
     "Pedí tu demo gratis",
@@ -196,22 +197,25 @@ function home() {
   )}<a class="btn" href="#tienda">Ver precios</a></div>
   <p class="precio-linea">Piezas desde <b>$10.000</b> + IVA, pago único · Servicio con el panel integrado <b>$35.000/mes</b> + IVA, sin permanencia</p>
   <ul class="trust"><li>Demo gratis por WhatsApp</li><li>Sin apps para tus clientes</li><li>Hecho en Córdoba, Argentina</li></ul></div></div>
-  <div class="hero-side">${fotoHome()}<p class="lead">Así funciona:</p><ol class="soluciones pasos-hero">${PASOS.map(
-    ([n, titulo, texto]) =>
-      `<li><div class="paso-fila"><span class="sol-icono" aria-hidden="true">${n}</span><span><b>${titulo}</b><small>${texto}</small></span></div></li>`,
-  ).join("")}</ol></div></div>
+  <div class="hero-side">${fotoHome()}<div class="cuenta"><p class="cuenta-t">Hacé la cuenta</p><p>Con un ticket de $10.000, <b>5 clientes más que vuelvan cada mes</b> ya superan en facturación lo que cuesta el servicio.</p><a href="/herramientas">Calculá con tu ticket</a></div></div></div>
   <div class="portal-title"><h2>Una sola marca, tres cosas para tu local</h2><p>Se contratan juntas o de a una, y se ven en el mismo panel.</p></div>
   <nav class="switchboard switchboard-otras" aria-label="Qué incluye MetricsField">${PUERTAS.map(
     (p, i) =>
       `<a class="door" href="${p.href}" data-animar><span class="door-top"><span class="num">0${i + 1}</span><span class="status ${p.estado[0]}">${p.estado[1]}</span></span><div class="vis-caja" aria-hidden="true">${p.vis}</div><div class="door-txt"><p class="door-titulo">${p.nombre}</p><p>${p.texto}</p></div><span class="ir">Ver más <span aria-hidden="true">→</span></span></a>`,
   ).join("")}</nav></div>
   <div class="ticker"><div class="wrap ticker-in">
-    <div class="proof"><b>1 toque</b><span>para que un cliente deje su reseña o se sume al club</span></div>
-    <div class="proof"><b>0 apps</b><span>que tus clientes tengan que descargar</span></div>
-    <div class="proof"><b>1 panel</b><span>para ver reseñas, clientes que vuelven y tu carta</span></div>
-    <div class="proof"><b>10 guías</b><span>gratis sobre reseñas, Maps, SEO, fidelización y más</span></div>
+    <div class="proof"><b>Gente nueva</b><span>más reseñas en tu ficha de Google para que te elijan cuando buscan cerca</span></div>
+    <div class="proof"><b>Clientes que vuelven</b><span>una tarjeta de sellos en el celular: un motivo para volver</span></div>
+    <div class="proof"><b>Costo bajo</b><span>desde $35.000/mes + IVA, sin permanencia y sin apps para tus clientes</span></div>
+    <div class="proof"><b>Todo a la vista</b><span>reseñas, clientes que vuelven y tu carta en un solo panel</span></div>
   </div></div>
 </section>
+<section id="asi-funciona" style="padding-bottom:0"><div class="wrap">${encabezado(
+    "Así funciona",
+    "Un toque y el cliente ya está adentro.",
+  )}<div class="features" data-revelar>${PASOS.map(
+    ([n, titulo, texto]) => `<div class="feature"><span class="sol-icono" aria-hidden="true">${n}</span><h3>${titulo}</h3><p>${texto}</p></div>`,
+  ).join("")}</div></div></section>
 <section id="como-funciona"><div class="wrap">${encabezado(
     "Dos gestos, un solo panel",
     "Para que te elijan. Para que vuelvan.",
@@ -277,9 +281,9 @@ ${tienda()}
 
   return pagina({
     ruta: "/",
-    titulo: "MetricsField: que te elijan y que vuelvan | Córdoba, Argentina",
+    titulo: "MetricsField: más clientes nuevos y más clientes que vuelven | Córdoba, Argentina",
     descripcion:
-      "Un sticker para que te dejen reseñas en Google, otro para que se sumen a tu club de clientes en Google Wallet, y una carta que cambiás cuando quieras. Todo en un solo panel. Córdoba, Argentina.",
+      "Reseñas en Google que te traen gente nueva y un club de clientes en el celular que hace volver a los de siempre. Un solo panel, y una carta que cambiás cuando quieras. Córdoba, Argentina.",
     cuerpo,
     ld: [
       {
