@@ -2,6 +2,7 @@ import "server-only";
 import { sql } from "../sql";
 import {
   MAX_ITEMS_POR_SECCION,
+  MAX_FOTOS_POR_LOCAL,
   MAX_ITEMS_TOTAL,
   MAX_LINKS,
   MAX_SECCIONES,
@@ -19,10 +20,10 @@ import {
 } from "../pagina";
 import { colorMarcaValido } from "../loyalty-sellos";
 
-// Menú y links (migración 023). Todo lo que se lee o se escribe va filtrado por comercio_id: el
+// Connect (migración 023). Todo lo que se lee o se escribe va filtrado por comercio_id: el
 // aislamiento entre comercios lo hace el código, no la base.
 
-export const MSG_FALTA_023 = "Para usar Menú y links primero hay que correr la migración 023 en la base.";
+export const MSG_FALTA_023 = "Para usar Connect primero hay que correr la migración 023 en la base.";
 
 function faltaTabla(e: unknown): boolean {
   const code = typeof e === "object" && e !== null ? (e as { code?: string }).code : undefined;
@@ -51,6 +52,8 @@ export interface ItemCarta {
   descripcion: string;
   precio: number | null;
   disponible: boolean;
+  /** Versión de la foto (para la URL y el caché); null si el plato no tiene foto. */
+  fotoVersion: number | null;
 }
 export interface SeccionCarta {
   id: string;
@@ -82,6 +85,7 @@ export async function getContenidoPagina(comercioId: string, tituloPorDefecto: s
       sql`SELECT id, nombre, activa FROM carta_secciones WHERE comercio_id = ${comercioId} ORDER BY posicion`,
       sql`SELECT id, seccion_id, nombre, descripcion, precio, disponible FROM carta_items WHERE comercio_id = ${comercioId} ORDER BY posicion`,
     ]);
+    const fotos = await getVersionesFotos(comercioId);
     const p = paginas[0];
     return {
       pagina: p
@@ -114,9 +118,66 @@ export async function getContenidoPagina(comercioId: string, tituloPorDefecto: s
             descripcion: i.descripcion as string,
             precio: i.precio === null ? null : Number(i.precio),
             disponible: Boolean(i.disponible),
+            fotoVersion: fotos.get(i.id as string) ?? null,
           })),
       })),
     };
+  } catch (e) {
+    if (faltaTabla(e)) return null;
+    throw e;
+  }
+}
+
+/** Versión de la foto de cada plato del local. Si falta la migración 024 devuelve vacío: la carta se ve igual, sin fotos. */
+async function getVersionesFotos(comercioId: string): Promise<Map<string, number>> {
+  try {
+    const filas = await sql`SELECT item_id, (extract(epoch from actualizado_en) * 1000)::bigint AS v FROM carta_fotos WHERE comercio_id = ${comercioId}`;
+    return new Map(filas.map((r) => [r.item_id as string, Number(r.v)]));
+  } catch (e) {
+    if (faltaTabla(e)) return new Map();
+    throw e;
+  }
+}
+
+export const MSG_FALTA_024 = "Para subir fotos de platos primero hay que correr la migración 024 en la base.";
+
+/** Guarda la foto (ya procesada) de un plato del local. Devuelve un error legible, nunca una excepción de la base. */
+export async function guardarFotoPlato(comercioId: string, itemId: string, webp: Buffer): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    return await sql.begin(async (tx) => {
+      // El plato tiene que ser de ESTE local: el id solo no alcanza.
+      const dueno = await tx`SELECT 1 FROM carta_items WHERE id = ${itemId} AND comercio_id = ${comercioId}`;
+      if (dueno.length === 0) return { ok: false as const, error: "Ese plato no existe. Guardá la carta primero." };
+      const [{ n }] = await tx`SELECT count(*)::int AS n FROM carta_fotos WHERE comercio_id = ${comercioId} AND item_id <> ${itemId}`;
+      if (Number(n) >= MAX_FOTOS_POR_LOCAL) return { ok: false as const, error: `Llegaste al máximo de ${MAX_FOTOS_POR_LOCAL} fotos. Quitá alguna para sumar otra.` };
+      await tx`
+        INSERT INTO carta_fotos (item_id, comercio_id, datos) VALUES (${itemId}, ${comercioId}, ${webp})
+        ON CONFLICT (item_id) DO UPDATE SET datos = EXCLUDED.datos, actualizado_en = now()
+        WHERE carta_fotos.comercio_id = ${comercioId}
+      `;
+      await tx`UPDATE paginas SET actualizado_en = now() WHERE comercio_id = ${comercioId}`;
+      return { ok: true as const };
+    });
+  } catch (e) {
+    if (faltaTabla(e)) return { ok: false, error: MSG_FALTA_024 };
+    throw e;
+  }
+}
+
+export async function quitarFotoPlato(comercioId: string, itemId: string): Promise<void> {
+  try {
+    await sql`DELETE FROM carta_fotos WHERE item_id = ${itemId} AND comercio_id = ${comercioId}`;
+  } catch (e) {
+    if (faltaTabla(e)) throw new Error(MSG_FALTA_024);
+    throw e;
+  }
+}
+
+/** La foto de un plato, solo si es de ese local. */
+export async function getFotoPlato(comercioId: string, itemId: string): Promise<Buffer | null> {
+  try {
+    const filas = await sql`SELECT datos FROM carta_fotos WHERE item_id = ${itemId} AND comercio_id = ${comercioId}`;
+    return filas[0] ? Buffer.from(filas[0].datos as Uint8Array) : null;
   } catch (e) {
     if (faltaTabla(e)) return null;
     throw e;

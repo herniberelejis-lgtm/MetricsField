@@ -373,7 +373,7 @@ export async function accionGuardarServicios(fd: FormData): Promise<void> {
       }
     }
   }
-  // Menú y links es un servicio aparte del plan: se prende o se apaga con su propia casilla.
+  // Connect es un servicio aparte del plan: se prende o se apaga con su propia casilla.
   const pagina = fd.get("pagina") === "on";
   try {
     await setTienePagina(id, pagina);

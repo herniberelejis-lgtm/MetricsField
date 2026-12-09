@@ -203,7 +203,7 @@ export default async function TapPage({
     return <RedireccionSuave url={`/l/${comercio.id}`} />;
   }
 
-  // Menú y links: la pieza lleva a la página del local (botones y carta), con el origen "pieza" para
+  // Connect: la pieza lleva a la página del local (botones y carta), con el origen "pieza" para
   // las métricas. Si la página no está publicada, cae al comportamiento de siempre.
   if (link.destino === "pagina" && (await paginaEsPublica(comercio.id))) {
     return <RedireccionSuave url={`/p/${encodeURIComponent(comercio.id)}?src=pieza`} />;

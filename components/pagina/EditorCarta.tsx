@@ -1,19 +1,108 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { accionGuardarCartaPortal } from "@/app/portal/actions";
+import { accionGuardarCartaPortal, accionQuitarFotoPlatoPortal, accionSubirFotoPlatoPortal } from "@/app/portal/actions";
+import { achicarFoto } from "./achicarFoto";
 import { btnPortal, btnPortalSec } from "@/components/ui";
 import { MAX_ITEMS_POR_SECCION, MAX_ITEMS_TOTAL, MAX_SECCIONES } from "@/lib/pagina";
 
 // Editor de la carta: secciones y platos. El dueño cambia un precio o marca un plato como agotado
 // sin reimprimir nada: la página y el QR siguen siendo los mismos.
 
-type Item = { key: string; id: string; nombre: string; descripcion: string; precio: string; disponible: boolean };
+type Item = { key: string; id: string; nombre: string; descripcion: string; precio: string; disponible: boolean; fotoVersion: number | null };
 type Seccion = { key: string; id: string; nombre: string; activa: boolean; items: Item[] };
 
 const campo =
   "w-full rounded-xl border border-[#D6D9DE] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4F7AA8] focus:ring-2 focus:ring-[#A9C5E6]";
+
+function desdeServidor(inicial: Parameters<typeof EditorCarta>[0]["inicial"]): Seccion[] {
+  return inicial.map((s) => ({
+    key: s.id,
+    id: s.id,
+    nombre: s.nombre,
+    activa: s.activa,
+    items: s.items.map((i) => ({ key: i.id, id: i.id, nombre: i.nombre, descripcion: i.descripcion, precio: i.precio === null ? "" : String(i.precio), disponible: i.disponible, fotoVersion: i.fotoVersion })),
+  }));
+}
+
+// Foto del plato: se achica en el navegador, se sube, y el servidor la vuelve a procesar. Un plato
+// nuevo necesita estar guardado antes (la foto se asocia a su id).
+function FotoPlato({
+  codigo,
+  comercioId,
+  item,
+  onFoto,
+  onAviso,
+}: {
+  codigo: string;
+  comercioId: string;
+  item: Item;
+  onFoto: (version: number | null) => void;
+  onAviso: (ok: boolean, texto: string) => void;
+}) {
+  const router = useRouter();
+  const [subiendo, setSubiendo] = useState(false);
+  const entrada = useRef<HTMLInputElement>(null);
+
+  async function subir(archivo: File | undefined) {
+    if (!archivo) return;
+    setSubiendo(true);
+    try {
+      const blob = await achicarFoto(archivo);
+      const fd = new FormData();
+      fd.set("codigo", codigo);
+      fd.set("comercioId", comercioId);
+      fd.set("itemId", item.id);
+      fd.set("foto", blob, "plato.jpg");
+      const r = await accionSubirFotoPlatoPortal(fd);
+      onAviso(r.ok, r.ok ? r.mensaje : r.error);
+      if (r.ok) {
+        onFoto(Date.now());
+        router.refresh();
+      }
+    } catch (e) {
+      onAviso(false, e instanceof Error ? e.message : "No pudimos subir la foto. Probá de nuevo.");
+    } finally {
+      setSubiendo(false);
+      if (entrada.current) entrada.current.value = "";
+    }
+  }
+
+  async function quitar() {
+    setSubiendo(true);
+    const r = await accionQuitarFotoPlatoPortal(codigo, comercioId, item.id);
+    setSubiendo(false);
+    onAviso(r.ok, r.ok ? r.mensaje : r.error);
+    if (r.ok) {
+      onFoto(null);
+      router.refresh();
+    }
+  }
+
+  if (!item.id) {
+    return <p className="mt-2 text-xs text-slate-600">Guardá la carta para poder sumarle una foto a este plato.</p>;
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-3">
+      {item.fotoVersion ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={`/portal/${encodeURIComponent(codigo)}/foto/${encodeURIComponent(comercioId)}/${item.id}?v=${item.fotoVersion}`} alt={`Foto de ${item.nombre || "el plato"}`} width={80} height={60} className="h-[60px] w-[80px] rounded-lg border border-[#E4E6EA] object-cover" />
+      ) : (
+        <span className="grid h-[60px] w-[80px] place-items-center rounded-lg border border-dashed border-[#C9CDD3] text-[11px] text-slate-500">Sin foto</span>
+      )}
+      <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={`Elegir foto de ${item.nombre || "el plato"}`} onChange={(e) => subir(e.target.files?.[0])} />
+      <button type="button" className={btnPortalSec} disabled={subiendo} onClick={() => entrada.current?.click()}>
+        {subiendo ? "Subiendo…" : item.fotoVersion ? "Cambiar foto" : "Subir foto"}
+      </button>
+      {item.fotoVersion && !subiendo && (
+        <button type="button" className={btnPortalSec} onClick={quitar}>
+          Quitar foto
+        </button>
+      )}
+    </div>
+  );
+}
 
 export default function EditorCarta({
   codigo,
@@ -22,20 +111,21 @@ export default function EditorCarta({
 }: {
   codigo: string;
   comercioId: string;
-  inicial: { id: string; nombre: string; activa: boolean; items: { id: string; nombre: string; descripcion: string; precio: number | null; disponible: boolean }[] }[];
+  inicial: { id: string; nombre: string; activa: boolean; items: { id: string; nombre: string; descripcion: string; precio: number | null; disponible: boolean; fotoVersion: number | null }[] }[];
 }) {
   const router = useRouter();
   const [ocupado, start] = useTransition();
-  const [secciones, setSecciones] = useState<Seccion[]>(
-    inicial.map((s) => ({
-      key: s.id,
-      id: s.id,
-      nombre: s.nombre,
-      activa: s.activa,
-      items: s.items.map((i) => ({ key: i.id, id: i.id, nombre: i.nombre, descripcion: i.descripcion, precio: i.precio === null ? "" : String(i.precio), disponible: i.disponible })),
-    })),
-  );
+  const [secciones, setSecciones] = useState<Seccion[]>(() => desdeServidor(inicial));
   const [sucio, setSucio] = useState(false);
+  // Cuando el servidor manda la carta de nuevo (después de guardar o de subir una foto), se toma esa
+  // versión, que trae los ids de los platos recién creados. Si hay cambios sin guardar, no se pisan.
+  const sucioRef = useRef(false);
+  useEffect(() => {
+    sucioRef.current = sucio;
+  }, [sucio]);
+  useEffect(() => {
+    if (!sucioRef.current) setSecciones(desdeServidor(inicial));
+  }, [inicial]);
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const total = secciones.reduce((n, s) => n + s.items.length, 0);
 
@@ -138,6 +228,7 @@ export default function EditorCarta({
                   <input aria-label="Precio en pesos" inputMode="numeric" className={`${campo} tabular-nums`} value={it.precio} placeholder="Precio $" onChange={(e) => cambiarItem(i, k, { precio: e.target.value })} />
                 </div>
                 <input aria-label="Descripción" className={`${campo} mt-2`} value={it.descripcion} maxLength={180} placeholder="Qué lleva (opcional)" onChange={(e) => cambiarItem(i, k, { descripcion: e.target.value })} />
+                <FotoPlato codigo={codigo} comercioId={comercioId} item={it} onFoto={(v) => setSecciones((ss) => ss.map((x, j) => (j === i ? { ...x, items: x.items.map((y, m) => (m === k ? { ...y, fotoVersion: v } : y)) } : x)))} onAviso={(ok, texto) => setAviso({ ok, texto })} />
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <label className="mr-auto flex min-h-[44px] items-center gap-2 text-sm text-slate-700">
                     <input type="checkbox" checked={it.disponible} onChange={(e) => cambiarItem(i, k, { disponible: e.target.checked })} />
@@ -168,7 +259,7 @@ export default function EditorCarta({
             className={`${btnPortalSec} mt-3`}
             disabled={s.items.length >= MAX_ITEMS_POR_SECCION || total >= MAX_ITEMS_TOTAL}
             onClick={() => {
-              cambiarSeccion(i, { items: [...s.items, { key: crypto.randomUUID(), id: "", nombre: "", descripcion: "", precio: "", disponible: true }] });
+              cambiarSeccion(i, { items: [...s.items, { key: crypto.randomUUID(), id: "", nombre: "", descripcion: "", precio: "", disponible: true, fotoVersion: null }] });
             }}
           >
             + Agregar un plato

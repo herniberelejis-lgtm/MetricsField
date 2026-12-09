@@ -29,7 +29,8 @@ import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
 import { MAX_COMPETIDORES_PORTAL } from "@/lib/competencia-portal";
 import type { Cliente } from "@/lib/types";
 import { urlSegura } from "@/lib/url";
-import { getContenidoPagina, getTienePagina, guardarCarta, guardarPaginaYLinks, setPaginaPublicada, type LinkEntrada, type SeccionEntrada } from "@/lib/db/pagina";
+import { getContenidoPagina, getTienePagina, guardarCarta, guardarFotoPlato, guardarPaginaYLinks, quitarFotoPlato, setPaginaPublicada, type LinkEntrada, type SeccionEntrada } from "@/lib/db/pagina";
+import { FOTO_ENTRADA_MAXIMA, procesarFotoPlato } from "@/lib/foto-plato";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
 import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
@@ -877,15 +878,15 @@ export async function accionQuitarMiembroPortal(codigo: string, comercioId: stri
 }
 
 
-// ---------- Menú y links ----------
+// ---------- Connect ----------
 // La página pública del local (botones y carta). Solo la dueña o el dueño la edita; cada cambio se
 // guarda entero en una transacción y se valida en el servidor, sin confiar en lo que mande el navegador.
 
-async function autorizarPagina(codigo: string, comercioId: string): Promise<Cliente> {
+async function autorizarPagina(codigo: string, comercioId: string, limite: { clave: string; max: number } = { clave: "portal-pagina", max: 60 }): Promise<Cliente> {
   const comercio = await comercioAutorizado(String(codigo), String(comercioId), "escritura", { rol: "dueno" });
-  if (!(await permitir(`portal-pagina:${comercio.id}`, 60, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+  if (!(await permitir(`${limite.clave}:${comercio.id}`, limite.max, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
   // El servicio se contrata en la cuenta: una sucursal usa el de su cuenta raíz.
-  if (!(await getTienePagina(comercio.comercioPadreId ?? comercio.id))) throw new Error("Este local no tiene Menú y links contratado.");
+  if (!(await getTienePagina(comercio.comercioPadreId ?? comercio.id))) throw new Error("Este local no tiene Connect contratado.");
   return comercio;
 }
 
@@ -919,6 +920,42 @@ export async function accionGuardarCartaPortal(codigo: string, comercioId: strin
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
     return { ok: true, mensaje: "Carta guardada." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+// Foto de un plato: la sube la dueña, se reprocesa en el servidor (nunca se guarda lo que llega) y solo
+// se puede asociar a un plato de SU local. Un plato nuevo necesita estar guardado antes de tener foto.
+export async function accionSubirFotoPlatoPortal(fd: FormData): Promise<ResultadoPanel> {
+  try {
+    const codigo = String(fd.get("codigo") ?? "");
+    const comercio = await autorizarPagina(codigo, String(fd.get("comercioId") ?? ""), { clave: "portal-foto", max: 40 });
+    const itemId = String(fd.get("itemId") ?? "");
+    if (!/^[0-9a-f-]{36}$/.test(itemId)) return { ok: false, error: "Ese plato todavía no está guardado. Guardá la carta primero." };
+    const archivo = fd.get("foto");
+    if (!(archivo instanceof File) || archivo.size === 0) return { ok: false, error: "Elegí una foto antes de subir." };
+    if (archivo.size > FOTO_ENTRADA_MAXIMA) return { ok: false, error: "La foto pesa demasiado. Probá con otra o sacala con menos calidad." };
+    const procesada = await procesarFotoPlato(Buffer.from(await archivo.arrayBuffer()));
+    if (!procesada.ok) return { ok: false, error: procesada.error };
+    const guardada = await guardarFotoPlato(comercio.id, itemId, procesada.webp);
+    if (!guardada.ok) return { ok: false, error: guardada.error };
+    revalidatePath(`/portal/${encodeURIComponent(codigo)}`);
+    revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
+    return { ok: true, mensaje: "Foto guardada." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionQuitarFotoPlatoPortal(codigo: string, comercioId: string, itemId: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarPagina(codigo, comercioId, { clave: "portal-foto", max: 40 });
+    if (!/^[0-9a-f-]{36}$/.test(String(itemId))) return { ok: false, error: "Ese plato no existe." };
+    await quitarFotoPlato(comercio.id, String(itemId));
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
+    return { ok: true, mensaje: "Foto quitada." };
   } catch (e) {
     return errorPanel(e);
   }

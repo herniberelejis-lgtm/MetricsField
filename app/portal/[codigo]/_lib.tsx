@@ -111,7 +111,7 @@ export function construirNav({
   conLoyalty?: boolean;
   /** Falso solo para quien contrató únicamente el club. */
   conResenas?: boolean;
-  /** Si el local tiene contratado Menú y links. */
+  /** Si el local tiene contratado Connect. */
   conPagina?: boolean;
 }): PortalNavEntry[] {
   // Equipo: lo ve solo la dueña o el dueño con login de Google (la página decide si arma el panel).
@@ -174,7 +174,7 @@ export function construirNav({
         {
           type: "group",
           id: "menu-links",
-          label: "Menú y links",
+          label: "Connect",
           icon: <IconBuilding size={18} />,
           items: [
             { type: "leaf", id: "pagina", label: "Mi página", icon: <IconDevice size={16} /> },

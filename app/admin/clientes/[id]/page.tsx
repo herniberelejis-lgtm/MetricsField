@@ -246,7 +246,7 @@ export default async function ClienteDetallePage({
                 : msgServicios === "falta-022"
                   ? "Falta correr la migración 022 en la base (db/migrations/022_servicios_por_comercio.sql)."
                   : msgServicios === "falta-023"
-                    ? "Los servicios se guardaron, pero falta correr la migración 023 para Menú y links (db/migrations/023_pagina_menu_links.sql)."
+                    ? "Los servicios se guardaron, pero falta correr la migración 023 para Connect (db/migrations/023_pagina_menu_links.sql)."
                   : msgServicios === "sucursal"
                     ? "Los servicios se eligen en la cuenta, no en una sucursal."
                     : "Elegí una de las tres opciones."}
@@ -266,7 +266,7 @@ export default async function ClienteDetallePage({
             <label className="flex items-start gap-2 rounded-lg border border-[#EEF0F3] px-3 py-2 text-sm text-slate-800">
               <input type="checkbox" name="pagina" defaultChecked={conPaginaActual} className="mt-1" />
               <span>
-                <span className="font-medium">Menú y links</span>
+                <span className="font-medium">Connect</span>
                 <span className="block text-xs text-slate-600">Página pública con botones y carta editable, con sus métricas. Se suma a cualquiera de los planes.</span>
               </span>
             </label>

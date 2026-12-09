@@ -603,7 +603,7 @@ export default async function PortalPage({
   // reseñas: el portal nunca queda vacío.
   const servicios = await getServicios(c.id).catch(() => ({ resenas: true, club: false }));
   const conResenas = servicios.resenas || !loyalty;
-  // Menú y links: el servicio se contrata en la cuenta. Si algo falla (migración 023 sin correr), el portal sigue sin la sección.
+  // Connect: el servicio se contrata en la cuenta. Si algo falla (migración 023 sin correr), el portal sigue sin la sección.
   const conPagina = await getTienePagina(c.id).catch(() => false);
 
   const nav: PortalNavEntry[] = construirNav({
@@ -936,7 +936,7 @@ export default async function PortalPage({
     />
   );
 
-  // Menú y links: editor de la página, carta y sus métricas.
+  // Connect: editor de la página, carta y sus métricas.
   let resumenPagina: ResumenPaginaInicio | null = null;
   if (conPagina) {
     const [contenido, stats] = await Promise.all([getContenidoPagina(activo.id, activo.nombre), getEstadisticasPagina(activo.id)]);
@@ -945,7 +945,7 @@ export default async function PortalPage({
     if (!contenido) {
       panels.pagina = (
         <div className="mx-auto max-w-2xl rounded-2xl border border-[#E4E6EA] bg-white p-5 text-sm text-slate-700">
-          <p className="font-semibold text-slate-900">Menú y links todavía no está listo en esta cuenta.</p>
+          <p className="font-semibold text-slate-900">Connect todavía no está listo en esta cuenta.</p>
           <p className="mt-2">Falta una actualización de la base de datos (migración 023). Avisale al equipo de MetricsField.</p>
         </div>
       );

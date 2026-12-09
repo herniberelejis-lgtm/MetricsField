@@ -41,7 +41,11 @@ export default async function PaginaDelComercio({ params, searchParams }: Props)
           categoria: l.categoria,
           href: `/p/${encodeURIComponent(comercio)}/r/${l.id}?src=${encodeURIComponent(origen)}`,
         }))}
-        carta={carta.map((s) => ({ id: s.id, nombre: s.nombre, items: s.items }))}
+        carta={carta.map((s) => ({
+          id: s.id,
+          nombre: s.nombre,
+          items: s.items.map((i) => ({ ...i, fotoSrc: i.fotoVersion ? `/p/${encodeURIComponent(comercio)}/foto/${i.id}?v=${i.fotoVersion}` : null })),
+        }))}
       />
       <VistaBeacon comercioId={comercio} origen={origen} />
     </main>

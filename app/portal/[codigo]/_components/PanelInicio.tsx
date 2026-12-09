@@ -209,9 +209,9 @@ export default function PanelInicio({
       )}
 
       {pagina && (
-        <Seccion titulo="Menú y links" sub="Tu página pública. Últimos 30 días contra los 30 anteriores." ir={{ href: "#pagina", texto: "Editar mi página" }}>
+        <Seccion titulo="Connect" sub="Tu página pública. Últimos 30 días contra los 30 anteriores." ir={{ href: "#pagina", texto: "Editar mi página" }}>
           <TiraMetricas
-            etiqueta="Menú y links"
+            etiqueta="Connect"
             celdas={[
               { etiqueta: "Visitas a tu página", valor: String(pagina.visitas30d), detalle: <Variacion c={pagina.cambios.visitas} /> },
               { etiqueta: "Clics en botones", valor: String(pagina.clics30d), detalle: <Variacion c={pagina.cambios.clics} /> },

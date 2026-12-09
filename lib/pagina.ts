@@ -1,4 +1,4 @@
-// Menú y links de cada comercio: una página pública propia (/p/<comercio>) con botones a donde el
+// Connect de cada comercio: una página pública propia (/p/<comercio>) con botones a donde el
 // cliente quiere ir y una carta que el dueño edita cuando quiere. Reglas puras y sin base, para que
 // las usen el editor, la página pública, las acciones del servidor y los tests.
 //
@@ -23,6 +23,8 @@ export const MAX_LINKS = 20;
 export const MAX_SECCIONES = 12;
 export const MAX_ITEMS_POR_SECCION = 40;
 export const MAX_ITEMS_TOTAL = 200;
+/** Fotos de platos por local: acota lo que se guarda en la base (cada una pesa ~50 KB). */
+export const MAX_FOTOS_POR_LOCAL = 80;
 
 export const PRECIO_MAXIMO = 10_000_000;
 

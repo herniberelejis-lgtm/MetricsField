@@ -498,3 +498,12 @@ CREATE TABLE IF NOT EXISTS eventos_pagina (
   creado_en    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_eventos_pagina_comercio_fecha ON eventos_pagina(comercio_id, creado_en);
+
+-- Connect: foto por plato (migración 024). Siempre WebP reprocesado por el servidor.
+CREATE TABLE IF NOT EXISTS carta_fotos (
+  item_id         TEXT PRIMARY KEY REFERENCES carta_items(id) ON DELETE CASCADE,
+  comercio_id     TEXT NOT NULL REFERENCES comercios(id) ON DELETE CASCADE,
+  datos           BYTEA NOT NULL CHECK (octet_length(datos) BETWEEN 1 AND 400000),
+  actualizado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_carta_fotos_comercio ON carta_fotos(comercio_id);
