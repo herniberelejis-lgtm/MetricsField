@@ -91,6 +91,13 @@ formulario, así que un doble toque o un reintento de red no suma dos veces. Eso
 todos dentro de la misma transacción. No separes esos pasos, no saques el lock, y no
 lo reemplaces por un rate limit en memoria: en serverless es por instancia.
 
+**Entregar un premio con el QR (`canjearPremioCaja`).** Es otro camino que mueve valor: descuenta del
+ledger sin que el cliente haya pedido un código. Mantené estas cuatro cosas o no lo toques: (1) todo en una
+transacción con `caja:<local>` y `bloquearSaldo`, leyendo el saldo ADENTRO; (2) la operación es idempotente
+por su identificador (`canje:qr-<clave>`); (3) el premio y el socio son de ese local; (4) anula los códigos
+de canje pendientes del socio. Los premios entregados tienen su propio registro (`getPremiosEntregados`) y no
+van en `getMovimientosCaja`, que es solo de compras y ajustes: no los vuelvas a mezclar.
+
 ### 2.3 La base es la verdad; Google Wallet es una copia
 
 Si Google falla, **no se pierde ni un punto**: el movimiento ya quedó en la base,
@@ -331,6 +338,7 @@ creer que pasó.
 | Configurar el club, beneficios y misiones (equipo) | `app/admin/clientes/[id]/loyalty/page.tsx` + acciones en `app/actions.ts` |
 | Liberar un teléfono | `accionLiberarTelefonoLoyalty` en `app/actions.ts` |
 | Validar canjes y ver socios y métricas (comercio) | `app/portal/[codigo]/_components/PanelLoyalty.tsx` + `app/portal/actions.ts` |
+| Entregar un premio con el QR, premios entregados e historial | `canjearPremioCaja`, `getPremiosEntregados`, `getHistorialSocio` en `lib/db/loyalty.ts`; reglas en `lib/loyalty-canje.ts` y `lib/loyalty-historial.ts`; pantalla en `components/portal/CajaSellos.tsx` |
 | Que el dueño arme su tarjeta (color, sello, premio, meta, logo) y la pruebe | `app/portal/[codigo]/_components/PanelTarjeta.tsx`, `components/portal/ConstructorTarjeta.tsx` y las acciones `accionGuardarTarjetaPortal` / `accionSubirLogoPortal` en `app/portal/actions.ts`. Reglas puras en `lib/loyalty-panel.ts` y `lib/loyalty-sellos.ts` |
 | La Caja (sumar sellos, entregar premios, deshacer) | `app/portal/[codigo]/_components/PanelCaja.tsx`, `components/portal/Caja*.tsx`, acciones `*Portal` de caja en `app/portal/actions.ts`; reglas y topes en `lib/loyalty-caja.ts`; consultas al final de `lib/db/loyalty.ts`. Migración `018`. **No agregues una vía que sume puntos sin topes ni actor.** |
 | El seguimiento del club (métricas, embudo, frecuencia, segmentos) en el portal | `app/portal/[codigo]/_components/PanelSeguimiento.tsx`, `components/portal/SegmentosClub.tsx`; reglas puras en `lib/loyalty-seguimiento.ts`; consultas `getSeguimientoSocios` y compañía al final de `lib/db/loyalty.ts` |

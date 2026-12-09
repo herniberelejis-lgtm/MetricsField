@@ -34,7 +34,7 @@ describe("topes diarios", () => {
     if (!r.ok) expect(r.error).toMatch(/máximo por día/);
   });
   it("si se pasa por poco, dice cuántos quedan", () => {
-    const r = verificarTopes({ sellos: 2, sellosSocioHoy: 1, sellosLocalHoy: 0 });
+    const r = verificarTopes({ sellos: 2, sellosSocioHoy: MAX_SELLOS_SOCIO_DIA - 1, sellosLocalHoy: 0 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/1 sello más/);
   });

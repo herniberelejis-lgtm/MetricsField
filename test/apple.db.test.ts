@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import JSZip from "jszip";
+import sharp from "sharp";
 import { PASS_TYPE_PRUEBA, iniciarApnsFalso, usarAppleDePrueba } from "./helpers/apple-pruebas";
 
 // El circuito completo del pase de Apple contra un Postgres REAL: el celular se
@@ -182,10 +183,17 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       expect(pass.webServiceURL).toBe(`${BASE}/api/apple`);
       expect(pass.authenticationToken).toBe(S.tokenPaseApple(mem));
       expect(pass.backgroundColor).toBe("rgb(15, 118, 110)");
-      expect(pass.storeCard.headerFields[0]).toMatchObject({ label: "SELLOS", value: "0 / 8" });
-      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ key: "faltan", label: "TE FALTAN", value: "8 sellos" });
-      expect(pass.storeCard.auxiliaryFields[0]).toMatchObject({ key: "premio", value: "Café gratis" });
+      // El premio y cuánto falta van dibujados en la imagen (con Montserrat): no hay campos a la vista.
+      expect(pass.storeCard.headerFields).toBeUndefined();
+      expect(pass.storeCard.secondaryFields).toBeUndefined();
+      expect(pass.storeCard.auxiliaryFields).toBeUndefined();
+      expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", label: "SELLOS", value: "0 / 8" });
       expect(Object.keys(zip.files)).toContain("strip.png");
+      // La imagen sale en las tres densidades, con la proporción que Apple muestra sin recortar.
+      for (const [archivo, ancho, alto] of [["strip.png", 375, 144], ["strip@2x.png", 750, 288], ["strip@3x.png", 1125, 432]] as const) {
+        const meta = await sharp(await zip.file(archivo)!.async("nodebuffer")).metadata();
+        expect([archivo, meta.width, meta.height]).toEqual([archivo, ancho, alto]);
+      }
     });
 
     it("no entrega el pase de otra tarjeta ni sin token", async () => {
@@ -204,16 +212,25 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       const r = await L.acreditarSellosCaja({ comercioId: A, membresiaId: mem, sellos: 2, puntosPorVisita: 1, clave: `ap-${sufijo}-1`, actor: "cajero@local.com" });
       expect(r.ok).toBe(true);
       const { pass } = await passJson(await pedirPase(mem));
-      expect(pass.storeCard.headerFields[0].value).toBe("2 / 8");
-      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "TE FALTAN", value: "6 sellos" });
+      expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", value: "2 / 8" });
+      expect(pass.storeCard.backFields[0].changeMessage).toContain("%@");
     });
 
     it("tarjeta completa: lo dice y deja de contar sellos faltantes", async () => {
       // La Caja tiene tope diario por socio: para llegar a la meta se carga el resto como ajuste.
       await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 6, 'ajuste_manual', ${`ap-${sufijo}-resto`})`;
       const { pass } = await passJson(await pedirPase(mem));
-      expect(pass.storeCard.headerFields[0].value).toBe("8 / 8");
-      expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "¡LISTO!", value: "Canjeá en caja" });
+      expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", value: "8 / 8" });
+      // Al completar, el pase se pone verde sea cual sea el color del local (antes era rgb(15, 118, 110)).
+      expect(pass.backgroundColor).toBe("rgb(21, 128, 61)");
+      expect(pass.foregroundColor).toBe("rgb(255, 255, 255)");
+    });
+
+    it("al gastar el premio el saldo baja y el pase vuelve al color del local", async () => {
+      await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, -8, 'canje', ${`ap-${sufijo}-gasto-verde`})`;
+      expect((await passJson(await pedirPase(mem))).pass.backgroundColor).toBe("rgb(15, 118, 110)");
+      // se devuelve el saldo para no alterar las pruebas que siguen
+      await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 8, 'ajuste_manual', ${`ap-${sufijo}-devuelve-verde`})`;
     });
 
     it("con un premio de más de 12 sellos, el pase muestra una barra hacia el premio en vez de casilleros", async () => {
@@ -224,10 +241,11 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       try {
         const { zip, pass } = await passJson(await pedirPase(mem));
         expect(Object.keys(zip.files)).toContain("strip.png");
-        expect(pass.storeCard.headerFields[0]).toMatchObject({ label: "PUNTOS", value: "8" });
-        expect(pass.storeCard.secondaryFields[1]).toMatchObject({ label: "TE FALTAN", value: "492 puntos" });
-        expect(pass.storeCard.secondaryFields.map((f: { key: string }) => f.key)).toEqual(["cliente", "faltan"]);
-        expect(pass.storeCard.auxiliaryFields.map((f: { key: string }) => f.key)).toEqual(["premio"]);
+        expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", label: "PUNTOS", value: "8" });
+        expect(pass.storeCard.secondaryFields).toBeUndefined();
+        expect(pass.storeCard.auxiliaryFields).toBeUndefined();
+        const meta = await sharp(await zip.file("strip@3x.png")!.async("nodebuffer")).metadata();
+        expect([meta.width, meta.height]).toEqual([1125, 432]);
       } finally {
         await sql`DELETE FROM beneficios WHERE id = ${caro.id}`;
         await sql`UPDATE beneficios SET activo = true WHERE id = ${benef[0]}`;

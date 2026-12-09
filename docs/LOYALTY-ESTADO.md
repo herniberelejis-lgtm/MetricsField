@@ -385,7 +385,7 @@ es y confirmar), sumar 1 o 2 sellos por compra con buscador, y ver y deshacer lo
 
 Lo que protege la caja:
 
-- **Topes:** hasta 2 sellos por operación, 2 por socio por día y 300 por local por día, verificados
+- **Topes:** hasta 2 sellos por operación, 5 por socio por día y 300 por local por día, verificados
   dentro de la transacción con candados (diez cajeros a la vez no pueden pasarse del tope). Se cuentan
   netos de lo que se deshizo.
 - **Canje en dos pasos:** consultar no consume el código; el cajero ve cliente y premio antes de
@@ -452,4 +452,57 @@ Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se ada
 - **El cajero confirma** las que no se comprueban solas, desde la Caja, al buscar o escanear al socio:
   una sola vez por socio, a su nombre, con tope de 100 confirmaciones por día por local. El botón de la
   tarjeta del cliente ya no suma puntos: abre el destino y le pide que le muestre la pantalla al cajero.
-- **Tope de sellos de la Caja:** 2 por operación y 2 por socio por día (antes 3).
+- **Tope de sellos de la Caja:** 2 por operación y 5 por socio por día (antes 2; originalmente 3 por
+  día). Se subió a 5 porque las misiones suman puntos por otro camino y un cliente activo puede juntar
+  varios sellos el mismo día. El tope cuenta solo los sellos por compra de la Caja: lo que dan las
+  misiones y los referidos no entra en esa cuenta. La constante es `MAX_SELLOS_SOCIO_DIA` en
+  `lib/loyalty-caja.ts`.
+
+## Canje con el QR del socio, registro de premios e historial (diciembre 2026)
+
+Antes, para cobrar un premio el cliente tenía que generar un código de 6 letras. Ahora alcanza con el QR de
+su tarjeta (el mismo del pase de Apple y de Google): el cajero lo escanea, ve quién es y entrega el premio.
+
+- **Entrega con el QR:** en la Caja, al escanear o buscar a un socio al que ya le alcanza para un premio,
+  aparece "Tiene un premio para entregar". El cajero elige el premio, ve qué se descuenta, confirma, y el
+  pase del socio se actualiza solo (Apple y Google). Queda a nombre del cajero. El código de 6 letras sigue
+  funcionando como segunda vía.
+- **Una sola vez, y la tarjeta vuelve a 0:** el premio se descuenta del saldo adentro de la transacción,
+  con el candado del local y el del socio. Con saldo para un premio, diez cajeros a la vez entregan uno.
+  Cada operación lleva su identificador: un doble toque o un reintento no descuenta dos veces. Entregar con
+  el QR anula los códigos que el cliente tuviera pendientes, así no se cobra por los dos caminos. Si el
+  socio tenía de más, lo que sobra queda para el próximo premio.
+- **Controles contra trampa:** tope de 2 premios por socio por día y 100 por local (`MAX_CANJES_SOCIO_DIA`
+  y `MAX_CANJES_LOCAL_DIA` en `lib/loyalty-caja.ts`), premio y socio siempre del mismo local, premio activo.
+- **Aviso al cajero antes de entregar** (`lib/loyalty-canje.ts`): si es el primer premio del socio, cuántos
+  canjeó y cuándo fue el último. Pide una casilla de verificación extra si ya se le entregó uno hoy, si el
+  último fue hace menos de un día o si la cuenta se registró hace menos de 24 horas.
+- **Registro aparte:** "Premios entregados" en la Caja (qué, a quién, cuándo, quién lo entregó y si fue con
+  QR o con código). "Compras de hoy" ya no lo mezcla. Un premio no se puede deshacer.
+- **Historial por socio** (`lib/loyalty-historial.ts`): cada movimiento con su motivo (compra, misión,
+  referido, premio, bienvenida, corrección). El personal lo ve con quién lo cargó ("Ver historial" en la
+  Caja); el cliente lo ve en su tarjeta sin datos del personal.
+
+Pruebas: `test/loyalty-canje.test.ts`, `test/loyalty-historial.test.ts`, `test/canje-qr.db.test.ts` (base real:
+una sola vez, concurrencia, aislamiento entre locales, topes, inmutabilidad) y casos nuevos en
+`scripts/prueba-permisos.mjs`. Sin migraciones.
+
+Lo que no cubre: deshacer un premio entregado por error. Hoy no se puede; si hace falta, lo corrige el equipo
+de MetricsField con un ajuste manual que deje constancia.
+
+## La tarjeta se pone verde al ganar (diciembre 2026)
+
+Cuando el socio completa la tarjeta (le alcanza para el premio) la tarjeta pasa a un verde fijo
+(`COLOR_PREMIO_LISTO`, `#15803d`, 5:1 de contraste con texto blanco), sea cual sea el color del local. Al
+entregar el premio el saldo baja y vuelve sola al color de la marca.
+
+- **Tarjeta web** y **vista previa del constructor** (llevando el control "Probar con" hasta el final).
+- **Pase de Apple:** el fondo, las letras y los casilleros cambian de color con el mismo pase que se
+  actualiza solo al sumar un sello o entregar un premio.
+- **Google Wallet: no cambia.** En Google el color se define en la clase de la tarjeta (una por local) y no
+  se puede cambiar por tarjeta. Para señalarlo ahí habría que usar una imagen o un texto propio de cada
+  tarjeta; no está hecho porque no se puede probar sin una cuenta de prueba de Google.
+
+La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
+repitas la condición en otro lado.
+

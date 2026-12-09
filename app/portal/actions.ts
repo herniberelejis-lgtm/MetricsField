@@ -27,7 +27,7 @@ import {
 } from "@/lib/db";
 import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
 import { MAX_COMPETIDORES_PORTAL } from "@/lib/competencia-portal";
-import type { Cliente } from "@/lib/types";
+import type { BeneficioLoyalty, Cliente } from "@/lib/types";
 import { urlSegura } from "@/lib/url";
 import { getContenidoPagina, getTienePagina, guardarCarta, guardarFotoPlato, guardarPaginaYLinks, quitarFotoPlato, setPaginaPublicada, type LinkEntrada, type SeccionEntrada } from "@/lib/db/pagina";
 import { FOTO_ENTRADA_MAXIMA, procesarFotoPlato } from "@/lib/foto-plato";
@@ -43,7 +43,9 @@ import {
   tipoMisionValido,
   validarUrlRed,
 } from "@/lib/loyalty-misiones";
-import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
+import { calcularSellos, colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
+import { evaluarCanje, type AvisoCanje } from "@/lib/loyalty-canje";
+import { describirMovimiento, type MovimientoVista } from "@/lib/loyalty-historial";
 import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { MENSAJE_SOLO_LECTURA, portalSoloLectura } from "@/lib/portal-demo";
 import {
@@ -51,6 +53,9 @@ import {
   acreditarSellosCaja,
   actualizarBeneficio,
   buscarSociosCaja,
+  canjearPremioCaja,
+  getHistorialSocio,
+  getResumenCanjesSocios,
   getSocioCajaPorMembresia,
   consultarCanje,
   contarBeneficios,
@@ -681,16 +686,62 @@ export async function accionQuitarLogoPortal(codigo: string, comercioId: string)
 const RECHAZOS_BLOQUEO_HORA = Math.max(RECHAZOS_ALERTA_HORA * 4, 20);
 
 export type MisionPendienteVista = { id: string; etiqueta: string; puntos: number };
-export type SocioCajaVista = { membresiaId: string; nombre: string; telefono: string; sellos: number; saldo: number; misiones: MisionPendienteVista[] };
+/** Un premio que el socio ya puede cobrar: el cajero lo entrega con el QR, sin pedirle ningún código. */
+export type PremioCajaVista = { id: string; nombre: string; costoPuntos: number; sellos: number };
+/** Lo que el cajero tiene que saber antes de entregar: si es el primero, si ya canjeó otros, si hay algo raro. */
+export type CanjesSocioVista = { total: number; avisos: AvisoCanje[]; pideConfirmacionExtra: boolean };
+export type SocioCajaVista = {
+  membresiaId: string;
+  nombre: string;
+  telefono: string;
+  sellos: number;
+  saldo: number;
+  misiones: MisionPendienteVista[];
+  premios: PremioCajaVista[];
+  canjes: CanjesSocioVista;
+};
 export type ResultadoBusquedaCaja =
   | { ok: true; socios: SocioCajaVista[]; meta: number }
   | { ok: false; error: string };
 
-async function metaDelClub(comercioId: string): Promise<{ meta: number; pv: number }> {
+async function metaDelClub(comercioId: string): Promise<{ meta: number; pv: number; beneficios: BeneficioLoyalty[] }> {
   const [programa, activos] = await Promise.all([getProgramaLoyalty(comercioId), getBeneficios(comercioId, true)]);
   const pv = Math.max(1, programa?.puntosPorVisita ?? 1);
   const principal = activos[0];
-  return { pv, meta: principal ? Math.ceil(principal.costoPuntos / pv) : 0 };
+  return { pv, meta: principal ? Math.ceil(principal.costoPuntos / pv) : 0, beneficios: activos };
+}
+
+type SocioCajaDb = { membresiaId: string; nombre: string; telefono: string; saldo: number };
+
+/** Lo que muestra la Caja de cada socio: sellos, misiones pendientes, premios que ya puede cobrar y el
+ * resumen de sus canjes anteriores. Todo de ESTE local; las consultas filtran por comercio. */
+async function vistaDeSocios(comercioId: string, encontrados: SocioCajaDb[]): Promise<{ meta: number; socios: SocioCajaVista[] }> {
+  const ids = encontrados.map((s) => s.membresiaId);
+  const [{ meta, pv, beneficios }, pendientes, resumenes] = await Promise.all([
+    metaDelClub(comercioId),
+    getMisionesPendientesPorSocio(comercioId, ids),
+    getResumenCanjesSocios(comercioId, ids),
+  ]);
+  const ahora = Date.now();
+  return {
+    meta,
+    socios: encontrados.map((s) => {
+      const resumen = resumenes.get(s.membresiaId);
+      const evaluacion = resumen ? evaluarCanje(resumen, ahora) : { avisos: [], pideConfirmacionExtra: false };
+      return {
+        membresiaId: s.membresiaId,
+        nombre: s.nombre,
+        telefono: enmascararTelefono(s.telefono),
+        saldo: s.saldo,
+        sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
+        misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
+        premios: beneficios
+          .filter((b) => b.costoPuntos <= s.saldo)
+          .map((b) => ({ id: b.id, nombre: b.nombre, costoPuntos: b.costoPuntos, sellos: Math.ceil(b.costoPuntos / pv) })),
+        canjes: { total: resumen?.total ?? 0, avisos: evaluacion.avisos, pideConfirmacionExtra: evaluacion.pideConfirmacionExtra },
+      };
+    }),
+  };
 }
 
 export async function accionBuscarSociosPortal(codigo: string, comercioId: string, texto: string): Promise<ResultadoBusquedaCaja> {
@@ -702,20 +753,9 @@ export async function accionBuscarSociosPortal(codigo: string, comercioId: strin
     }
     const consulta = normalizarConsulta(texto);
     if (!consulta) return { ok: false, error: "Escribí al menos 3 letras del nombre o 4 números del celular." };
-    const [encontrados, { meta, pv }] = await Promise.all([buscarSociosCaja(comercio.id, consulta, MAX_RESULTADOS_BUSQUEDA), metaDelClub(comercio.id)]);
-    const pendientes = await getMisionesPendientesPorSocio(comercio.id, encontrados.map((s) => s.membresiaId));
-    return {
-      ok: true,
-      meta,
-      socios: encontrados.map((s) => ({
-        membresiaId: s.membresiaId,
-        nombre: s.nombre,
-        telefono: enmascararTelefono(s.telefono),
-        saldo: s.saldo,
-        sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
-        misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
-      })),
-    };
+    const encontrados = await buscarSociosCaja(comercio.id, consulta, MAX_RESULTADOS_BUSQUEDA);
+    const { meta, socios } = await vistaDeSocios(comercio.id, encontrados);
+    return { ok: true, meta, socios };
   } catch (e) {
     return errorPanel(e);
   }
@@ -734,26 +774,13 @@ export async function accionEscanearSocioPortal(codigo: string, comercioId: stri
       await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "firma" }).catch(() => {});
       return rechazo;
     }
-    const [socio, { meta, pv }] = await Promise.all([getSocioCajaPorMembresia(comercio.id, membresiaId), metaDelClub(comercio.id)]);
+    const socio = await getSocioCajaPorMembresia(comercio.id, membresiaId);
     if (!socio) {
       await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "otro_local" }).catch(() => {});
       return rechazo;
     }
-    const pendientes = await getMisionesPendientesPorSocio(comercio.id, [socio.membresiaId]);
-    return {
-      ok: true,
-      meta,
-      socios: [
-        {
-          membresiaId: socio.membresiaId,
-          nombre: socio.nombre,
-          telefono: enmascararTelefono(socio.telefono),
-          saldo: socio.saldo,
-          sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, socio.saldo) / pv)) : 0,
-          misiones: (pendientes.get(socio.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
-        },
-      ],
-    };
+    const { meta, socios } = await vistaDeSocios(comercio.id, [socio]);
+    return { ok: true, meta, socios };
   } catch (e) {
     return errorPanel(e);
   }
@@ -904,6 +931,76 @@ export async function accionDeshacerPortal(codigo: string, comercioId: string, m
     }
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: r.repetido ? "Esa operación ya estaba deshecha." : "Operación deshecha." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export type ResultadoEntregaPremio =
+  | { ok: true; repetido: boolean; beneficio: string; cliente: string; costoPuntos: number; saldo: number; socio: SocioCajaVista }
+  | { ok: false; error: string };
+
+/** El cajero escaneó el QR del socio, vio quién es y confirmó la entrega de un premio. Se descuenta
+ * del saldo, queda a nombre del cajero y el pase del socio se actualiza solo. Los candados, los topes
+ * y la protección contra reintentos están en `canjearPremioCaja` (lib/db/loyalty.ts). */
+export async function accionEntregarPremioPortal(
+  codigo: string,
+  comercioId: string,
+  membresiaId: string,
+  beneficioId: string,
+  operacion: string,
+): Promise<ResultadoEntregaPremio> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const clave = operacionValida(operacion);
+    if (!clave) return { ok: false, error: "Recargá la página y probá de nuevo." };
+    if (!(await permitir(`portal-premio:${comercio.id}`, 30, 10 * 60_000))) {
+      return { ok: false, error: "Demasiados intentos seguidos. Esperá unos minutos." };
+    }
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await canjearPremioCaja({
+      comercioId: comercio.id,
+      membresiaId: String(membresiaId ?? "").slice(0, 64),
+      beneficioId: String(beneficioId ?? "").slice(0, 64),
+      clave,
+      actor,
+    });
+    if (!r.ok) return r;
+    if (!r.repetido) {
+      // El premio YA se entregó: lo que sigue es accesorio y un fallo acá no puede hacerle creer al
+      // cajero que no se entregó (volvería a entregarlo).
+      try {
+        const membresia = await getMembresiaPorId(r.membresiaId);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+      } catch (e) {
+        console.error("Premio entregado, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);
+      }
+    }
+    const socioDb = await getSocioCajaPorMembresia(comercio.id, r.membresiaId);
+    const vista = socioDb ? (await vistaDeSocios(comercio.id, [socioDb])).socios[0] : null;
+    if (!vista) return { ok: false, error: "El premio se entregó, pero no pudimos actualizar la pantalla. Recargá la página." };
+    return { ok: true, repetido: r.repetido, beneficio: r.beneficio, cliente: r.cliente, costoPuntos: r.costoPuntos, saldo: r.saldo, socio: vista };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export type ResultadoHistorialSocio = { ok: true; movimientos: MovimientoVista[] } | { ok: false; error: string };
+
+/** El registro de un socio para el personal del local: cada sello y su motivo, con quién lo cargó. */
+export async function accionHistorialSocioPortal(codigo: string, comercioId: string, membresiaId: string): Promise<ResultadoHistorialSocio> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    if (!(await permitir(`portal-historial:${comercio.id}`, 60, 10 * 60_000))) {
+      return { ok: false, error: "Demasiadas consultas seguidas. Esperá unos minutos." };
+    }
+    const [{ pv, beneficios }, filas] = await Promise.all([
+      metaDelClub(comercio.id),
+      getHistorialSocio(comercio.id, String(membresiaId ?? "").slice(0, 64), { limite: 40, conActor: true }),
+    ]);
+    const enSellos = calcularSellos({ saldo: 0, puntosPorVisita: pv, costoMasBarato: beneficios[0]?.costoPuntos ?? null }).modo === "sellos";
+    return { ok: true, movimientos: filas.map((f) => describirMovimiento(f, { puntosPorVisita: pv, enSellos })) };
   } catch (e) {
     return errorPanel(e);
   }
