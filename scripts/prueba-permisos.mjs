@@ -497,14 +497,20 @@ registrar("dueña de A", "activar la misión de reseñas leyendo el aviso (contr
 await activarMision("mis-b", false, false, cookieDuenaA);
 registrar("dueña de A", "pausar una misión de B", "denegado", `activa de B = ${await estadoMision("mis-b")}`, (await estadoMision("mis-b")) === true);
 
-// La Caja: como máximo 2 sellos por operación y 2 por socio por día.
+// La Caja: como máximo 2 sellos por operación y 5 por socio por día (las misiones no cuentan para el tope).
 const sumarW = (n, cookie) => accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-m-a", n, idOperacion()], { cookie });
 await sumarW("3", cookieEmpleadoA);
 registrar("empleado de A", "sumar 3 sellos en una sola operación", "rechazado (máximo 2)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 20);
 await sumarW("2", cookieEmpleadoA);
 registrar("empleado de A", "sumar 2 sellos (control positivo)", "+20", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 40);
+await sumarW("2", cookieEmpleadoA);
+registrar("empleado de A", "sumar otros 2 sellos al mismo socio (4 de 5 del día)", "+20", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 60);
+await sumarW("2", cookieEmpleadoA);
+registrar("empleado de A", "sumar 2 sellos cuando solo queda 1 del día", "rechazado (tope de 5 por día)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 60);
 await sumarW("1", cookieEmpleadoA);
-registrar("empleado de A", "sumar un tercer sello al mismo socio en el día", "rechazado (tope de 2 por día)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 40);
+registrar("empleado de A", "sumar el quinto sello del día (control positivo)", "+10", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 70);
+await sumarW("1", cookieEmpleadoA);
+registrar("empleado de A", "sumar un sexto sello al mismo socio en el día", "rechazado (tope de 5 por día)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 70);
 
 // Escanear la tarjeta del socio (el QR): solo un empleado o la dueña, con el código firmado de un socio de SU local.
 const codigoSocio = (mem) => `MF1:${mem}.${firmaL(`socio:${mem}`)}`;

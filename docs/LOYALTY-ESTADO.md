@@ -385,7 +385,7 @@ es y confirmar), sumar 1 o 2 sellos por compra con buscador, y ver y deshacer lo
 
 Lo que protege la caja:
 
-- **Topes:** hasta 2 sellos por operación, 2 por socio por día y 300 por local por día, verificados
+- **Topes:** hasta 2 sellos por operación, 5 por socio por día y 300 por local por día, verificados
   dentro de la transacción con candados (diez cajeros a la vez no pueden pasarse del tope). Se cuentan
   netos de lo que se deshizo.
 - **Canje en dos pasos:** consultar no consume el código; el cajero ve cliente y premio antes de
@@ -452,4 +452,8 @@ Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se ada
 - **El cajero confirma** las que no se comprueban solas, desde la Caja, al buscar o escanear al socio:
   una sola vez por socio, a su nombre, con tope de 100 confirmaciones por día por local. El botón de la
   tarjeta del cliente ya no suma puntos: abre el destino y le pide que le muestre la pantalla al cajero.
-- **Tope de sellos de la Caja:** 2 por operación y 2 por socio por día (antes 3).
+- **Tope de sellos de la Caja:** 2 por operación y 5 por socio por día (antes 2; originalmente 3 por
+  día). Se subió a 5 porque las misiones suman puntos por otro camino y un cliente activo puede juntar
+  varios sellos el mismo día. El tope cuenta solo los sellos por compra de la Caja: lo que dan las
+  misiones y los referidos no entra en esa cuenta. La constante es `MAX_SELLOS_SOCIO_DIA` en
+  `lib/loyalty-caja.ts`.
