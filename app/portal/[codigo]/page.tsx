@@ -806,12 +806,16 @@ export default async function PortalPage({
           };
         }),
     );
+    // El link del club y su QR: la puerta de entrada que no depende de que haya un cartel armado.
+    const linkDelClub = `${origen}/l/${encodeURIComponent(activo.id)}`;
+    const qrDelClub = await generarQrPng(linkDelClub).catch(() => null);
     panels.tarjeta = (
       <PanelTarjeta
         codigoAcceso={c.codigoAcceso}
         comercioId={activo.id}
         nombreLocal={activo.nombre}
-        linkClub={`${origen}/l/${encodeURIComponent(activo.id)}`}
+        linkClub={linkDelClub}
+        qrClub={qrDelClub ? `data:image/png;base64,${qrDelClub.toString("base64")}` : null}
         inicial={{
           color: prog.colorMarca,
           icono: prog.iconoSello,
