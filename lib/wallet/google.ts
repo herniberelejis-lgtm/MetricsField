@@ -231,6 +231,33 @@ export async function actualizarPuntos(objectId: string, saldo: number): Promise
   });
 }
 
+/** ¿Está prendida la tarjeta de Google con sellos, premio, ubicación y aviso de premio listo? Apagada por
+ * defecto: esos campos no se pueden probar contra Google desde el desarrollo, así que se prenden a mano
+ * (GOOGLE_WALLET_TARJETA_SELLOS=1) y se miran primero en una cuenta de prueba. Con la variable sin cargar
+ * la tarjeta de Google se comporta exactamente como antes. */
+export function tarjetaGoogleRicaActiva(): boolean {
+  return process.env.GOOGLE_WALLET_TARJETA_SELLOS === "1";
+}
+
+/** Suma campos a la tarjeta que el cliente ya tiene guardada (sellos, premio, ubicación). PATCH parcial: lo
+ * que no se manda no se toca. Si Google lo rechaza, el que llama vuelve a la actualización de siempre. */
+export async function actualizarTarjeta(objectId: string, campos: Record<string, unknown>): Promise<void> {
+  await modificar("loyaltyObject", objectId, campos);
+}
+
+/** Un aviso con notificación en la tarjeta del cliente (Google deja 3 por tarjeta cada 24 horas). */
+export async function enviarAvisoConNotificacion(objectId: string, aviso: { header: string; body: string }): Promise<void> {
+  const token = await obtenerAccessToken();
+  const resp = await fetch(`${WALLET_API}/loyaltyObject/${objectId}/addMessage`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ message: { header: aviso.header, body: aviso.body, id: `aviso-${Date.now()}`, messageType: "TEXT_AND_NOTIFY" } }),
+  });
+  if (!resp.ok) {
+    throw new Error(`Google Wallet addMessage falló (${resp.status}): ${await resp.text()}`);
+  }
+}
+
 /** El cliente pidió la baja: la tarjeta queda inactiva en su Wallet. */
 export async function desactivarObjeto(objectId: string): Promise<void> {
   await modificar("loyaltyObject", objectId, { state: "INACTIVE" });

@@ -4,7 +4,9 @@ import crypto from "node:crypto";
 import QRCode from "qrcode";
 import { emailAdminActual, requireAdmin } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/db";
-import { crearClase, crearOActualizarObjeto, generarLinkGuardar } from "@/lib/wallet/google";
+import { actualizarTarjeta, crearClase, crearOActualizarObjeto, generarLinkGuardar, tarjetaGoogleRicaActiva } from "@/lib/wallet/google";
+import { calcularSellos } from "@/lib/loyalty-sellos";
+import { camposTarjetaGoogle, fraseDelPase } from "@/lib/wallet/vista-tarjeta";
 
 // Prueba de punta a punta de Google Wallet, antes de que exista el registro
 // real de Loyalty: crea una clase "MetricsField (prueba)" y una tarjeta con
@@ -12,8 +14,11 @@ import { crearClase, crearOActualizarObjeto, generarLinkGuardar } from "@/lib/wa
 // Issuer API de verdad, así que si algo de la configuración de Google está
 // mal (clave, permisos, API apagada) aparece acá y no con un cliente.
 
+/** Resultado de probar los campos nuevos de la tarjeta (sellos, premio, ubicación). null = la variable está apagada. */
+export type PruebaTarjetaRica = { ok: true } | { ok: false; error: string } | null;
+
 export type ResultadoPaseDemo =
-  | { ok: true; link: string; qr: string }
+  | { ok: true; link: string; qr: string; tarjetaRica: PruebaTarjetaRica }
   | { ok: false; error: string; pista: string | null }
   | null;
 
@@ -50,11 +55,27 @@ export async function accionPaseDemoWallet(): Promise<ResultadoPaseDemo> {
       saldo: 3,
     };
     const objectId = await crearOActualizarObjeto(datos);
+    // Con GOOGLE_WALLET_TARJETA_SELLOS=1 también se prueba la tarjeta con sellos, premio y ubicación (el
+    // obelisco de Buenos Aires, solo para ver que Google acepta el campo). Si Google la rechaza, acá se ve
+    // el mensaje exacto sin tocar ningún cliente.
+    let tarjetaRica: PruebaTarjetaRica = null;
+    if (tarjetaGoogleRicaActiva()) {
+      try {
+        const estado = calcularSellos({ saldo: 3, puntosPorVisita: 1, costoMasBarato: 8 });
+        await actualizarTarjeta(
+          objectId,
+          camposTarjetaGoogle({ estado, saldo: 3, premio: "Café gratis", frase: fraseDelPase(estado, 3, 8), ubicacion: { lat: -34.6037, lng: -58.3816 } }),
+        );
+        tarjetaRica = { ok: true };
+      } catch (e) {
+        tarjetaRica = { ok: false, error: e instanceof Error ? e.message : String(e) };
+      }
+    }
     const link = generarLinkGuardar({ ...datos, objectId });
     // El JWT entra entero en el QR: pesa ~1 KB, por eso corrección baja.
     const qr = await QRCode.toDataURL(link, { errorCorrectionLevel: "L", margin: 2, width: 360 });
     await registrarAuditoria(await emailAdminActual(), "prueba_wallet", objectId);
-    return { ok: true, link, qr };
+    return { ok: true, link, qr, tarjetaRica };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     console.error("accionPaseDemoWallet:", error);
