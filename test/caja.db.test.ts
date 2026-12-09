@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MAX_SELLOS_SOCIO_DIA } from "@/lib/loyalty-caja";
 
 // Prueba de la Caja contra un Postgres REAL (carreras, topes, aislamiento entre
 // locales, inmutabilidad del libro de puntos). No corre en la verificación común
@@ -67,12 +68,12 @@ describe.skipIf(!URL)("Caja contra base real", () => {
     expect(await saldo(mem)).toBe(antes);
   });
 
-  it("el tope por socio por día corta al cuarto sello, aunque lleguen todos a la vez", async () => {
+  it("el tope por socio por día corta el sello que se pasa, aunque lleguen todos a la vez", async () => {
     const m = await crearSocio(A, "carrera", `35152${Math.floor(10000 + Math.random() * 89999)}`);
-    // 10 cajeros pidiendo a la vez: tienen que entrar exactamente 3 (el tope), ni uno más.
+    // 10 cajeros pidiendo a la vez: tienen que entrar exactamente los del tope, ni uno más.
     const rs = await Promise.all(Array.from({ length: 10 }, (_, i) => L.acreditarSellosCaja(base(m, `op-carrera-${String(i).padStart(4, "0")}`))));
-    expect(rs.filter((r) => r.ok).length).toBe(3);
-    expect(await saldo(m)).toBe(3);
+    expect(rs.filter((r) => r.ok).length).toBe(MAX_SELLOS_SOCIO_DIA);
+    expect(await saldo(m)).toBe(MAX_SELLOS_SOCIO_DIA);
     const rechazada = rs.find((r) => !r.ok);
     expect(rechazada && !rechazada.ok && rechazada.error).toMatch(/máximo por día/);
   });
@@ -89,8 +90,11 @@ describe.skipIf(!URL)("Caja contra base real", () => {
     // deshacer dos veces no resta dos veces
     expect(await L.deshacerCompraCaja({ comercioId: A, movimientoId: id, actor: "x@y.com" })).toMatchObject({ ok: true, repetido: true });
     expect(await saldo(m)).toBe(0);
-    // y lo deshecho libera cupo del día: puede volver a sumar 3
-    expect((await L.acreditarSellosCaja(base(m, "op-deshacer-0002", 3))).ok).toBe(true);
+    // y lo deshecho libera cupo del día: puede volver a recibir todo el tope, y ni un sello más
+    for (let i = 0; i < MAX_SELLOS_SOCIO_DIA; i++) {
+      expect((await L.acreditarSellosCaja(base(m, `op-deshacer-1${String(i).padStart(3, "0")}`))).ok).toBe(true);
+    }
+    expect((await L.acreditarSellosCaja(base(m, "op-deshacer-2000"))).ok).toBe(false);
   });
 
   it("otro local no puede deshacer una operación ajena", async () => {
