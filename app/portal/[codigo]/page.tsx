@@ -57,8 +57,12 @@ import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRang
 import PanelLoyalty from "./_components/PanelLoyalty";
 import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
+import PanelSeguimiento from "./_components/PanelSeguimiento";
+import PanelCaja from "./_components/PanelCaja";
+import { emailSesionPortal } from "@/lib/portal-auth";
+import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
-import { contarTarjetasConError, getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -790,6 +794,42 @@ export default async function PortalPage({
       />
     );
 
+    // Seguimiento del club: se arma con lo que ya hay en la base; solo lectura.
+    const [sociosSeg, toquesClub, premiosTop, visitasDia] = await Promise.all([
+      getSeguimientoSocios(activo.id),
+      getToquesClub(activo.id),
+      getPremiosMasCanjeados(activo.id),
+      getVisitasPorDiaSemana(activo.id),
+    ]);
+    const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
+    panels.seguimiento = (
+      <PanelSeguimiento
+        metricas={metricasLoyalty}
+        toques30d={toquesClub}
+        frecuencia={sociosSeg.map((s) => s.visitas)}
+        premios={premiosTop}
+        visitasPorDia={visitasDia}
+        segmentos={clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita })}
+        meta={metaSeg}
+        conCartel={cartelesPrueba.length > 0}
+      />
+    );
+
+    // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
+    const [cajaHoy, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(activo.id), contarRechazosCanje(activo.id, 1), emailSesionPortal()]);
+    panels.caja = (
+      <PanelCaja
+        codigoAcceso={c.codigoAcceso}
+        comercioId={activo.id}
+        movimientos={cajaHoy.filas}
+        inicioDelDia={cajaHoy.inicioDelDia}
+        migracionPendiente={cajaHoy.migracionPendiente}
+        pv={Math.max(1, prog.puntosPorVisita)}
+        rechazosHora={rechazosHora}
+        identificado={Boolean(emailCaja)}
+      />
+    );
+
     panels.loyalty = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}
@@ -800,7 +840,6 @@ export default async function PortalPage({
         socios={sociosLoyalty}
         canjes={canjesLoyalty}
         beneficios={beneficiosLoyalty}
-        puntosPorVisita={programaLoyalty?.puntosPorVisita ?? 10}
       />
     );
   }

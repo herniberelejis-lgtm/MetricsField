@@ -357,3 +357,54 @@ Sin cambios de esquema nuevos (la migración 017 ya está corrida; ahora tambié
 
 **Falta para Apple Wallet:** el Pass Type ID y los certificados (variables `APPLE_*`), probar un
 pase real en un iPhone y, después, la tira de sellos dentro del pase.
+
+
+### Seguimiento del club (portal del dueño)
+
+Pestaña **Seguimiento del club** en `/portal/<código>`, solo lectura:
+
+- Métricas del mes (socios, visitas, volvieron, canjes) y "del toque al socio" (toques al cartel,
+  registros, toques en Guardar en Wallet).
+- Frecuencia de visita, premios más canjeados y visitas por día de la semana.
+- **A quiénes contactar:** cerca del premio, en riesgo (venían y no vienen hace más de 30 días),
+  nuevos de la semana y mejores clientes (8 o más visitas), con nombre, celular, sellos y si
+  aceptaron promociones.
+
+**Decisión del dueño (09/12/2026): los avisos a los clientes los hace el dueño en persona.**
+El sistema no envía mensajes ni se va a construir un canal de envío (WhatsApp, correo o push).
+Los segmentos están para que el dueño sepa a quién hablarle; a quien dijo que no a las
+promociones se le marca "No acepta" y la pantalla recuerda no escribirle publicidad.
+
+
+### Caja (mostrador) y su seguridad
+
+Pestaña **Caja** en `/portal/<código>`: entregar premios en dos pasos (consultar el código, ver de quién
+es y confirmar), sumar de 1 a 3 sellos por compra con buscador, y ver y deshacer lo de hoy.
+
+Lo que protege la caja:
+
+- **Topes:** hasta 3 sellos por operación, 3 por socio por día y 300 por local por día, verificados
+  dentro de la transacción con candados (diez cajeros a la vez no pueden pasarse del tope). Se cuentan
+  netos de lo que se deshizo.
+- **Canje en dos pasos:** consultar no consume el código; el cajero ve cliente y premio antes de
+  entregar. Una captura de la tarjeta no vale: solo vale lo que dice el sistema. El código es de un
+  solo uso, de ese local, vence a los 15 minutos y se genera con `crypto.randomInt`.
+- **Registro de quién:** cada movimiento guarda el actor (mail con login de Google, o "código del
+  portal" si no hay). Los códigos inválidos quedan anotados y, pasado un umbral por hora, la pantalla
+  avisa y el canje se frena un rato.
+- **Libro de puntos inmutable:** un trigger de la base (migración 018) impide `UPDATE` sobre
+  `movimientos_puntos`. Un error se corrige con un ajuste compensatorio; "deshacer" no borra nada.
+- **Datos personales:** el buscador devuelve el celular enmascarado (`··· 5592`), con mínimo de 3
+  letras o 4 dígitos, comodines de `LIKE` escapados y parámetros siempre enlazados.
+- Se eliminó la vía anterior que permitía sumar hasta 500 puntos por operación.
+
+**Migración 018 (hay que correrla a mano en Neon antes de usar la caja):**
+`db/migrations/018_loyalty_caja.sql`. Sin ella, sumar sellos y deshacer devuelven un mensaje claro y la
+pantalla avisa; validar canjes sigue andando.
+
+Prueba: `test/caja.db.test.ts` corre contra un Postgres real (carreras, topes, aislamiento entre
+locales, inmutabilidad) y se activa con `TEST_DATABASE_URL`; en el CI común se salta.
+
+**Límites conocidos:** con un único código de portal no se sabe qué persona opera (se resuelve con el
+ingreso de Google del equipo); no hay roles todavía (un cajero ve lo mismo que el dueño); el texto legal
+de `/privacy#loyalty` sigue sin revisión legal.

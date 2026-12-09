@@ -1,7 +1,5 @@
 import { Card } from "@/components/ui";
-import ValidarCanje from "@/components/portal/ValidarCanje";
 import BeneficiosPanel from "@/components/portal/BeneficiosPanel";
-import SumarPuntos from "@/components/portal/SumarPuntos";
 import type { BeneficioLoyalty } from "@/lib/types";
 import type { CanjeReciente, MetricasLoyalty, SocioLoyalty } from "@/lib/db/loyalty";
 
@@ -34,7 +32,6 @@ export default function PanelLoyalty({
   socios,
   canjes,
   beneficios,
-  puntosPorVisita,
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -44,7 +41,6 @@ export default function PanelLoyalty({
   socios: SocioLoyalty[];
   canjes: CanjeReciente[];
   beneficios: BeneficioLoyalty[];
-  puntosPorVisita: number;
 }) {
   const retorno =
     metricas.retorno30d.base > 0 ? `${Math.round((metricas.retorno30d.volvieron / metricas.retorno30d.base) * 100)}%` : "—";
@@ -53,13 +49,9 @@ export default function PanelLoyalty({
 
   return (
     <div className="space-y-4">
-      <Card variant="glass">
-        <p className="text-sm font-semibold text-slate-900">Validar un canje</p>
-        <p className="mb-3 mt-0.5 text-xs text-slate-500">
-          El cliente te muestra un código de 6 letras en su celular. Vence a los 15 minutos.
-        </p>
-        <ValidarCanje codigo={codigoAcceso} comercioId={comercioId} />
-      </Card>
+      <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">
+        Para entregar premios y sumar compras en el mostrador, usá la pestaña <b className="font-semibold">Caja</b>.
+      </p>
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Dato valor={String(metricas.tarjetas)} etiqueta="Socios" detalle={`+${metricas.nuevas30d} en 30 días`} />
@@ -96,7 +88,7 @@ export default function PanelLoyalty({
         {socios.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">Todavía no se registró nadie.</p>
         ) : (
-          <table className="mt-3 w-full min-w-[40rem] text-sm">
+          <table className="mt-3 w-full min-w-[32rem] text-sm">
             <thead>
               <tr className="text-left text-xs text-slate-500">
                 <th className="pb-2 font-medium">Nombre</th>
@@ -104,7 +96,6 @@ export default function PanelLoyalty({
                 <th className="pb-2 font-medium">Puntos</th>
                 <th className="pb-2 font-medium">Última visita</th>
                 <th className="pb-2 font-medium">Promos</th>
-                <th className="pb-2 font-medium">Sumar puntos</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -115,9 +106,6 @@ export default function PanelLoyalty({
                   <td className="py-2 tabular-nums text-slate-900">{s.saldo}</td>
                   <td className="py-2 text-slate-600">{fecha(s.ultimaVisita)}</td>
                   <td className="py-2 text-slate-600">{s.aceptaMarketing ? "Sí" : "No"}</td>
-                  <td className="py-2">
-                    <SumarPuntos codigo={codigoAcceso} comercioId={comercioId} membresiaId={s.membresiaId} sugerido={puntosPorVisita} />
-                  </td>
                 </tr>
               ))}
             </tbody>
