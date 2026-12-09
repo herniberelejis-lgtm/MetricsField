@@ -576,7 +576,7 @@ registrar("dueña de A con solo el club", "recibir los paneles de reseñas", "no
   `calificación = ${soloClub.includes("Calificación en Google")}, competidores = ${soloClub.includes("Competidores")}`,
   !soloClub.includes("Calificación en Google") && !soloClub.includes("Competidores"));
 registrar("dueña de A con solo el club", "ver el club (control positivo)", "lo recibe",
-  `club = ${soloClub.includes("Club de clientes")}`, soloClub.includes("Club de clientes"));
+  `club = ${soloClub.includes("Mi club")}`, soloClub.includes("Mi club"));
 const empleadoSoloClub = await htmlPortalA(cookieEmpleadoA);
 registrar("empleado de A con solo el club", "recibir algo más que la Caja", "solo la Caja",
   `seguimiento = ${empleadoSoloClub.includes("Seguimiento")}, ofertas = ${empleadoSoloClub.includes("Ofertas")}`,

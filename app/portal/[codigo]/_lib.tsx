@@ -11,6 +11,7 @@ import {
   IconUsers,
   IconBulb,
   type PortalNavEntry,
+  type PortalNavLeaf,
 } from "@/components/portal/PortalShell";
 
 // Helpers puros y datos estáticos del portal del cliente, separados de
@@ -149,70 +150,67 @@ export function construirNav({
     ];
   }
 
-  // Con club o página: Inicio junto, el club (lo del mostrador y los clientes), el menú y los links y,
-  // si lo tiene, las reseñas.
-  const inicio: PortalNavEntry = { type: "leaf", id: "inicio", label: "Inicio", icon: <IconGrid size={18} /> };
-  const club: PortalNavEntry[] = conLoyalty
-    ? [
-        {
-          type: "group",
-          id: "club",
-          label: "Club de clientes",
-          icon: <IconUsers size={18} />,
-          items: [
-            { type: "leaf", id: "caja", label: "Caja", icon: <IconGrid size={16} /> },
-            { type: "leaf", id: "clientes", label: "Clientes", icon: <IconUsers size={16} /> },
-            { type: "leaf", id: "ofertas", label: "Ofertas", icon: <IconBulb size={16} /> },
-            { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={16} /> },
-            { type: "leaf", id: "seguimiento", label: "Seguimiento", icon: <IconActivity size={16} /> },
-          ],
-        },
-      ]
-    : [];
-  const pagina: PortalNavEntry[] = conPagina
-    ? [
-        {
-          type: "group",
-          id: "menu-links",
-          label: "Connect",
-          icon: <IconBuilding size={18} />,
-          items: [
-            { type: "leaf", id: "pagina", label: "Mi página", icon: <IconDevice size={16} /> },
-            { type: "leaf", id: "carta", label: "Carta", icon: <IconBulb size={16} /> },
-          ],
-        },
-      ]
-    : [];
-  const resenasGrupo: PortalNavEntry[] = conResenas
-    ? [
-        {
-          type: "group",
-          id: "resenas-google",
-          label: "Reseñas y Google",
-          icon: <IconStarNav size={18} />,
-          items: [
-            { type: "leaf", id: "resumen", label: "Resumen de reseñas", icon: <IconGrid size={16} /> },
-            { type: "leaf", id: "resenas", label: "Reseñas", icon: <IconStarNav size={16} />, badge: badgeResenas },
-            { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={16} /> },
-            { type: "leaf", id: "rating", label: "Calificación en Google", icon: <IconStarNav size={16} /> },
-            { type: "leaf", id: "competidores", label: "Competidores", icon: <IconSearch size={16} /> },
-            { type: "leaf", id: "mes", label: "Resumen del mes", icon: <IconActivity size={16} /> },
-            { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
-            { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
-          ],
-        },
-      ]
-    : [
-        {
-          type: "group",
-          id: "carteles",
-          label: "Carteles y chips",
-          icon: <IconBuilding size={18} />,
-          items: [
-            { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
-            { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
-          ],
-        },
-      ];
-  return [inicio, ...club, ...pagina, ...resenasGrupo, ...equipo];
+  // Con club o página: ocho entradas como mucho, sin submenús. Lo que antes eran pantallas sueltas ahora
+  // son pestañas dentro de su sección (Clientes y Seguimiento, Reseñas y Calificación, Mi página y Carta…).
+  // Los paneles que se fusionaron (Resumen, Conclusiones, Resumen del mes) siguen respondiendo a sus
+  // links viejos: `alias` los manda al panel donde vive ahora ese contenido.
+  const entradas: (PortalNavLeaf | false)[] = [
+    { type: "leaf", id: "inicio", label: "Inicio", icon: <IconGrid size={18} /> },
+    conLoyalty && { type: "leaf", id: "caja", label: "Caja", icon: <IconDevice size={18} /> },
+    conLoyalty && {
+      type: "leaf",
+      id: "clientes",
+      label: "Clientes",
+      icon: <IconUsers size={18} />,
+      tabs: [
+        { id: "clientes", label: "Clientes" },
+        { id: "seguimiento", label: "Seguimiento" },
+      ],
+    },
+    conResenas && {
+      type: "leaf",
+      id: "resenas",
+      label: "Reseñas",
+      icon: <IconStarNav size={18} />,
+      badge: badgeResenas,
+      tabs: [
+        { id: "resenas", label: "Reseñas" },
+        { id: "rating", label: "Calificación" },
+        { id: "competidores", label: "Competidores" },
+        { id: "informe", label: "Informe" },
+      ],
+      alias: { resumen: "informe", conclusiones: "informe", mes: "informe" },
+    },
+    conPagina && {
+      type: "leaf",
+      id: "pagina",
+      label: "Connect",
+      icon: <IconBuilding size={18} />,
+      tabs: [
+        { id: "pagina", label: "Mi página" },
+        { id: "carta", label: "Carta" },
+      ],
+    },
+    conLoyalty && {
+      type: "leaf",
+      id: "tarjeta",
+      label: "Mi club",
+      icon: <IconBulb size={18} />,
+      tabs: [
+        { id: "tarjeta", label: "Tarjeta" },
+        { id: "ofertas", label: "Premios" },
+      ],
+    },
+    {
+      type: "leaf",
+      id: "dispositivos",
+      label: "Carteles",
+      icon: <IconWave size={18} />,
+      tabs: [
+        { id: "dispositivos", label: "Piezas" },
+        { id: "escaneos", label: "Toques" },
+      ],
+    },
+  ];
+  return [...entradas.filter((e): e is PortalNavLeaf => e !== false), ...equipo];
 }

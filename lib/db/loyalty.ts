@@ -731,7 +731,7 @@ export async function registrarEventoLoyalty(datos: {
 // ('compra' con puntos a favor) que no se deshizo. Se sigue contando el
 // motivo 'visita' de los datos anteriores, cuando el toque al cartel sumaba solo.
 // El alias de la tabla tiene que ser `mp` (movimientos_puntos).
-const esVisita = () => sql`(mp.motivo = 'visita' OR (mp.motivo = 'compra' AND mp.delta > 0 AND NOT EXISTS (
+export const esVisita = () => sql`(mp.motivo = 'visita' OR (mp.motivo = 'compra' AND mp.delta > 0 AND NOT EXISTS (
   SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer:' || mp.id::text)))`;
 
 // ---------- Métricas para el portal y el panel ----------
