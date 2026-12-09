@@ -675,7 +675,7 @@ export async function accionGuardarLoyalty(fd: FormData): Promise<void> {
   if (tieneLoyalty && walletGoogleConfigurado()) {
     try {
       const comercio = await loyaltyDb.getComercioLoyalty(id);
-      if (comercio) await sincronizarClaseGoogle(comercio);
+      if (comercio) await sincronizarClaseGoogle(comercio, programa.colorMarca);
     } catch (e) {
       console.error("Loyalty: no se pudo sincronizar la clase de Google:", e instanceof Error ? e.message : e);
       query = "?error=google";

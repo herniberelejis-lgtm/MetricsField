@@ -146,13 +146,14 @@ export function urlLogoTarjeta(comercioId: string, tieneLogoPropio: boolean): st
     : `${BASE_PRODUCCION}/wallet/logo-metricsfield.png`;
 }
 
-/** Da de alta (o actualiza) la LoyaltyClass de un comercio — una por
- * comercio, reusada por todas sus membresías. Idempotente: se puede llamar
- * en cada alta de comercio sin duplicar nada. */
-export async function crearClase(comercio: { id: string; nombre: string; logoUrl?: string }): Promise<string> {
-  const { issuerId } = credenciales();
+const COLOR_CLASE_POR_DEFECTO = "#10131a";
+
+/** El cuerpo de la LoyaltyClass. El color de fondo es el que el dueño eligió para su tarjeta
+ * (#rrggbb); si no viene, o no es un color válido, el azul oscuro de siempre. Se exporta para
+ * poder probarlo sin pegarle a Google. */
+export function cuerpoClase(issuerId: string, comercio: { id: string; nombre: string; logoUrl?: string; colorHex?: string }): Record<string, unknown> {
   const classId = `${issuerId}.${comercio.id}`;
-  await crearOActualizar("loyaltyClass", classId, {
+  return {
     id: classId,
     issuerName: comercio.nombre,
     programName: `${comercio.nombre} — Club de beneficios`,
@@ -160,10 +161,19 @@ export async function crearClase(comercio: { id: string; nombre: string; logoUrl
       sourceUri: { uri: comercio.logoUrl ?? LOGO_RESPALDO },
       contentDescription: { defaultValue: { language: "es-AR", value: comercio.nombre } },
     },
-    hexBackgroundColor: "#10131a",
+    hexBackgroundColor: comercio.colorHex && /^#[0-9a-fA-F]{6}$/.test(comercio.colorHex) ? comercio.colorHex.toLowerCase() : COLOR_CLASE_POR_DEFECTO,
     reviewStatus: "UNDER_REVIEW",
-  });
-  return classId;
+  };
+}
+
+/** Da de alta (o actualiza) la LoyaltyClass de un comercio — una por
+ * comercio, reusada por todas sus membresías. Idempotente: se puede llamar
+ * en cada alta de comercio sin duplicar nada. */
+export async function crearClase(comercio: { id: string; nombre: string; logoUrl?: string; colorHex?: string }): Promise<string> {
+  const { issuerId } = credenciales();
+  const cuerpo = cuerpoClase(issuerId, comercio);
+  await crearOActualizar("loyaltyClass", String(cuerpo.id), cuerpo);
+  return String(cuerpo.id);
 }
 
 interface DatosObjeto {
