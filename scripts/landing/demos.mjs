@@ -28,7 +28,7 @@ const ESCENAS = {
   <div class="tel"><div class="tel-pantalla"><div class="pant-google"><span class="g-local">Café Ejemplo</span><span class="g-titulo">¿Cómo fue tu experiencia?</span><div class="g-estrellas">${estrellas(5)}</div><span class="g-texto"></span><span class="g-btn">Publicar</span></div></div></div>
 </div>`,
   "rep-panel": ventana(
-    "Tu panel · Reviews",
+    "Tu panel · Reseñas",
     `<div class="d-kpis">${kpi("Toques al cartel", "148", 148)}${kpi("Reseñas nuevas", "62", 62)}${kpi("Calificación", "4,6", 4.6, 1)}</div>
 <div class="resena-nueva"><div class="r-cab"><b>Laura M.</b><span class="d-est">${estrellas(5)}</span><small>hace 5 minutos</small></div><p>Excelente atención y el café, buenísimo. Volvemos seguro.</p>
 <div class="r-sugerida"><small>Respuesta sugerida</small><p class="tipeo">¡Gracias, Laura! Nos alegra que te haya gustado. Te esperamos pronto.</p></div></div>`,
@@ -86,7 +86,7 @@ const ESCENAS = {
   <span class="qr-txt">Mostralo en el mostrador · sirve una sola vez</span><span class="canjeado">Canjeado ✓</span></div>
 </div></div>`,
   "loy-gana": ventana(
-    "Tu panel · Loyalty",
+    "Tu panel · Club de clientes",
     `<div class="d-kpis">${kpi("Clientes en el club", "286", 286)}${kpi("Vuelven en 60 días", "41%", 41, 0, "%")}${kpi("Visitas por cliente", "3,2", 3.2, 1)}</div>
 <small class="d-sub">Clientes del club que volvieron, por semana</small><div class="bm bm-chica">${[22, 30, 34, 41, 47, 55, 61, 66].map((h) => `<div class="bm-col"><i style="height:${h}%"></i></div>`).join("")}</div>`,
   ),
@@ -141,7 +141,7 @@ export const DEMOS = {
   },
   intel: {
     titulo: "De la duda a un plan concreto.",
-    bajada: "Intel arranca por las preguntas que todo comercio se hace y las convierte en números y en próximos pasos.",
+    bajada: "Las herramientas arrancan por las preguntas que todo comercio se hace y las convierten en números y en próximos pasos.",
     pasos: [
       ["El problema", "mejorar", "Decidir a ojo", "¿Cuántas reseñas necesito? ¿Esta venta me deja plata? ¿Me conviene un club? Sin números, cada respuesta es una intuición.", "int-pregunta"],
       ["Cómo funciona", "dato", "Hacés la cuenta en segundos", "Cargás tus números en la calculadora y la cuenta aparece sola, con la fórmula a la vista para que sepas de dónde sale.", "int-cuenta"],

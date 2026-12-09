@@ -1,5 +1,5 @@
 // Genera el sitio público estático de metricsfield.com dentro de
-// public/landing/: home, una página por vertical, Intel (calculadoras),
+// public/landing/: home, una página por producto, las calculadoras,
 // el índice de guías y una página por guía. Se corre a mano después de
 // tocar plantilla.mjs o guias.mjs, y el resultado se commitea:
 //
@@ -44,12 +44,6 @@ function encabezado(eyebrow, h2, texto = "", foto = "") {
 // las demos y un recorte real del panel. 4:3, en 560 y 960 px.
 const imgSolucion = (nombre, alt, clase) =>
   `<img class="${clase}" src="/landing/assets/img/soluciones/${nombre}-960.webp" srcset="/landing/assets/img/soluciones/${nombre}-560.webp 560w, /landing/assets/img/soluciones/${nombre}-960.webp 960w" sizes="(max-width: 980px) calc(100vw - 32px), 420px" width="960" height="720" alt="${esc(alt)}" loading="lazy" decoding="async">`;
-const FOTO_PRODUCTO = {
-  reputacion: ["reviews", "Panel de Reviews: toques al cartel, reseñas nuevas y una respuesta sugerida"],
-  retail: ["retail", "Retail desarma una venta: comisión, envío, publicidad, impuestos y costo, hasta la ganancia real"],
-  loyalty: ["loyalty", "Tarjeta del club en el celular con los sellos que lleva el cliente"],
-  intel: ["intel", "Calculadora de cuántas reseñas de 5 estrellas faltan para subir la calificación"],
-};
 
 // ---------------------------------------------------------------- piezas
 
@@ -92,162 +86,95 @@ const PIEZAS = [
 ];
 const pesos = (n) => "$" + n.toLocaleString("es-AR");
 
-// Software que se puede sumar al pedido por WhatsApp (no suma al total de
-// piezas: es mensual o una prueba). Lo usan la tienda y las verticales.
-// `reemplaza`: las dos formas de pagar el panel se excluyen en el carrito.
+// Lo que se puede sumar al pedido por WhatsApp (no suma al total de piezas: es
+// mensual o una prueba). Lo usan la tienda y las páginas de producto.
+// El servicio es UNO: reseñas, club de clientes y carta, con el panel integrado.
 const SOFTWARE = {
-  reputacion: { nombre: "Panel de Reviews", detalle: "$25.000/mes + IVA, sin permanencia", precio: "$25.000/mes + IVA", texto: "Toques, reseñas con respuesta sugerida y tu visibilidad en Google.", href: "/reputacion", reemplaza: "reputacion3" },
+  servicio: { nombre: "Servicio MetricsField", detalle: "$35.000/mes + IVA, panel integrado, sin permanencia", precio: "$35.000/mes + IVA", texto: "Reseñas en Google, club de clientes y carta, con un solo panel.", href: "/#como-funciona" },
   retail: { nombre: "Prueba de Retail", detalle: "30 días gratis, sin tarjeta", precio: "30 días gratis", texto: "La ganancia real de cada venta en Mercado Libre.", href: "/retail" },
-  loyalty: { nombre: "Piloto de Loyalty", detalle: "Programa piloto, a coordinar", precio: "Piloto · a coordinar", texto: "Club de beneficios con la tarjeta en Google Wallet.", href: "/loyalty" },
 };
-// Promo: 3 meses del panel por adelantado y una pieza de cada de regalo. No
-// tiene tarjeta propia: aparece dentro de la del panel.
-SOFTWARE.reputacion3 = {
-  nombre: "Panel de Reviews · 3 meses por adelantado",
-  detalle: "$75.000 + IVA por 3 meses · de regalo 1 standee, 1 tarjeta PVC y 1 sticker",
-  reemplaza: "reputacion",
-};
-const PROMO_PANEL = "Pagando 3 meses del panel por adelantado, te regalamos una pieza de cada: standee, tarjeta PVC y sticker.";
 const sumarSoftware = (id, texto = "Sumar a mi pedido", clase = "btn") => {
   const sw = SOFTWARE[id];
-  const reemplaza = sw.reemplaza ? ` data-reemplaza="${SOFTWARE[sw.reemplaza].nombre}"` : "";
-  return `<button class="${clase}" type="button" data-add="${sw.nombre}" data-tipo="servicio" data-detalle="${sw.detalle}" data-price="0"${reemplaza}>${texto}</button>`;
+  return `<button class="${clase}" type="button" data-add="${sw.nombre}" data-tipo="servicio" data-detalle="${sw.detalle}" data-price="0">${texto}</button>`;
 };
 
 function tienda() {
+  const sv = SOFTWARE.servicio;
   return `<section id="tienda"><div class="wrap">${encabezado(
-    "Piezas NFC + QR",
+    "Piezas NFC + QR y el servicio",
     "Elegí dónde empieza el contacto.",
-    "Cada pieza lleva chip NFC y QR impreso, y se paga una vez. El panel de Reviews es aparte: $25.000 por mes + IVA, sin permanencia. " + PROMO_PANEL,
+    "Cada pieza lleva chip NFC y QR impreso, y se paga una vez. El servicio, con el panel integrado, es mensual y sin permanencia.",
   )}<div class="shop-grid" data-revelar>${PIEZAS.map(
     (p) => `<article class="shop-card">${foto(p.foto, `${p.nombre} de MetricsField con NFC y QR`) ?? `<div class="device" aria-hidden="true">${p.dibujo}</div>`}<h3>${p.nombre}</h3><p class="muted">${p.texto}</p><div class="price">${pesos(p.precio)}</div><small>Pago único · IVA no incluido</small><button class="btn dark" type="button" data-add="${p.nombre}" data-price="${p.precio}">Agregar al carrito</button></article>`,
   ).join("")}</div>
-  <p class="tienda-sub">Software · sumalo al mismo pedido</p>
-  <div class="software-grid">${["reputacion", "retail", "loyalty"]
+  <p class="tienda-sub">El servicio · sumalo al mismo pedido</p>
+  <article class="servicio-card"><h3>${sv.nombre}</h3><span class="precio-grande">$35.000<small> /mes + IVA</small></span><p class="muted" style="margin:0">Un solo panel para que te elijan y para que vuelvan. Sin permanencia.</p><ul><li>Reseñas en Google: toques al cartel, reseñas nuevas con respuesta sugerida y tu visibilidad.</li><li>Club de clientes con tarjeta en Google Wallet y seguimiento de quién vuelve (hoy en piloto).</li><li>Carta y links que cambiás cuando quieras, sin reimprimir.</li></ul>${sumarSoftware("servicio", "Sumar el servicio a mi pedido", "btn dark")}<small class="muted">Las cartas con fotos de tus platos son un servicio aparte: <a href="${wa("Hola, quiero consultar por una carta con fotos de mis platos")}" target="_blank" rel="noopener">consultanos por WhatsApp</a>.</small></article>
+  <p class="tienda-sub">Otro producto</p>
+  <div class="software-grid" style="grid-template-columns:minmax(0,520px)">${["retail"]
     .map((id) => {
       const sw = SOFTWARE[id];
-      const promo =
-        id === "reputacion"
-          ? `<p class="promo-sw"><b>Promo:</b> 3 meses por adelantado ($75.000 + IVA) y te regalamos una pieza de cada.</p>${sumarSoftware("reputacion3", "Sumar 3 meses + piezas de regalo")}`
-          : "";
-      return `<article class="software-card"><h3>${sw.nombre}</h3><p>${sw.texto} <a href="${sw.href}">Ver más</a></p><span class="precio-sw">${sw.precio}</span>${sumarSoftware(id, "Sumar a mi pedido", "btn dark")}${promo}</article>`;
+      return `<article class="software-card"><h3>Retail para Mercado Libre</h3><p>${sw.texto} <a href="${sw.href}">Ver más</a></p><span class="precio-sw">${sw.precio}</span>${sumarSoftware(id, "Sumar a mi pedido", "btn dark")}</article>`;
     })
     .join("")}</div></div></section>`;
 }
 
 // ---------------------------------------------------------------- home
 
-// Las cuatro puertas de la home: tarjetas con una vista mínima y animada de
-// cada producto (la animación la dispara sitio.js al entrar en pantalla y
-// se repite al pasar el mouse). Datos de ejemplo, sin cifras de clientes.
+// MetricsField es UNA marca y un panel. Lo que se vende: que te elijan (reseñas
+// en Google) y que vuelvan (club de clientes en Google Wallet), más una carta con
+// links que se cambia sin reimprimir. Retail (Mercado Libre) es un producto aparte.
+// Cada cosa dice en qué estado está: no se promete lo que no existe todavía.
 const barras = (alturas) => `<div class="mini-barras">${alturas.map((h, i) => `<i style="--h:${h}%;--i:${i}"></i>`).join("")}</div>`;
 
+// Las tres puertas de la home: una vista mínima y animada de cada cosa. Datos de ejemplo.
 const PUERTAS = [
   {
     href: "/reputacion",
-    num: "01",
     estado: ["ready", "Disponible"],
-    nombre: "Reviews",
-    texto: "Más reseñas y mejor reputación en Google, con un toque.",
+    nombre: "Reseñas en Google",
+    texto: "Que te elijan: más reseñas y mejor reputación, con un toque.",
     vis: `<div class="vis vis-rep"><div class="rep-top"><b>4,7</b><span class="estrellas">${"<i></i>".repeat(5)}</span></div>${barras([30, 42, 38, 55, 64, 72, 88])}<span class="vis-pie">Reseñas por semana</span></div>`,
   },
   {
-    href: "/retail",
-    num: "02",
-    estado: ["ready", "Prueba gratis"],
-    nombre: "Retail",
-    texto: "La ganancia real de cada venta en Mercado Libre.",
-    vis: `<div class="vis vis-ret">${[
-      ["Precio", 0, 100, "dato"],
-      ["Comisiones", 72, 28, "menos"],
-      ["Costo", 26, 46, "menos"],
-      ["Ganancia", 0, 26, "mas"],
-    ]
-      .map(([t, x, w, c], i) => `<div class="cascada"><span>${t}</span><span class="cascada-barra"><i class="${c}" style="--x:${x}%;--w:${w}%;--i:${i}"></i></span></div>`)
-      .join("")}</div>`,
-  },
-  {
     href: "/loyalty",
-    num: "03",
     estado: ["pilot", "Piloto"],
-    nombre: "Loyalty",
-    texto: "Clientes que vuelven, con la tarjeta en el celular.",
+    nombre: "Club de clientes",
+    texto: "Que vuelvan: su tarjeta en el celular y tu programa a tu medida.",
     vis: `<div class="vis vis-loy"><div class="sellos">${Array.from({ length: 10 }, (_, i) => `<i style="--i:${i}"></i>`).join("")}</div><span class="premio">Beneficio listo</span></div>`,
   },
   {
-    href: "/herramientas",
-    num: "04",
-    estado: ["free", "Gratis, ya"],
-    nombre: "Intel",
-    texto: "Calculadoras y guías para decidir con números.",
-    vis: `<div class="vis vis-int"><span class="vis-pie">Te faltan</span><b class="contador" data-contar="120">120</b><span class="vis-pie">reseñas de 5★ para ver 4,7</span><div class="progreso"><i></i></div></div>`,
-  },
-];
-
-const PRODUCTOS = [
-  {
-    id: "reputacion",
+    href: "#carta",
     estado: ["ready", "Disponible"],
-    h3: "Más clientes hablando bien de vos, donde te buscan.",
-    p: "Un cartel NFC o QR lleva a cada cliente directo a dejar su reseña en Google, el mismo camino para todos. En tu panel ves los toques, las reseñas nuevas con una respuesta sugerida, qué valoran y qué hay que arreglar.",
-    pasos: [["Acercan el celular", "Sin app ni contraseña."], ["Dejan su reseña", "Directo en tu ficha de Google."], ["Vos medís", "Toques, reseñas, vistas y temas."]],
-    kw: ["Reseñas de Google", "Google Maps", "SEO local", "GEO e IA", "Respuestas a reseñas"],
-    ctas: [`<a class="btn dark" href="/reputacion">Conocer Reviews</a>`, ext(wa("Hola, quiero una DEMO de MetricsField Reviews"), "Pedir demo")],
-  },
-  {
-    id: "retail",
-    estado: ["ready", "Prueba gratis 30 días"],
-    h3: "Vendiste en Mercado Libre. Ahora sabé cuánto ganaste.",
-    p: "Conectás tu cuenta de Mercado Libre y ves juntos comisión, envío, publicidad, impuestos y costo del producto, venta por venta y producto por producto. Cuando falta un costo, lo decimos en vez de inventarlo.",
-    pasos: [["Conectás tu cuenta", "Sin compartir tu contraseña."], ["Cargás tus costos", "Una vez, con historial."], ["Ves tu margen real", "Por producto, venta y mes."]],
-    kw: ["Rentabilidad en Mercado Libre", "Margen por producto", "Mercado Ads", "IVA e IIBB", "Precio de venta"],
-    ctas: [`<a class="btn dark" href="/retail">Conocer Retail</a>`, ext(RETAIL_APP, "Pedir la prueba")],
-  },
-  {
-    id: "loyalty",
-    estado: ["pilot", "Buscamos pilotos"],
-    h3: "Que vuelvan. Y saber quiénes son.",
-    p: "Un club de beneficios con la tarjeta en Google Wallet: el cliente se suma con un toque, junta sellos o puntos y canjea en el mostrador. Está en etapa piloto: hoy podés anotarte para probarlo con nosotros.",
-    pasos: [["Un toque", "El cliente se suma al club."], ["Un beneficio", "Tus reglas, claras."], ["Una relación", "Sabés quién vuelve y cada cuánto."]],
-    kw: ["Fidelización de clientes", "Google Wallet", "Clientes recurrentes", "Sistema de puntos", "CRM"],
-    ctas: [`<a class="btn dark" href="/loyalty">Conocer Loyalty</a>`, ext(wa("Hola, quiero ser comercio piloto de Loyalty"), "Quiero ser piloto")],
-  },
-  {
-    id: "intel",
-    estado: ["free", "Gratis, ya disponible"],
-    h3: "Los números que conviene saber antes de decidir.",
-    p: "Intel arranca abierto para todos: calculadoras que responden preguntas concretas y guías escritas para que entiendas el tema aunque nunca nos compres nada. Lo que aprendemos midiendo comercios reales vuelve acá.",
-    pasos: [["Calculás", "Reseñas, margen y valor del cliente."], ["Entendés", "Diez guías, sin vueltas."], ["Decidís", "Con números y no a ojo."]],
-    kw: ["Calculadora de reseñas", "Calculadora Mercado Libre", "Valor del cliente", "Guías"],
-    ctas: [`<a class="btn dark" href="/herramientas">Usar las calculadoras</a>`, `<a class="btn" href="/guias">Leer las guías</a>`],
+    nombre: "Carta y links",
+    texto: "Tu carta y tus links siempre al día, sin reimprimir nada.",
+    vis: `<div class="vis vis-car"><i style="width:82%"></i><i style="width:64%"></i><i style="width:74%"></i><span class="premio">Siempre actualizada</span></div>`,
   },
 ];
 
 const CICLO = [
-  ["Te encuentran", "Aparecés cuando te buscan cerca, en Google, en Maps y en las respuestas de la IA.", "Reviews", "/guias/posicionamiento-en-google-maps"],
-  ["Te eligen", "Las reseñas recientes y bien respondidas convencen a quien todavía no te conoce.", "Reviews", "/guias/como-conseguir-resenas-en-google"],
-  ["Te compran", "Cada venta deja ganancia de verdad, no solo facturación.", "Retail", "/guias/rentabilidad-real-mercado-libre"],
-  ["Vuelven", "Un beneficio claro y la tarjeta en el celular para que la segunda visita llegue antes.", "Loyalty", "/guias/fidelizacion-de-clientes"],
-  ["Te recomiendan", "El cliente fiel cuenta su experiencia y trae al próximo.", "Reviews + Loyalty", "/guias/ciclo-de-vida-del-cliente"],
+  ["Te encuentran", "Aparecés cuando te buscan cerca, en Google, en Maps y en las respuestas de la IA.", "Reseñas", "/guias/posicionamiento-en-google-maps"],
+  ["Te eligen", "Las reseñas recientes y bien respondidas convencen a quien todavía no te conoce.", "Reseñas", "/guias/como-conseguir-resenas-en-google"],
+  ["Vuelven", "Un beneficio claro y la tarjeta en el celular para que la segunda visita llegue antes.", "Club de clientes", "/guias/fidelizacion-de-clientes"],
+  ["Te recomiendan", "El cliente fiel cuenta su experiencia y trae al próximo.", "Reseñas + Club", "/guias/ciclo-de-vida-del-cliente"],
 ];
 
 const FAQ_HOME = [
-  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que convierte lo que pasa en tu negocio en métricas para decidir mejor. Tiene tres soluciones: Reviews (más reseñas en Google con carteles NFC/QR y un panel), Retail (la ganancia real de cada venta en Mercado Libre) y Loyalty (club de beneficios con tarjeta en Google Wallet, en piloto). Además, Intel: calculadoras y guías gratis."],
-  ["¿Mis clientes tienen que instalar una app?", "No. El cartel abre desde el navegador del celular por NFC o QR, y la tarjeta de Loyalty vive en Google Wallet, que ya viene en Android."],
-  ["¿Es seguro para mi ficha de Google?", "Sí. El cartel lleva a todos los clientes al mismo link público de Google para dejar su reseña, sin filtrar por calificación y sin premios a cambio, que es lo que piden las políticas de Google."],
-  ["¿Cómo calcula Retail la ganancia real?", "Reúne lo que Mercado Libre descuenta en cada operación (comisión, envío, publicidad) más impuestos y el costo del producto que cargás. La prueba gratis dura 30 días."],
-  ["¿Loyalty ya se puede contratar?", "Está en etapa piloto: lo estamos probando con pocos comercios antes de abrirlo. Si te interesa, escribinos y te sumamos a la lista."],
-  ["¿Funciona fuera de Córdoba?", "Sí. Retail y las herramientas de Intel funcionan online en todo el país. En Reviews, en Córdoba instalamos y al resto del país enviamos las piezas listas para activar con ayuda por WhatsApp."],
+  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a que los elijan y a que vuelvan. Un sticker o una tarjeta NFC lleva a tus clientes a dejarte una reseña en Google; otra pieza los suma a tu club de clientes en Google Wallet; y tu carta y tus links los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis y, aparte, Retail para vendedores de Mercado Libre."],
+  ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta PVC $10.000 y sticker NFC $15.000, más IVA. El servicio, con el panel integrado, cuesta $35.000 por mes + IVA, sin permanencia. Las cartas con fotos de tus platos son un servicio aparte: consultanos."],
+  ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR, y la tarjeta del club vive en Google Wallet, que ya viene en Android."],
+  ["¿Es seguro para mi ficha de Google?", "Sí. La pieza lleva a todos los clientes al mismo link público de Google para dejar su reseña, sin filtrar por calificación y sin premios a cambio, que es lo que piden las políticas de Google."],
+  ["¿El club de clientes ya se puede contratar?", "Está en etapa piloto: lo estamos probando con pocos comercios antes de abrirlo. Si te interesa, escribinos y te sumamos a la lista."],
+  ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles (los que están cerca del premio, los que hace tiempo no vuelven, los nuevos) y los contactás vos, solo si aceptaron recibir promociones."],
+  ["¿Qué es Retail?", "Un producto aparte, para quienes venden en Mercado Libre: calcula la ganancia real de cada venta, con comisión, envío, publicidad, impuestos y costo. La prueba gratis dura 30 días."],
+  ["¿Funciona fuera de Córdoba?", "Sí. En Córdoba instalamos las piezas y al resto del país te las enviamos listas para activar, con ayuda por WhatsApp. Retail y las calculadoras funcionan online en todo el país."],
 ];
 
-// Primera pantalla: la marca (MetricsField) con su producto estrella
-// (Reviews) en primer plano y cómo funciona en tres pasos, para entenderlo
-// sin leer. Retail, Loyalty e Intel van justo debajo, como "otras
-// soluciones" (ver docs/MANUAL-METRICSFIELD.md, arquitectura de marca).
+// Primera pantalla: la marca, la promesa (que te elijan y que vuelvan) y cómo
+// funciona en tres pasos, para entenderlo sin leer.
 const PASOS = [
-  ["1", "Acercan el celular", "Tocan el cartel o escanean el QR. Sin app."],
-  ["2", "Dejan su reseña en Google", "Se abre tu ficha lista para escribir, igual para todos."],
-  ["3", "Vos lo ves en tu panel", "Cuántos tocaron, qué reseñas llegaron y qué responder."],
+  ["1", "Acercan el celular", "Tocan la pieza o escanean el QR. Sin app."],
+  ["2", "Dejan su reseña o se suman al club", "Una pieza los lleva a tu ficha de Google; la otra, a la tarjeta de tu club."],
+  ["3", "Vos lo ves en un solo panel", "Reseñas, toques, quién vuelve y a quién conviene hablarle."],
 ];
 
 /** La foto del cartel en uso, arriba en la home: es lo primero que se ve
@@ -261,59 +188,72 @@ function fotoHome() {
 
 function home() {
   const cuerpo = `<section class="hero"><div class="wrap">
-  <div class="hero-grid"><div class="hero-main"><div><div class="eyebrow">MetricsField · Medimos lo que pasa en tu negocio para que decidas mejor</div><h1>Más reseñas en Google,<span>con un toque del celular.</span></h1><p class="lead hero-lead">Un cartel con NFC y QR en tu local y un panel con tus métricas: cuántas reseñas llegan, qué dicen y cómo vas contra tu competencia.</p></div>
+  <div class="hero-grid"><div class="hero-main"><div><div class="eyebrow">MetricsField · Para que te elijan y para que vuelvan</div><h1>Que te elijan.<span>Y que vuelvan.</span></h1><p class="lead hero-lead">Un sticker en tu local para que te dejen reseñas en Google, otro para que se sumen a tu club de clientes en el celular, y una carta que cambiás cuando quieras. Todo en un solo panel.</p></div>
   <div><div class="actions">${ext(
     wa("Hola, quiero una DEMO de MetricsField"),
     "Pedí tu demo gratis",
     "btn dark",
   )}<a class="btn" href="#tienda">Ver precios</a></div>
-  <p class="precio-linea">Piezas desde <b>$10.000</b> + IVA, pago único · Panel <b>$25.000/mes</b> + IVA, sin permanencia</p>
+  <p class="precio-linea">Piezas desde <b>$10.000</b> + IVA, pago único · Servicio con el panel integrado <b>$35.000/mes</b> + IVA, sin permanencia</p>
   <ul class="trust"><li>Demo gratis por WhatsApp</li><li>Sin apps para tus clientes</li><li>Hecho en Córdoba, Argentina</li></ul></div></div>
-  <div class="hero-side">${fotoHome()}<p class="lead">Así funciona MetricsField Reviews:</p><ol class="soluciones pasos-hero">${PASOS.map(
+  <div class="hero-side">${fotoHome()}<p class="lead">Así funciona:</p><ol class="soluciones pasos-hero">${PASOS.map(
     ([n, titulo, texto]) =>
       `<li><div class="paso-fila"><span class="sol-icono" aria-hidden="true">${n}</span><span><b>${titulo}</b><small>${texto}</small></span></div></li>`,
   ).join("")}</ol></div></div>
-  <div class="portal-title"><h2>Otras soluciones de MetricsField</h2><p>Para otros problemas del negocio, con la misma marca y el mismo soporte.</p></div>
-  <nav class="switchboard switchboard-otras" aria-label="Otras soluciones">${PUERTAS.filter((p) => p.href !== "/reputacion").map(
+  <div class="portal-title"><h2>Una sola marca, tres cosas para tu local</h2><p>Se contratan juntas o de a una, y se ven en el mismo panel.</p></div>
+  <nav class="switchboard switchboard-otras" aria-label="Qué incluye MetricsField">${PUERTAS.map(
     (p, i) =>
-      `<a class="door" href="${p.href}" data-animar><span class="door-top"><span class="num">0${i + 1}</span><span class="status ${p.estado[0]}">${p.estado[1]}</span></span><div class="vis-caja" aria-hidden="true">${p.vis}</div><div class="door-txt"><p class="door-titulo">${p.nombre}</p><p>${p.texto}</p></div><span class="ir">Entrar <span aria-hidden="true">→</span></span></a>`,
+      `<a class="door" href="${p.href}" data-animar><span class="door-top"><span class="num">0${i + 1}</span><span class="status ${p.estado[0]}">${p.estado[1]}</span></span><div class="vis-caja" aria-hidden="true">${p.vis}</div><div class="door-txt"><p class="door-titulo">${p.nombre}</p><p>${p.texto}</p></div><span class="ir">Ver más <span aria-hidden="true">→</span></span></a>`,
   ).join("")}</nav></div>
   <div class="ticker"><div class="wrap ticker-in">
-    <div class="proof"><b>17%</b><span>de ganancia inflada encontramos en una cuenta real de Mercado Libre</span></div>
-    <div class="proof"><b>1 toque</b><span>para que un cliente deje su reseña</span></div>
+    <div class="proof"><b>1 toque</b><span>para que un cliente deje su reseña o se sume al club</span></div>
     <div class="proof"><b>0 apps</b><span>que tus clientes tengan que descargar</span></div>
-    <div class="proof"><b>10 guías</b><span>gratis sobre reseñas, Maps, SEO, Mercado Libre y fidelización</span></div>
+    <div class="proof"><b>1 panel</b><span>para ver reseñas, clientes que vuelven y tu carta</span></div>
+    <div class="proof"><b>10 guías</b><span>gratis sobre reseñas, Maps, SEO, fidelización y más</span></div>
   </div></div>
 </section>
+<section id="como-funciona"><div class="wrap">${encabezado(
+    "Dos gestos, un solo panel",
+    "Para que te elijan. Para que vuelvan.",
+    "Cada cliente que entra a tu local puede hacer las dos cosas con el celular, y vos lo ves todo junto.",
+  )}<div class="features dos" data-revelar>
+  <article class="feature gesto"><span class="status ready">Disponible</span><h3>Para que te elijan</h3><p>Un sticker, una tarjeta o un standee con NFC y QR lleva a cada cliente directo a dejar su reseña en tu ficha de Google. El mismo camino para todos.</p><ul><li>Cuántos tocaron, a qué hora y qué día.</li><li>Las reseñas nuevas, con una respuesta sugerida.</li><li>Qué valoran y qué hay que arreglar.</li></ul><p><a href="/reputacion">Ver cómo funciona</a></p></article>
+  <article class="feature gesto"><span class="status pilot">Piloto</span><h3>Para que vuelvan</h3><p>Otra pieza lleva al cliente a sumarse a tu club y guardar la tarjeta en Google Wallet. Vos armás tu programa a tu medida y sumás sellos escaneando su tarjeta con el celular.</p><ul><li>Tu premio, tu color, tu logo y tu sello.</li><li>Quién vuelve, cada cuánto y quién está por completar la tarjeta.</li><li>Tu equipo, con su propia cuenta y solo lo que le corresponde.</li></ul><p class="proximamente"><span class="status soon">Próximamente</span> Notificaciones a tus clientes, para avisarles directo desde el panel.</p><p><a href="/loyalty">Ver cómo funciona</a></p></article>
+  </div></div></section>
+<section id="carta" style="padding-top:0"><div class="wrap">${encabezado(
+    "Carta y links",
+    "Tu carta y tus links, siempre al día.",
+    "Una página tuya con lo que el cliente busca: tu carta, tus redes y los botones para escribirte. La personalizás y la cambiás todas las veces que quieras, sin imprimir nada.",
+  )}<div class="features" data-revelar>
+  <div class="feature"><h3>Tu carta, a tu manera</h3><p>La armás con tu estilo y la modificás cuando quieras: un plato nuevo, un precio que cambió, el menú del día.</p></div>
+  <div class="feature"><h3>Sin reimprimir</h3><p>El QR de la mesa o del cartel es dinámico: siempre abre la versión de hoy. Cambiás la carta y listo, el QR sigue siendo el mismo.</p></div>
+  <div class="feature"><h3>Todos tus links en uno</h3><p>Carta, Instagram, ubicación y WhatsApp en una sola página, para que el cliente encuentre todo con un toque.</p></div></div>
+  <div class="aparte" data-revelar><div><h3>¿Querés una carta con fotos de tus platos?</h3><p>Sacamos las fotos en tu local y armamos la carta con imágenes. Es un servicio aparte, que se coordina según tu local.</p></div><div class="actions">${ext(
+    wa("Hola, quiero consultar por una carta con fotos de mis platos"),
+    "Consultar por la carta con fotos",
+    "btn dark",
+  )}</div></div></div></section>
 <section class="intel" id="intel"><div class="wrap">${encabezado(
-    "Intel · gratis, desde hoy",
+    "Herramientas · gratis, desde hoy",
     "Tres preguntas que conviene contestar con números.",
     "Usalas sin registrarte. Las cuentas están explicadas al lado de cada resultado, y cada una tiene su guía para entender qué hacer después.",
     imgSolucion("panel", "Panel de métricas de MetricsField: toques al cartel por día, por NFC y por QR", "seccion-foto"),
   )}<div class="calcs" data-revelar>${CALCS.resenas}${CALCS.ml}${CALCS.cliente}</div>
   <p class="actualizado"><a href="/herramientas">Ver las calculadoras con la explicación completa</a> · <a href="/guias">Leer las guías</a></p></div></section>
-<section id="productos"><div class="wrap">${encabezado(
-    "Tres productos y una puerta abierta",
-    "Elegí el problema que querés resolver.",
-    "No vendemos una plataforma enorme que tengas que aprender. Empezás por una necesidad concreta y sumás lo demás cuando haga falta.",
-  )}${PRODUCTOS.map(
-    (p, i) => `<article class="product" id="producto-${p.id}" data-revelar><div><div class="product-tag"><span class="product-index">0${i + 1}</span><span class="status ${p.estado[0]}">${p.estado[1]}</span></div>${FOTO_PRODUCTO[p.id] ? imgSolucion(FOTO_PRODUCTO[p.id][0], FOTO_PRODUCTO[p.id][1], "product-foto") : ""}</div><div class="product-body"><h3>${p.h3}</h3><p>${p.p}</p><div class="steps">${p.pasos
-      .map(([b, s]) => `<div class="step"><b>${b}</b><span>${s}</span></div>`)
-      .join("")}</div><div class="actions">${p.ctas.join("")}</div><ul class="kw" aria-label="Temas">${p.kw.map((k) => `<li>${k}</li>`).join("")}</ul></div></article>`,
-  ).join("")}</div></section>
 <section id="ciclo" style="padding-top:0"><div class="wrap">${encabezado(
     "El ciclo completo del cliente",
     "Del primer “cerca de mí” a la recomendación.",
-    "Cada etapa tiene un número que la mide. Nosotros nos ocupamos de que lo veas, en la herramienta que corresponde.",
-  )}<ol class="ciclo" data-revelar>${CICLO.map(
+    "Cada etapa tiene un número que la mide. Nosotros nos ocupamos de que lo veas, en un solo panel.",
+  )}<ol class="ciclo pasos-4" data-revelar>${CICLO.map(
     ([h, p, quien, guia], i) => `<li><span class="paso">Etapa ${i + 1}</span><p class="ciclo-titulo">${h}</p><p>${p}</p><a class="quien" href="${guia}">${quien} · leer la guía</a></li>`,
   ).join("")}</ol></div></section>
+<section id="retail-aparte" style="padding-top:0"><div class="wrap"><div class="aparte" data-revelar><div><span class="status ready">Prueba gratis 30 días</span><h3>Otro producto: Retail, para vendedores de Mercado Libre</h3><p>Vendiste en Mercado Libre. Ahora sabé cuánto ganaste: comisión, envío, publicidad, impuestos y costo del producto, venta por venta.</p></div><div class="actions"><a class="btn dark" href="/retail">Conocer Retail</a>${ext(RETAIL_APP, "Pedir la prueba")}</div></div></div></section>
 <section id="demo" style="padding-top:0"><div class="wrap">${encabezado(
     "Producto, no promesa",
     "Mirá qué decisiones te ayuda a tomar.",
     "Esta demo usa información de ejemplo. Sirve para entender el producto; no representa resultados de un cliente.",
-  )}<div class="demo-shell" data-revelar><div class="demo-top"><div class="tabs" role="tablist" aria-label="Productos de la demo">
-    <button class="tab" type="button" role="tab" aria-selected="true" data-demo="reputacion">Reviews</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="retail">Retail</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="loyalty">Loyalty</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="intel">Intel</button></div><span class="demo-label">Demo · datos de ejemplo</span></div>
+  )}<div class="demo-shell" data-revelar><div class="demo-top"><div class="tabs" role="tablist" aria-label="Qué ves en el panel">
+    <button class="tab" type="button" role="tab" aria-selected="true" data-demo="reputacion">Reseñas</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="loyalty">Club</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="retail">Retail</button><button class="tab" type="button" role="tab" aria-selected="false" data-demo="intel">Herramientas</button></div><span class="demo-label">Demo · datos de ejemplo</span></div>
   <div class="demo-content" aria-live="polite"><div class="demo-copy"><div class="eyebrow" data-demo-kicker>Reseñas y reputación en Google</div><h3 data-demo-title>La opinión aparece mientras todavía importa.</h3><p data-demo-text>Toques al cartel, reseñas nuevas, qué valoran y qué hay que responder hoy.</p></div>
   <div class="metric-grid"><div class="metric"><small data-metric-a-label>Toques al cartel</small><strong data-metric-a>148</strong></div><div class="metric"><small data-metric-b-label>Terminan en reseña</small><strong data-metric-b>62%</strong></div>
   <div class="chart" role="img" aria-label="Gráfico ilustrativo de una semana"><i class="bar" style="height:32%"></i><i class="bar" style="height:47%"></i><i class="bar" style="height:39%"></i><i class="bar" style="height:68%"></i><i class="bar" style="height:82%"></i><i class="bar" style="height:74%"></i><i class="bar" style="height:94%"></i></div></div></div></div></div></section>
@@ -321,25 +261,25 @@ ${tienda()}
 <section id="guias" class="intel"><div class="wrap">${encabezado(
     "Guías",
     "Lo que hay que saber, explicado sin vueltas.",
-    "Reseñas, Google Maps, SEO local, GEO, Mercado Libre, fidelización y gestión de clientes. Escritas para servirte aunque nunca nos compres nada.",
+    "Reseñas, Google Maps, SEO local, GEO, fidelización, Mercado Libre y gestión de clientes. Escritas para servirte aunque nunca nos compres nada.",
   )}<div class="guias-grid" data-revelar>${GUIAS.slice(0, 6).map(tarjetaGuia).join("")}</div>
   <p class="actualizado"><a class="btn dark" href="/guias">Ver las ${GUIAS.length} guías</a></p></div></section>
 <section class="start"><div class="wrap">${encabezado("De la idea al uso", "Empezar es simple.")}<div class="start-grid" data-revelar>
-  <article class="start-item"><span class="num-paso" aria-hidden="true">01</span><h3>Elegís una herramienta</h3><p>Te ayudamos a empezar por la que más impacto tiene hoy en tu negocio.</p></article>
-  <article class="start-item"><span class="num-paso" aria-hidden="true">02</span><h3>La dejamos funcionando</h3><p>En Córdoba instalamos. En el resto del país te llega lista para activar, con ayuda por WhatsApp.</p></article>
+  <article class="start-item"><span class="num-paso" aria-hidden="true">01</span><h3>Elegís tus piezas</h3><p>Te ayudamos a empezar por lo que más impacto tiene hoy en tu local: reseñas, club o las dos.</p></article>
+  <article class="start-item"><span class="num-paso" aria-hidden="true">02</span><h3>Lo dejamos funcionando</h3><p>En Córdoba instalamos. En el resto del país te llega listo para activar, con ayuda por WhatsApp.</p></article>
   <article class="start-item"><span class="num-paso" aria-hidden="true">03</span><h3>Medís y decidís</h3><p>El panel ordena la información y marca el próximo paso.</p></article></div></div></section>
 <section id="faq" style="padding-top:0"><div class="wrap">${encabezado("Preguntas frecuentes", "Una respuesta corta para cada duda.")}${faqHtml(FAQ_HOME)}</div></section>
-<section class="cta"><div class="wrap cta-grid"><h2>Pedí tu demo gratis.</h2><div><p>Escribinos <b>DEMO</b> por WhatsApp y coordinamos para mostrarte, con tu negocio, qué métricas vas a ver y qué decisiones te ayudan a tomar.</p><div class="actions">${ext(
+<section class="cta"><div class="wrap cta-grid"><h2>Pedí tu demo gratis.</h2><div><p>Escribinos <b>DEMO</b> por WhatsApp y coordinamos para mostrarte, con tu negocio, qué vas a ver en el panel y qué decisiones te ayudan a tomar.</p><div class="actions">${ext(
     wa("Hola, quiero una DEMO de MetricsField"),
     "Pedir demo por WhatsApp",
     "btn light",
-  )}<a class="btn" href="#productos">Comparar productos</a></div></div></div></section>`;
+  )}<a class="btn" href="#como-funciona">Ver cómo funciona</a></div></div></div></section>`;
 
   return pagina({
     ruta: "/",
-    titulo: "MetricsField: métricas para comercios | Córdoba, Argentina",
+    titulo: "MetricsField: que te elijan y que vuelvan | Córdoba, Argentina",
     descripcion:
-      "Convertimos reseñas en métricas para tu negocio: más reseñas en Google, ganancia real en Mercado Libre y clientes que vuelven. Córdoba, Argentina.",
+      "Un sticker para que te dejen reseñas en Google, otro para que se sumen a tu club de clientes en Google Wallet, y una carta que cambiás cuando quieras. Todo en un solo panel. Córdoba, Argentina.",
     cuerpo,
     ld: [
       {
@@ -405,19 +345,19 @@ ${v.extra ?? ""}
 const VERTICALES = [
   {
     ruta: "/reputacion",
-    nombre: "Reviews",
+    nombre: "Reseñas en Google",
     demo: "reputacion",
-    nombreLd: "MetricsField Reviews",
-    titulo: "Más reseñas en Google con carteles NFC y QR | MetricsField Reviews",
+    nombreLd: "MetricsField: reseñas en Google",
+    titulo: "Más reseñas en Google con carteles NFC y QR | MetricsField",
     descripcion:
       "Carteles NFC y QR que llevan a tus clientes directo a tu reseña en Google, y un panel con toques, reseñas y respuestas sugeridas. Córdoba y todo el país.",
-    eyebrow: "MetricsField Reviews · reseñas y reputación en Google",
+    eyebrow: "Reseñas en Google · para que te elijan",
     h1: "Más reseñas en Google, con un toque del celular.",
     lead: "Un cartel en el mostrador lleva a cada cliente directo a la ventana de reseña de tu ficha. Vos ves en un panel cuántos lo usaron, qué reseñas llegaron, qué valoran y qué hay que responder hoy.",
-    ctas: [ext(wa("Hola, quiero una DEMO de MetricsField Reviews"), "Pedí tu demo gratis", "btn dark"), `<a class="btn" href="#tienda">Ver piezas y precios</a>`],
+    ctas: [ext(wa("Hola, quiero una DEMO de MetricsField"), "Pedí tu demo gratis", "btn dark"), `<a class="btn" href="#tienda">Ver piezas y precios</a>`],
     // Si hay una foto del cartel en uso (fotos/productos/local.jpg), va esa.
     fotoLocal: "El cartel de MetricsField en el mostrador de un local",
-    captura: { src: "/landing/assets/img/panel-resumen.webp", alt: "Resumen del panel de Reviews con toques, reseñas y calificación", w: 1919, h: 874 },
+    captura: { src: "/landing/assets/img/panel-resumen.webp", alt: "Resumen del panel con toques, reseñas y calificación", w: 1919, h: 874 },
     featuresEyebrow: "Qué incluye",
     featuresH2: "El cartel, el panel y alguien que te ayuda.",
     features: [
@@ -441,12 +381,12 @@ const VERTICALES = [
       ["¿El NFC funciona con iPhone?", "Sí: los iPhone desde el 7 leen NFC sin apps (los más viejos que el XS necesitan abrir el lector desde el centro de control). En Android funciona en la mayoría de los equipos con NFC. Y cada pieza tiene además el QR impreso para cualquier celular."],
       ["¿Es seguro para mi ficha de Google?", "Sí. No compramos reseñas ni pedimos una calificación en particular: el cartel lleva a todos los clientes al mismo link público de Google. Eso es lo que permiten las políticas de Google."],
       ["¿Puedo cambiar a dónde lleva el cartel?", "Sí. El link pasa por nuestros servidores, así que si cambiás de ficha o de sucursal lo actualizamos sin reimprimir nada."],
-      ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta $10.000 y sticker $15.000. El panel cuesta $25.000 por mes + IVA, sin permanencia mínima. Y si pagás 3 meses del panel por adelantado, te regalamos una pieza de cada: standee, tarjeta PVC y sticker."],
+      ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta PVC $10.000 y sticker NFC $15.000, más IVA. El servicio, con el panel integrado, cuesta $35.000 por mes + IVA, sin permanencia mínima."],
       ["¿Qué diferencia hay entre el standee y las tarjetas?", "El standee queda fijo en el mostrador y lo ven todos. Las tarjetas las lleva cada persona del equipo y permiten saber qué reseñas vinieron de quién."],
     ],
     ctaH2: "Que te elijan antes de conocerte.",
     ctaP: "Escribinos y te mostramos el panel con datos de ejemplo. Si te sirve, en una semana lo tenés en tu mostrador.",
-    ctasFinal: [ext(wa("Hola, quiero empezar con MetricsField Reviews"), "Hablar por WhatsApp", "btn light"), `<a class="btn" href="/guias/como-conseguir-resenas-en-google">Leer la guía de reseñas</a>`],
+    ctasFinal: [ext(wa("Hola, quiero empezar con MetricsField"), "Hablar por WhatsApp", "btn light"), `<a class="btn" href="/guias/como-conseguir-resenas-en-google">Leer la guía de reseñas</a>`],
     ldExtra: { serviceType: "Gestión de reseñas de Google para comercios" },
   },
   {
@@ -499,32 +439,32 @@ const VERTICALES = [
   },
   {
     ruta: "/loyalty",
-    nombre: "Loyalty",
+    nombre: "Club de clientes",
     demo: "loyalty",
-    nombreLd: "MetricsField Loyalty",
-    titulo: "Club de clientes con Google Wallet | MetricsField Loyalty",
+    nombreLd: "MetricsField: club de clientes",
+    titulo: "Club de clientes con Google Wallet | MetricsField",
     descripcion:
       "Club de beneficios con tarjeta en Google Wallet: alta con un toque, sellos o puntos, canje en el mostrador y quién vuelve. En etapa piloto en Córdoba.",
-    eyebrow: "Loyalty · piloto",
+    eyebrow: "Club de clientes · piloto · para que vuelvan",
     h1: "Que tus clientes vuelvan, y saber quiénes son.",
-    lead: "Un club de beneficios con la tarjeta en la billetera del celular. El cliente se suma con un toque, junta sellos o puntos y canjea en el mostrador. Vos sabés quién vuelve, cada cuánto y qué beneficio funciona.",
-    ctas: [sumarSoftware("loyalty", "Quiero ser piloto", "btn dark"), `<a class="btn" href="/guias/tarjeta-de-fidelidad-google-wallet">Cómo funciona Wallet</a>`],
+    lead: "Un club de beneficios con la tarjeta en la billetera del celular. El cliente se suma con un toque, junta sellos y canjea en el mostrador. Vos armás el programa a tu medida y sabés quién vuelve, cada cuánto y qué beneficio funciona.",
+    ctas: [ext(wa("Hola, quiero ser comercio piloto del club de clientes de MetricsField"), "Quiero ser piloto", "btn dark"), `<a class="btn" href="/guias/tarjeta-de-fidelidad-google-wallet">Cómo funciona Wallet</a>`],
     featuresEyebrow: "Qué incluye el piloto",
     featuresH2: "Una tarjeta que no se pierde.",
     features: [
       ["Tarjeta en Google Wallet", "Se guarda en la billetera del celular, como una tarjeta de embarque. No hay app para instalar."],
-      ["Alta con consentimiento", "El cliente se suma con un toque al cartel y acepta qué datos comparte. Nada sin permiso."],
-      ["Sellos o puntos", "Vos elegís la regla: cada X visitas un beneficio, o puntos por compra."],
-      ["Canje seguro", "En el mostrador, con un QR de un solo uso: no se puede canjear dos veces con una captura."],
-      ["Misiones", "Beneficios por acciones concretas, como traer a un amigo."],
-      ["Quién vuelve", "Clientes del club, visitas, frecuencia y cuántos canjean."],
+      ["Tu programa a tu medida", "Elegís el premio, cuántos sellos hacen falta, tu color, tu sello y tu logo, y ves cómo queda la tarjeta antes de publicarla."],
+      ["Sellos con un escaneo", "En el mostrador escaneás con el celular el QR de la tarjeta del cliente y le sumás el sello. Cada sello queda a nombre de quien lo cargó."],
+      ["Canje seguro", "El código de canje sirve una sola vez y vence en 15 minutos. Cada operación queda registrada y se puede deshacer el mismo día."],
+      ["Tu equipo, con su cuenta", "Cada persona entra con su cuenta de Google. Los empleados ven solo la caja; las dueñas ven todo."],
+      ["Quién vuelve", "Clientes del club, visitas, cada cuánto vuelven y a quiénes conviene hablarles. Las notificaciones desde el panel son lo que viene."],
     ],
     pasosH2: "Así se suma un cliente.",
     pasos: [
-      ["Toca el cartel", "En el mostrador, como con Reviews."],
-      ["Se suma al club", "Con su consentimiento, en segundos."],
-      ["Guarda la tarjeta", "Un botón y queda en Google Wallet."],
-      ["Vuelve y canjea", "Muestra el QR y vos lo validás."],
+      ["Toca la pieza", "El sticker o la tarjeta del mostrador abre la tarjeta del club."],
+      ["Se suma y la guarda", "Con su consentimiento, y un botón la deja en Google Wallet."],
+      ["Vuelve y muestra su QR", "En el mostrador lo escaneás y le sumás el sello."],
+      ["Canjea su premio", "Con un código de un solo uso que validás vos."],
     ],
     extra: `<section class="intel"><div class="wrap">${encabezado(
       "Antes de empezar",
@@ -536,11 +476,12 @@ const VERTICALES = [
       ["¿Ya se puede contratar?", "Todavía no como producto terminado: estamos haciendo un piloto con pocos comercios para ajustar el producto con uso real. Si te interesa, escribinos y te sumamos."],
       ["¿Funciona con iPhone?", "La tarjeta del piloto es de Google Wallet, que viene en Android. En iPhone el cliente puede usar el club desde el navegador mientras sumamos Apple Wallet."],
       ["¿Qué datos de mis clientes se guardan?", "Solo los que el cliente acepta compartir al sumarse, y para lo que se le explicó. Los usás para tu club, no se venden ni se comparten."],
-      ["¿Es lo mismo que pedir reseñas a cambio de un premio?", "No. Loyalty premia visitas y compras. Las reseñas de Google no se premian, porque las políticas de Google lo prohíben."],
+      ["¿Es lo mismo que pedir reseñas a cambio de un premio?", "No. El club premia visitas y compras. Las reseñas de Google no se premian, porque las políticas de Google lo prohíben."],
+      ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles y los contactás vos, solo si aceptaron recibir promociones."],
     ],
     ctaH2: "La segunda visita es la que hace un cliente.",
     ctaP: "Buscamos comercios de Córdoba que quieran probar el club con nosotros y ayudarnos a mejorarlo.",
-    ctasFinal: [ext(wa("Hola, quiero ser comercio piloto de Loyalty"), "Quiero ser piloto", "btn light"), `<a class="btn" href="/guias/fidelizacion-de-clientes">Leer la guía</a>`],
+    ctasFinal: [ext(wa("Hola, quiero ser comercio piloto del club de clientes de MetricsField"), "Quiero ser piloto", "btn light"), `<a class="btn" href="/guias/fidelizacion-de-clientes">Leer la guía</a>`],
     ldExtra: { serviceType: "Programa de fidelización de clientes con Google Wallet" },
   },
 ];
@@ -548,14 +489,14 @@ const VERTICALES = [
 // ---------------------------------------------------------------- herramientas
 
 function herramientas() {
-  const m = migas([["/", "Inicio"], ["/herramientas", "Intel · calculadoras"]]);
+  const m = migas([["/", "Inicio"], ["/herramientas", "Calculadoras"]]);
   const bloques = [
     [CALCS.resenas, "Cómo se calcula", `<p>Google muestra el promedio de todas las reseñas redondeado a un decimal. Si hoy tenés un promedio <em>r</em> con <em>n</em> reseñas y querés llegar a un mínimo <em>m</em> (para ver 4,7 alcanza con 4,65), las reseñas de 5★ seguidas que hacen falta son <strong>n × (m − r) ÷ (5 − m)</strong>, redondeado hacia arriba.</p><p>Una reseña de 1★ baja el promedio tanto como suben <strong>(r − 1) ÷ (5 − r)</strong> reseñas de 5★: con un 4,5 hacen falta 7 para compensarla. Por eso responder bien y resolver la queja vale tanto como pedir reseñas.</p>`, "como-conseguir-resenas-en-google"],
     [CALCS.ml, "Cómo se calcula", `<p>Ganancia = precio − costo − (comisión × precio) − cargo fijo − envío a tu cargo − publicidad por venta − (impuestos × precio).</p><p>La comisión depende de la categoría y del tipo de publicación, y el cargo fijo aplica a los productos más baratos: usá los valores que figuran en el detalle de tu venta. Si sos Responsable Inscripto, sumá en impuestos el IVA que no recuperás y los Ingresos Brutos.</p>`, "rentabilidad-real-mercado-libre"],
     [CALCS.cliente, "Cómo se calcula", `<p>Valor de un cliente = ticket promedio × margen × visitas por mes × meses que sigue viniendo. Es la ganancia que deja, no lo que factura.</p><p>La segunda parte responde cuánto suma lograr que vuelva un 10% más de tus clientes nuevos de cada mes. Sirve para decidir cuánto podés invertir en un beneficio sin perder plata.</p>`, "fidelizacion-de-clientes"],
   ];
   const cuerpo = `${m.html}
-<header class="pagina-hero wrap"><div class="eyebrow">Intel · gratis, sin registrarte</div><h1>Calculadoras para decidir con números.</h1><p class="lead">Tres preguntas que todo comercio y vendedor se hace, con la cuenta a la vista. Cambiá los valores y el resultado se actualiza solo.</p></header>
+<header class="pagina-hero wrap"><div class="eyebrow">Herramientas · gratis, sin registrarte</div><h1>Calculadoras para decidir con números.</h1><p class="lead">Tres preguntas que todo comercio y vendedor se hace, con la cuenta a la vista. Cambiá los valores y el resultado se actualiza solo.</p></header>
 <h2 class="sr-only">Las tres calculadoras</h2>
 ${bloques
   .map(
@@ -569,7 +510,7 @@ ${demoHtml("intel", encabezado)}
   return pagina({
     ruta: "/herramientas",
     scripts: SCRIPTS_DEMO,
-    titulo: "Calculadoras gratis de reseñas, ventas y clientes | MetricsField Intel",
+    titulo: "Calculadoras gratis de reseñas, ventas y clientes | MetricsField",
     descripcion:
       "Calculá cuántas reseñas de 5★ te faltan, cuánto ganás de verdad por venta en Mercado Libre y cuánto vale un cliente que vuelve. Gratis y sin registrarte.",
     cuerpo,

@@ -191,11 +191,10 @@ Lista vigente (landing, sin IVA):
 
 | Ítem | Precio |
 |---|---|
-| Panel (suscripción) | **$25.000/mes + IVA**, sin permanencia |
+| Servicio MetricsField (reseñas + club + carta, con el panel integrado) | **$35.000/mes + IVA**, sin permanencia |
 | Standee | $25.000 + IVA, pago único |
 | Tarjeta PVC | $10.000 + IVA, pago único |
 | Sticker NFC | $15.000 + IVA, pago único |
-| **Promo** | 3 meses de panel por adelantado ($75.000 + IVA) **y regalamos una pieza de cada** (standee, tarjeta y sticker) |
 
 - Las piezas son **del comercio** (no es alquiler).
 - Los pedidos de la landing llegan por **WhatsApp** (el carrito arma el
@@ -544,20 +543,16 @@ reseña. **Todo depende de que Google apruebe la Reviews API.**
 
 - **MetricsField** es la marca (confianza, promesa común): *"Medimos lo que
   pasa en tu negocio para que decidas mejor."*
-- Cada producto se nombra **MetricsField + nombre** y resuelve un dolor:
-
-| Producto | El dolor, en palabras del dueño |
-|---|---|
-| **MetricsField Reviews** | "Mis clientes salen contentos pero no dejan reseñas, y en Google gana el de enfrente." |
-| **MetricsField Retail** | "Vendo en Mercado Libre y no sé cuánto gano de verdad." |
-| **MetricsField Loyalty** | "No sé quién vuelve ni cómo hacer que vuelva." |
-| **MetricsField Intel** | "Decido a ojo." (calculadoras y guías gratis) |
-
-- **Frase de una línea:** *"Un cartel que tus clientes tocan con el celular
-  para dejarte una reseña en Google, y un panel para ver cuántas llegan y qué
-  dicen."*
-- **Hoy lidera Reviews** (es lo que vende). Retail y Loyalty se muestran como
-  "también hacemos" hasta tener clientes y casos; ahí suben de nivel.
+- **Una sola marca: MetricsField.** Ya no se habla de "Reviews" ni "Loyalty"
+  como productos separados: el servicio suma que **te elijan** (sticker para
+  reseñas en Google), que **vuelvan** (sticker para el club en Google Wallet) y
+  una **carta con links** que se cambia sin reimprimir (QR dinámico).
+- **Retail** (Mercado Libre) queda como **producto aparte**, fuera de la historia
+  principal.
+- **Cartas con fotos de los platos:** servicio aparte, se consulta por WhatsApp.
+- **Estados honestos en la landing:** reseñas y carta "Disponible", club "Piloto",
+  notificaciones a clientes "Próximamente" (hoy el dueño avisa en persona).
+- **Frase de una línea:** *"Que te elijan. Y que vuelvan."*
 
 ### Qué link usar en cada canal
 
