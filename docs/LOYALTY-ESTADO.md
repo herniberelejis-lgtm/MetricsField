@@ -506,3 +506,23 @@ entregar el premio el saldo baja y vuelve sola al color de la marca.
 La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
 repitas la condición en otro lado.
 
+## La Caja dividida en dos: sellar y canjear (diciembre 2026)
+
+Antes había un solo escáner: al leer el QR del socio salían los botones de sumar sellos y, más abajo, el premio.
+Así el canje no se encontraba. Ahora son **dos pantallas y dos escáneres**, cada una con su botón:
+
+- **Sellar una compra** (azul): escáner o búsqueda; suma 1 o 2 sellos y confirma misiones. Si el socio ya puede
+  cobrar un premio, avisa que lo entregue desde "Canjear un premio".
+- **Canjear un premio** (verde): escáner o búsqueda; muestra solo el premio, con el aviso de si es el primero o si
+  ya canjeó otros, y pide confirmación. Si todavía no le alcanza, dice cuántos sellos tiene. El código de 6 letras
+  sigue estando, plegado dentro de la misma pantalla.
+- **Arriba del portal** hay dos botones, "Sellar" y "Canjear premio" (en el celular, dos botones flotantes). Cada
+  uno abre la Caja y activa solo el escáner que corresponde: un pedido de escaneo lo toma un único escáner.
+
+Quién hace qué sigue igual: solo el personal identificado con Google, a su nombre, con los mismos topes.
+
+**Sobre separar en "dos bases de datos":** ya están separados los registros (los sellos en `movimientos_puntos`, los
+premios entregados en `canjes`, cada uno con su pantalla: "Compras de hoy" y "Premios entregados"). Dos **bases**
+distintas no: entregar un premio tiene que mirar el saldo y descontarlo en una sola operación; con dos bases no se
+puede garantizar, y alguien podría cobrar el mismo saldo dos veces (justo la trampa que se quiere evitar).
+
