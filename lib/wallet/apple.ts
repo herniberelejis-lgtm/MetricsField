@@ -48,6 +48,8 @@ export interface DatosPaseApple {
     premio?: string;
   };
   tira?: boolean;
+  /** Con logo propio del local no se escribe el nombre al lado: el logo ya lo dice. */
+  sinTextoLogo?: boolean;
 }
 
 /** icon.png (mínimo obligatorio por la spec de Apple) y opcionalmente
@@ -136,7 +138,7 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
     passTypeIdentifier: passTypeId,
     serialNumber: datos.serialNumber,
     organizationName: datos.nombreComercio,
-    logoText: datos.nombreComercio,
+    ...(datos.sinTextoLogo ? {} : { logoText: datos.nombreComercio }),
     backgroundColor: rgbDe(datos.colorMarca),
     foregroundColor: letraSobre(datos.colorMarca),
     labelColor: letraSobre(datos.colorMarca),

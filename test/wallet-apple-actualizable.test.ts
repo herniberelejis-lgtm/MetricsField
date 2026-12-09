@@ -56,6 +56,12 @@ describe("construirPassJson", () => {
     expect(j.storeCard.secondaryFields).toBeUndefined();
   });
 
+  it("con logo propio no repite el nombre al lado; sin logo lo escribe", () => {
+    expect(construirPassJson({ ...datos, sinTextoLogo: true }).logoText).toBeUndefined();
+    expect(construirPassJson({ ...datos, sinTextoLogo: false }).logoText).toBe("La Gran Feria");
+    expect(construirPassJson(datos).logoText).toBe("La Gran Feria");
+  });
+
   it("modo puntos muestra el saldo", () => {
     const j = construirPassJson({ ...datos, sellos: { modo: "puntos", conseguidos: 0, meta: 0, mensaje: "Sumá puntos en cada visita" } }) as { storeCard: Record<string, any[]> };
     expect(j.storeCard.headerFields[0]).toMatchObject({ label: "PUNTOS", value: "3" });

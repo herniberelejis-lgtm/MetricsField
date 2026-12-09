@@ -17,7 +17,7 @@ import { tiraPng } from "@/lib/wallet/tira";
 // celular el pase actualizado. Mismo código para los dos, así lo que el
 // cliente descarga y lo que se actualiza solo nunca difieren.
 
-async function assets(comercioId: string): Promise<Record<string, Buffer>> {
+async function assets(comercioId: string): Promise<{ archivos: Record<string, Buffer>; conLogo: boolean }> {
   const base = await readFile(path.join(process.cwd(), "public", "wallet", "logo-metricsfield.png"));
   const logoComercio = await getLogoComercio(comercioId).catch(() => null);
   const fuenteLogo = logoComercio ? Buffer.from(logoComercio.datos) : base;
@@ -25,11 +25,14 @@ async function assets(comercioId: string): Promise<Record<string, Buffer>> {
   const logo = (w: number, h: number) =>
     sharp(fuenteLogo, { limitInputPixels: 4096 * 4096 }).resize(w, h, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
   return {
-    "icon.png": await cuadrado(29),
-    "icon@2x.png": await cuadrado(58),
-    "icon@3x.png": await cuadrado(87),
-    "logo.png": await logo(160, 50),
-    "logo@2x.png": await logo(320, 100),
+    conLogo: Boolean(logoComercio),
+    archivos: {
+      "icon.png": await cuadrado(29),
+      "icon@2x.png": await cuadrado(58),
+      "icon@3x.png": await cuadrado(87),
+      "logo.png": await logo(160, 50),
+      "logo@2x.png": await logo(320, 100),
+    },
   };
 }
 
@@ -58,7 +61,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   const persona = await getClienteFinal(membresia.clienteFinalId);
   if (!ctx || !persona) return null;
 
-  const [saldo, beneficios, origen, base] = await Promise.all([
+  const [saldo, beneficios, origen, imagenes] = await Promise.all([
     calcularSaldo(membresia.id),
     getBeneficios(membresia.comercioId, true),
     origenLoyalty(),
@@ -69,7 +72,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
 
   // La tira solo tiene sentido con casilleros. Si no se puede dibujar, el pase
   // sale igual, con el formato de siempre.
-  const archivos = { ...base };
+  const archivos = { ...imagenes.archivos };
   let conTira = false;
   if (estado.modo === "sellos") {
     try {
@@ -95,6 +98,8 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       ...(urlServicio ? { urlServicio, tokenAutenticacion: tokenPaseApple(membresia.id) } : {}),
       sellos: { modo: estado.modo, conseguidos: estado.conseguidos, meta: estado.meta, mensaje: mensajeDeProgreso(estado, saldo, premio?.costoPuntos ?? null), premio: premio?.nombre },
       tira: conTira,
+      // Si el local subió su logo, ya trae el nombre: repetirlo al lado se corta ("La…").
+      sinTextoLogo: imagenes.conLogo,
     },
     archivos,
   );
