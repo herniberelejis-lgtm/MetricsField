@@ -19,6 +19,10 @@ import {
   eliminarCompetidor,
   guardarLogoComercio,
   eliminarLogoComercio,
+  registrarAuditoria,
+  sumarMiembroEquipo,
+  cambiarRolMiembroEquipo,
+  quitarMiembroEquipo,
   type TapsPorHora,
 } from "@/lib/db";
 import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
@@ -51,7 +55,8 @@ import {
   validarCanje,
 } from "@/lib/db/loyalty";
 import { emailSesionPortal, portalRequiereLoginGoogle, rolSesionPortal } from "@/lib/portal-auth";
-import { rolAlcanza, type RolPortal } from "@/lib/portal-roles";
+import { rolAlcanza, rolPortalValido, type RolPortal } from "@/lib/portal-roles";
+import { emailMiembroValido, nombreMiembroLimpio } from "@/lib/portal-equipo";
 import { leerCodigoSocio } from "@/lib/loyalty-firma";
 import {
   MAX_RESULTADOS_BUSQUEDA,
@@ -802,6 +807,69 @@ export async function accionConsultarCanjePortal(codigo: string, comercioId: str
       return { ok: false, error: r.error };
     }
     return r;
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+
+// ---------- Equipo: la dueña administra las cuentas de su portal ----------
+// Solo una dueña o un dueño identificado con su cuenta de Google (nunca el código solo, ni un
+// empleado). Las cuentas viven en la CUENTA RAÍZ, aunque se opere desde una sucursal. Cada cambio
+// queda en la auditoría con el mail de quien lo hizo. Las reglas (última dueña, uno mismo, tope)
+// están en lib/portal-equipo.ts y se aplican dentro de una transacción con candado.
+
+async function autorizarEquipo(codigo: string, comercioId: string): Promise<{ cuentaId: string; actor: string }> {
+  await comercioAutorizado(String(codigo), String(comercioId), "escritura", { rol: "dueno", identificado: true });
+  const cuenta = await getClientePorCodigo(String(codigo));
+  const actor = (await emailSesionPortal())?.trim().toLowerCase();
+  if (!cuenta || !actor) throw new Error("Iniciá sesión con Google para administrar el equipo.");
+  if (!(await permitir(`portal-equipo:${cuenta.id}`, 30, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+  return { cuentaId: cuenta.id, actor };
+}
+
+export async function accionAgregarMiembroPortal(codigo: string, comercioId: string, email: string, nombre: string, rol: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Revisá el mail: tiene que ser la cuenta de Google de la persona, por ejemplo nombre@gmail.com." };
+    const rolValido: RolPortal = rolPortalValido(rol);
+    const r = await sumarMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail, nombre: nombreMiembroLimpio(nombre), rol: rolValido });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_agregar", `${cuentaId}: ${mail} (${rolValido})`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: `${mail} ya puede entrar con su cuenta de Google.` };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionCambiarRolMiembroPortal(codigo: string, comercioId: string, email: string, rol: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Cuenta inválida." };
+    const rolValido: RolPortal = rolPortalValido(rol);
+    const r = await cambiarRolMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail, rol: rolValido });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_cambiar_rol", `${cuentaId}: ${mail} → ${rolValido}`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: rolValido === "dueno" ? `${mail} ahora es dueña o dueño: ve todo.` : `${mail} ahora es empleado: solo ve la Caja.` };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionQuitarMiembroPortal(codigo: string, comercioId: string, email: string): Promise<ResultadoPanel> {
+  try {
+    const { cuentaId, actor } = await autorizarEquipo(codigo, comercioId);
+    const mail = emailMiembroValido(email);
+    if (!mail) return { ok: false, error: "Cuenta inválida." };
+    const r = await quitarMiembroEquipo({ comercioId: cuentaId, actorEmail: actor, email: mail });
+    if (!r.ok) return r;
+    await registrarAuditoria(actor, "portal_equipo_quitar", `${cuentaId}: ${mail}`);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: `${mail} ya no puede entrar al portal.` };
   } catch (e) {
     return errorPanel(e);
   }

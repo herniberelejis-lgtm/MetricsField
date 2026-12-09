@@ -411,8 +411,14 @@ pantalla avisa; validar canjes sigue andando.
 - **Dueña/dueño** ve todo (reseñas, Google, carteles, base de clientes, premios, tarjeta y Caja).
 - **Empleado** solo ve la Caja. No recibe la base de clientes ni los teléfonos, no cambia carteles ni premios,
   y solo deshace lo que cargó él.
-- Hoy las cuentas y su rol las carga el equipo desde `/admin/clientes/<id>` (sección del login de Google del
-  portal). Que la dueña administre a su propio equipo queda para la próxima etapa.
+- **La dueña administra su propio equipo** desde la pestaña **Equipo** del portal: suma cuentas de Google
+  con su rol, pasa a alguien de empleado a dueña/o y viceversa, y quita cuentas (con confirmación). La
+  primera cuenta de cada local la sigue cargando el equipo de MetricsField desde `/admin/clientes/<id>`:
+  un portal sin cuentas abre solo con el código, y si ahí se pudiera sumar gente, cualquiera con el código
+  se agregaría como dueño.
+- Reglas del equipo: tiene que quedar al menos una dueña o un dueño; nadie se quita a sí mismo ni se cambia
+  su propio rol (lo hace otra dueña); tope de 15 cuentas; cada cambio queda en la auditoría con el mail de
+  quien lo hizo. Quien se quita deja de entrar en el acto, aunque conserve la cookie.
 - Sin la 021 el portal sigue andando: todos los que ya estaban en la lista son dueños, y cargar un empleado
   avisa que falta correr la migración.
 

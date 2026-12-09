@@ -446,6 +446,61 @@ registrar("cuenta de Google ajena", "escanear una tarjeta", "denegado", `nombre 
 const rechazados = Number((await uno(sql`SELECT count(*)::int AS n FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'escaneo_rechazado'`)).n);
 registrar("A", "los escaneos rechazados quedan registrados", "al menos 2", `eventos = ${rechazados}`, rechazados >= 2);
 
+// Equipo del portal: solo la dueña, identificada con Google, administra las cuentas.
+const miembrosA = async () => (await sql`SELECT email, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' ORDER BY email`).map((r) => `${r.email}:${r.rol}`);
+const antesEquipo = (await miembrosA()).join(",");
+const NUEVO = "nuevo-empleado@ejemplo.test";
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "sumar una cuenta al equipo", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"]);
+registrar("A con cuentas, sin sesión", "sumar una cuenta con solo el código del portal", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Nuevo", "empleado"], { cookie: cookiePortal("intruso@ejemplo.test") });
+registrar("cuenta de Google ajena", "sumar una cuenta al equipo", "denegado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", "<script>@x.com", "X", "empleado"], { cookie: cookieDuenaA });
+registrar("dueña de A", "sumar un mail con caracteres raros", "rechazado", `equipo igual = ${(await miembrosA()).join(",") === antesEquipo}`, (await miembrosA()).join(",") === antesEquipo);
+
+const entradasAntes = Number((await uno(sql`SELECT count(*)::int AS n FROM auditoria WHERE accion = 'portal_equipo_agregar' AND admin_email = ${DUENA_A} AND detalle LIKE ${"%" + NUEVO + "%"}`)).n);
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO.toUpperCase(), "Nuevo\u0000 Nombre", "empleado"], { cookie: cookieDuenaA });
+const nuevoFila = await uno(sql`SELECT email, nombre, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`);
+registrar("dueña de A", "sumar un empleado (control positivo)", "queda en minúsculas, sin caracteres de control y como empleado",
+  `fila = ${JSON.stringify(nuevoFila)}`, nuevoFila.rol === "empleado" && nuevoFila.nombre === "Nuevo Nombre");
+// Quién recibe la lista del equipo: la cuenta recién sumada solo existe en esa lista (no en la Caja).
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieDuenaA } });
+const paginaDuena = await r.text();
+registrar("dueña de A", "abrir el portal (control positivo del equipo)", "recibe la lista del equipo", `la recibe = ${paginaDuena.includes(NUEVO)}`, paginaDuena.includes(NUEVO));
+r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieEmpleadoA } });
+const paginaEmpleado = await r.text();
+registrar("empleado de A", "abrir el portal", "no recibe la lista del equipo", `la recibe = ${paginaEmpleado.includes(NUEVO)}`, !paginaEmpleado.includes(NUEVO));
+const entradasAuditoria = async () => Number((await uno(sql`SELECT count(*)::int AS n FROM auditoria WHERE accion = 'portal_equipo_agregar' AND admin_email = ${DUENA_A} AND detalle LIKE ${"%" + NUEVO + "%"}`)).n);
+// El CI corre los dos modos seguidos sobre la misma base: se cuenta lo que suma ESTA corrida, no el total.
+registrar("dueña de A", "sumar a alguien queda en la auditoría con su mail", "una entrada más que antes", `entradas = ${await entradasAuditoria()} (antes ${entradasAntes})`,
+  (await entradasAuditoria()) === entradasAntes + 1);
+
+await accionArgs("accionAgregarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "Otra vez", "dueno"], { cookie: cookieDuenaA });
+registrar("dueña de A", "sumar dos veces la misma cuenta (para subirle el rol por la puerta de atrás)", "rechazado; sigue como empleado",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "empleado");
+
+await accionArgs("accionCambiarRolMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "dueno"], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "subirse o subirle el rol a alguien a dueño", "denegado",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "empleado");
+await accionArgs("accionCambiarRolMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO, "dueno"], { cookie: cookieDuenaA });
+registrar("dueña de A", "pasar a un empleado a dueño (control positivo)", "permitido",
+  `rol = ${(await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol}`,
+  (await uno(sql`SELECT rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' AND email = ${NUEVO}`)).rol === "dueno");
+
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", DUENA_A], { cookie: cookieDuenaA });
+registrar("dueña de A", "quitarse a sí misma", "rechazado", `sigue = ${(await miembrosA()).some((m) => m.startsWith(DUENA_A))}`, (await miembrosA()).some((m) => m.startsWith(DUENA_A)));
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "quitar a alguien del equipo", "denegado", `sigue = ${(await miembrosA()).some((m) => m.startsWith(NUEVO))}`, (await miembrosA()).some((m) => m.startsWith(NUEVO)));
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "resto-nueva-cordoba", NUEVO], { cookie: cookieDuenaA });
+registrar("dueña de A", "tocar el equipo del local B con el código de A", "denegado", `equipo de B = ${Number((await uno(sql`SELECT count(*)::int AS n FROM portal_usuarios WHERE comercio_id = 'resto-nueva-cordoba'`)).n)}`,
+  Number((await uno(sql`SELECT count(*)::int AS n FROM portal_usuarios WHERE comercio_id = 'resto-nueva-cordoba'`)).n) === 0);
+await accionArgs("accionQuitarMiembroPortal", ["e2e-bg7k2m4p", "barberia-guemes", NUEVO], { cookie: cookieDuenaA });
+registrar("dueña de A", "quitar a una cuenta del equipo (control positivo)", "permitido", `sigue = ${(await miembrosA()).some((m) => m.startsWith(NUEVO))}`, !(await miembrosA()).some((m) => m.startsWith(NUEVO)));
+
 // Un empleado deshace lo suyo, no lo de otra persona.
 await accionArgs("accionDeshacerPortal", ["e2e-bg7k2m4p", "barberia-guemes", Number(movDuena.id)], { cookie: cookieEmpleadoA });
 registrar("empleado de A", "deshacer un sello que cargó la dueña", "denegado", `saldo Z = ${await saldoDe("mem-z-a")}`,
