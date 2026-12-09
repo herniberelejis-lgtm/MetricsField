@@ -104,12 +104,15 @@ export function construirNav({
   resenasPendientes,
   conLoyalty = false,
   conResenas = true,
+  conPagina = false,
 }: {
   resenasPendientes: number;
   /** Solo si el local tiene el club de beneficios (Loyalty) activo. */
   conLoyalty?: boolean;
   /** Falso solo para quien contrató únicamente el club. */
   conResenas?: boolean;
+  /** Si el local tiene contratado Connect. */
+  conPagina?: boolean;
 }): PortalNavEntry[] {
   // Equipo: lo ve solo la dueña o el dueño con login de Google (la página decide si arma el panel).
   const equipo: PortalNavEntry[] = [{ type: "leaf", id: "equipo", label: "Equipo", icon: <IconUsers size={18} /> }];
@@ -123,8 +126,8 @@ export function construirNav({
       </span>
     ) : undefined;
 
-  // Sin club: el menú de siempre, sin ningún cambio para quien tiene solo reseñas.
-  if (!conLoyalty) {
+  // Sin club ni página: el menú de siempre, sin ningún cambio para quien tiene solo reseñas.
+  if (!conLoyalty && !conPagina) {
     return [
       { type: "leaf", id: "resumen", label: "Resumen", icon: <IconGrid size={18} /> },
       { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={18} /> },
@@ -146,57 +149,70 @@ export function construirNav({
     ];
   }
 
-  // Con club: Inicio junto, el club (lo del mostrador y los clientes) y, si lo tiene, las reseñas.
+  // Con club o página: Inicio junto, el club (lo del mostrador y los clientes), el menú y los links y,
+  // si lo tiene, las reseñas.
   const inicio: PortalNavEntry = { type: "leaf", id: "inicio", label: "Inicio", icon: <IconGrid size={18} /> };
-  const club: PortalNavEntry = {
-    type: "group",
-    id: "club",
-    label: "Club de clientes",
-    icon: <IconUsers size={18} />,
-    items: [
-      { type: "leaf", id: "caja", label: "Caja", icon: <IconGrid size={16} /> },
-      { type: "leaf", id: "clientes", label: "Clientes", icon: <IconUsers size={16} /> },
-      { type: "leaf", id: "ofertas", label: "Ofertas", icon: <IconBulb size={16} /> },
-      { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={16} /> },
-      { type: "leaf", id: "seguimiento", label: "Seguimiento", icon: <IconActivity size={16} /> },
-    ],
-  };
-  if (!conResenas) {
-    return [
-      inicio,
-      club,
-      {
-        type: "group",
-        id: "carteles",
-        label: "Carteles y chips",
-        icon: <IconBuilding size={18} />,
-        items: [
-          { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
-          { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
-        ],
-      },
-      ...equipo,
-    ];
-  }
-  return [
-    inicio,
-    club,
-    {
-      type: "group",
-      id: "resenas-google",
-      label: "Reseñas y Google",
-      icon: <IconStarNav size={18} />,
-      items: [
-        { type: "leaf", id: "resumen", label: "Resumen de reseñas", icon: <IconGrid size={16} /> },
-        { type: "leaf", id: "resenas", label: "Reseñas", icon: <IconStarNav size={16} />, badge: badgeResenas },
-        { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={16} /> },
-        { type: "leaf", id: "rating", label: "Calificación en Google", icon: <IconStarNav size={16} /> },
-        { type: "leaf", id: "competidores", label: "Competidores", icon: <IconSearch size={16} /> },
-        { type: "leaf", id: "mes", label: "Resumen del mes", icon: <IconActivity size={16} /> },
-        { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
-        { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
-      ],
-    },
-    ...equipo,
-  ];
+  const club: PortalNavEntry[] = conLoyalty
+    ? [
+        {
+          type: "group",
+          id: "club",
+          label: "Club de clientes",
+          icon: <IconUsers size={18} />,
+          items: [
+            { type: "leaf", id: "caja", label: "Caja", icon: <IconGrid size={16} /> },
+            { type: "leaf", id: "clientes", label: "Clientes", icon: <IconUsers size={16} /> },
+            { type: "leaf", id: "ofertas", label: "Ofertas", icon: <IconBulb size={16} /> },
+            { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={16} /> },
+            { type: "leaf", id: "seguimiento", label: "Seguimiento", icon: <IconActivity size={16} /> },
+          ],
+        },
+      ]
+    : [];
+  const pagina: PortalNavEntry[] = conPagina
+    ? [
+        {
+          type: "group",
+          id: "menu-links",
+          label: "Connect",
+          icon: <IconBuilding size={18} />,
+          items: [
+            { type: "leaf", id: "pagina", label: "Mi página", icon: <IconDevice size={16} /> },
+            { type: "leaf", id: "carta", label: "Carta", icon: <IconBulb size={16} /> },
+          ],
+        },
+      ]
+    : [];
+  const resenasGrupo: PortalNavEntry[] = conResenas
+    ? [
+        {
+          type: "group",
+          id: "resenas-google",
+          label: "Reseñas y Google",
+          icon: <IconStarNav size={18} />,
+          items: [
+            { type: "leaf", id: "resumen", label: "Resumen de reseñas", icon: <IconGrid size={16} /> },
+            { type: "leaf", id: "resenas", label: "Reseñas", icon: <IconStarNav size={16} />, badge: badgeResenas },
+            { type: "leaf", id: "conclusiones", label: "Conclusiones", icon: <IconBulb size={16} /> },
+            { type: "leaf", id: "rating", label: "Calificación en Google", icon: <IconStarNav size={16} /> },
+            { type: "leaf", id: "competidores", label: "Competidores", icon: <IconSearch size={16} /> },
+            { type: "leaf", id: "mes", label: "Resumen del mes", icon: <IconActivity size={16} /> },
+            { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
+            { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
+          ],
+        },
+      ]
+    : [
+        {
+          type: "group",
+          id: "carteles",
+          label: "Carteles y chips",
+          icon: <IconBuilding size={18} />,
+          items: [
+            { type: "leaf", id: "dispositivos", label: "Dispositivos", icon: <IconDevice size={16} /> },
+            { type: "leaf", id: "escaneos", label: "Escaneos", icon: <IconWave size={16} /> },
+          ],
+        },
+      ];
+  return [inicio, ...club, ...pagina, ...resenasGrupo, ...equipo];
 }

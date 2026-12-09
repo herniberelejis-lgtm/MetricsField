@@ -34,6 +34,19 @@ export type ResumenClubInicio = {
   cambios: { visitas: Cambio | null; nuevos: Cambio | null; canjes: Cambio | null };
 };
 
+export type ResumenPaginaInicio = {
+  publicada: boolean;
+  visitasHoy: number;
+  visitas30d: number;
+  clics30d: number;
+  /** Porcentaje ya formateado ("38%") o "—" si todavía no hay visitas. */
+  conClic: string;
+  cambios: { visitas: Cambio | null; clics: Cambio | null };
+  botonTop: { etiqueta: string; n: number } | null;
+  /** Visitas por origen, ya redactadas ("Código QR 12 · Instagram 8"). */
+  origenes: string;
+};
+
 type Accion = { texto: string; href: string; tono: "urgente" | "atencion" | "info" };
 
 const TONO: Record<Accion["tono"], string> = {
@@ -82,10 +95,12 @@ export default function PanelInicio({
   nombreLocal,
   resenas,
   club,
+  pagina,
 }: {
   nombreLocal: string;
   resenas: ResumenResenasInicio | null;
   club: ResumenClubInicio | null;
+  pagina: ResumenPaginaInicio | null;
 }) {
   const acciones: Accion[] = [];
   if (resenas && resenas.pendientes > 0) {
@@ -109,6 +124,9 @@ export default function PanelInicio({
       tono: "info",
     });
   }
+  if (pagina && !pagina.publicada) {
+    acciones.push({ texto: "Tu página de menú y links todavía no está publicada", href: "#pagina", tono: "atencion" });
+  }
   if (club && !club.conCartel) {
     acciones.push({ texto: "Todavía no hay un cartel que lleve al club: armá uno en Tarjeta del club", href: "#tarjeta", tono: "info" });
   }
@@ -121,6 +139,7 @@ export default function PanelInicio({
           { etiqueta: "Socios nuevos", valor: String(club.hoy.nuevos) },
         ]
       : []),
+    ...(pagina ? [{ etiqueta: "Visitas a tu página", valor: String(pagina.visitasHoy) }] : []),
     ...(resenas ? [{ etiqueta: "Reseñas nuevas", valor: resenas.hoy !== null ? String(resenas.hoy) : "—", detalle: resenas.hoy === null ? "Todavía sin dato de hoy" : undefined }] : []),
   ];
 
@@ -186,6 +205,25 @@ export default function PanelInicio({
               },
             ]}
           />
+        </Seccion>
+      )}
+
+      {pagina && (
+        <Seccion titulo="Connect" sub="Tu página pública. Últimos 30 días contra los 30 anteriores." ir={{ href: "#pagina", texto: "Editar mi página" }}>
+          <TiraMetricas
+            etiqueta="Connect"
+            celdas={[
+              { etiqueta: "Visitas a tu página", valor: String(pagina.visitas30d), detalle: <Variacion c={pagina.cambios.visitas} /> },
+              { etiqueta: "Clics en botones", valor: String(pagina.clics30d), detalle: <Variacion c={pagina.cambios.clics} /> },
+              { etiqueta: "Visitas con clic", valor: pagina.conClic, detalle: "Mide interés, no ventas" },
+              {
+                etiqueta: "Botón más elegido",
+                valor: pagina.botonTop ? String(pagina.botonTop.n) : "—",
+                detalle: pagina.botonTop ? pagina.botonTop.etiqueta : "Todavía sin clics",
+              },
+            ]}
+          />
+          {pagina.origenes && <p className="text-xs text-slate-600">Desde dónde llegan: {pagina.origenes}</p>}
         </Seccion>
       )}
 

@@ -25,3 +25,9 @@ export function urlPublicaDeTap(slug: string, fallbackOrigin: string): string {
   const base = (process.env.NEXT_PUBLIC_BASE_URL || fallbackOrigin).replace(/\/+$/, "");
   return `${base}/t/${slug}`;
 }
+
+/** La URL de la página de menú y links de un comercio, siempre con el dominio canónico (la que se imprime en el QR). */
+export function urlPublicaDePagina(comercioId: string, fallbackOrigin: string): string {
+  const base = (process.env.NEXT_PUBLIC_BASE_URL || fallbackOrigin).replace(/\/+$/, "");
+  return `${base}/p/${encodeURIComponent(comercioId)}`;
+}
