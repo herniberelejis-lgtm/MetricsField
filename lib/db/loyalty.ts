@@ -1081,7 +1081,7 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
   }
 }
 
-export type ResultadoDeshacer = { ok: true; repetido: boolean; saldo: number } | { ok: false; error: string };
+export type ResultadoDeshacer = { ok: true; repetido: boolean; saldo: number; membresiaId: string } | { ok: false; error: string };
 
 /** Deshace una suma por compra de HOY con un ajuste compensatorio (nunca borra ni edita el original). */
 export async function deshacerCompraCaja(datos: {
@@ -1112,14 +1112,14 @@ export async function deshacerCompraCaja(datos: {
       const saldo = Number(s[0].saldo);
       const claveIdem = `deshacer:${movimientoId}`;
       const ya = await tx`SELECT 1 FROM movimientos_puntos WHERE idem_clave = ${claveIdem}`;
-      if (ya.length > 0) return { ok: true, repetido: true, saldo };
+      if (ya.length > 0) return { ok: true, repetido: true, saldo, membresiaId };
       const delta = Number(mov.delta);
       if (saldo < delta) return { ok: false, error: "El socio ya usó esos sellos en un canje: no se puede deshacer." };
       await tx`
         INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
         VALUES (${membresiaId}, ${-delta}, 'ajuste_manual', ${claveIdem}, ${actor})`;
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mov.cliente_final_id as string}, 'compra_deshecha', ${`-${delta}`})`;
-      return { ok: true, repetido: false, saldo: saldo - delta };
+      return { ok: true, repetido: false, saldo: saldo - delta, membresiaId };
     });
   } catch (e) {
     if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };

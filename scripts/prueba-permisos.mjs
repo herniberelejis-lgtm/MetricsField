@@ -1022,6 +1022,44 @@ if (MODO === "produccion") {
   registrar("equipo", "abrir /admin con cookie de contraseña válida (control positivo)", "200", `HTTP ${r.status}`, r.status === 200);
 }
 
+// ---------- Servicio web del pase de Apple ----------
+// Apple llama a estos endpoints sin sesión de MetricsField: lo único que los
+// protege es el token del pase. Un anónimo (o alguien con un token inventado)
+// nunca tiene que poder anotar un celular, bajar un pase ni hacer escribir a
+// la base. Valen con Apple configurado o sin configurar.
+{
+  const PT = "pass.com.metricsfield.loyalty";
+  const SERIE = "00000000-0000-4000-8000-0000000000aa";
+  const DISP = "dispositivoDePrueba0000000000000";
+  const ipA = () => ({ "x-real-ip": ipNueva() });
+  const cuerpoReg = JSON.stringify({ pushToken: "a".repeat(64) });
+  const filasApple = async () => Number((await sql`SELECT count(*)::int AS n FROM apple_dispositivos WHERE dispositivo_id = ${DISP}`)[0].n);
+  const sinExito = (st) => st >= 400 && st < 500;
+
+  r = await fetch(`${BASE}/api/apple/v1/devices/${DISP}/registrations/${PT}/${SERIE}`, { method: "POST", headers: { ...ipA(), "content-type": "application/json" }, body: cuerpoReg });
+  registrar("anónimo", "Apple: registrar un celular sin token", "rechazado, sin escribir", `HTTP ${r.status}, filas ${await filasApple()}`, sinExito(r.status) && (await filasApple()) === 0);
+
+  r = await fetch(`${BASE}/api/apple/v1/devices/${DISP}/registrations/${PT}/${SERIE}`, {
+    method: "POST", headers: { ...ipA(), "content-type": "application/json", authorization: `ApplePass ${crypto.randomBytes(32).toString("base64url")}` }, body: cuerpoReg,
+  });
+  registrar("anónimo", "Apple: registrar un celular con un token inventado", "rechazado, sin escribir", `HTTP ${r.status}, filas ${await filasApple()}`, sinExito(r.status) && (await filasApple()) === 0);
+
+  r = await fetch(`${BASE}/api/apple/v1/devices/${DISP}/registrations/${PT}/${SERIE}`, { method: "DELETE", headers: ipA() });
+  registrar("anónimo", "Apple: sacar un celular sin token", "rechazado", `HTTP ${r.status}`, sinExito(r.status));
+
+  r = await fetch(`${BASE}/api/apple/v1/passes/${PT}/${SERIE}`, { headers: ipA() });
+  registrar("anónimo", "Apple: pedir un pase sin token", "rechazado", `HTTP ${r.status}`, sinExito(r.status));
+
+  r = await fetch(`${BASE}/api/apple/v1/passes/${PT}/${SERIE}`, { headers: { ...ipA(), authorization: `ApplePass ${crypto.randomBytes(32).toString("base64url")}` } });
+  registrar("anónimo", "Apple: pedir un pase con un token inventado", "rechazado", `HTTP ${r.status}`, sinExito(r.status));
+
+  r = await fetch(`${BASE}/api/apple/v1/devices/${DISP}/registrations/${PT}?passesUpdatedSince=1%27%20OR%201=1`, { headers: ipA() });
+  registrar("anónimo", "Apple: listar pases de un celular desconocido, con basura en la marca", "sin datos ni error del servidor", `HTTP ${r.status}`, [204, 404].includes(r.status));
+
+  r = await fetch(`${BASE}/api/apple/v1/log`, { method: "POST", headers: ipA(), body: "no es json" });
+  registrar("anónimo", "Apple: el log acepta basura sin romperse", "200", `HTTP ${r.status}`, r.status === 200);
+}
+
 // ---------- Reporte ----------
 await sql.end();
 const fallas = resultados.filter((x) => !x.ok);

@@ -3,9 +3,10 @@ import crypto from "node:crypto";
 import forge from "node-forge";
 import JSZip from "jszip";
 
-// Generación de pases estáticos de Apple Wallet (.pkpass) — Fase A los
-// emite así, sin push automático por APNs (eso es Fase B, ver el addendum
-// de arquitectura). Un .pkpass es un zip con reglas puntuales: pass.json +
+// Generación de pases de Apple Wallet (.pkpass). Con `urlServicio` y
+// `tokenAutenticacion` el pase se actualiza solo (servicio web + aviso por
+// APNs, ver docs/APPLE-ACTUALIZACION.md); sin ellos queda estático, con el
+// saldo del momento en que se guardó. Un .pkpass es un zip con reglas puntuales: pass.json +
 // assets + manifest.json (hash SHA-1 de cada archivo) + una firma PKCS#7
 // detached sobre ese manifest. node:crypto no firma PKCS#7/CMS — por eso
 // la única dependencia nueva de este módulo es node-forge, que sí lo hace
@@ -30,6 +31,23 @@ export interface DatosPaseApple {
   codigoSocio?: string;
   /** Color de la marca del comercio (#rrggbb); sin él, el azul oscuro de siempre. */
   colorMarca?: string;
+  /** Dirección del servicio web de Apple (https://…/api/apple). Sin ella (o sin
+   * el token) el pase queda estático y no intenta actualizarse. */
+  urlServicio?: string;
+  /** Prueba de que el pase es legítimo cuando el celular llama al servicio. */
+  tokenAutenticacion?: string;
+  /** Estado de la tarjeta de sellos. Con `tira: true` el pase lleva la imagen
+   * de casilleros (assets strip.png) y los textos se acomodan debajo de ella. */
+  sellos?: {
+    modo: "sellos" | "puntos";
+    conseguidos: number;
+    meta: number;
+    /** "Te faltan 5 sellos" / "¡Tarjeta completa!" — ya redactado. */
+    mensaje: string;
+    /** Nombre del premio que se está juntando, si hay uno. */
+    premio?: string;
+  };
+  tira?: boolean;
 }
 
 /** icon.png (mínimo obligatorio por la spec de Apple) y opcionalmente
@@ -52,6 +70,11 @@ function credenciales() {
   return { teamId, passTypeId, certPem, keyPem, wwdrPem };
 }
 
+/** Las credenciales de Apple cargadas en el entorno (tira si falta alguna). */
+export function credencialesApple() {
+  return credenciales();
+}
+
 function rgbDe(hex?: string): string {
   const m = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
   if (!m) return "rgb(15, 23, 42)";
@@ -68,8 +91,45 @@ function letraSobre(hex?: string): string {
   return lum > 0.6 ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)";
 }
 
-function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
+export function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
   const { teamId, passTypeId } = credenciales();
+  const actualiza = Boolean(datos.urlServicio && datos.tokenAutenticacion);
+  const e = datos.sellos;
+  const valorPrincipal = e && e.modo === "sellos" ? `${e.conseguidos} / ${e.meta}` : String(datos.saldo);
+  const etiquetaPrincipal = e && e.modo === "sellos" ? "SELLOS" : "PUNTOS";
+  // Cambia solo cuando cambia el valor: Apple muestra este texto en la pantalla
+  // del celular ("Tu tarjeta ahora tiene 3 / 8") al actualizarse el pase.
+  const campoPrincipal = { key: "puntos", label: etiquetaPrincipal, value: valorPrincipal, changeMessage: "Tu tarjeta ahora tiene %@" };
+  const dorso = [
+    ...(datos.linkTarjeta
+      ? [{ key: "tarjeta", label: "Ver mis puntos y canjear", value: datos.linkTarjeta, attributedValue: `<a href='${datos.linkTarjeta}'>Abrir mi tarjeta</a>` }]
+      : []),
+    {
+      key: "info",
+      label: "Sobre esta tarjeta",
+      value: actualiza
+        ? "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. Tus sellos se actualizan solos en este pase."
+        : "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. El saldo que ves es el del momento en que la guardaste: para ver el actual, abrí tu tarjeta.",
+    },
+  ];
+  // Con la tira de sellos, los campos principales se dibujarían encima de la
+  // imagen: el nombre y el mensaje pasan debajo de ella.
+  const tarjeta =
+    datos.tira && e
+      ? {
+          headerFields: [campoPrincipal],
+          secondaryFields: [
+            { key: "cliente", label: "MIEMBRO", value: datos.nombreCliente },
+            ...(e.premio ? [{ key: "premio", label: "PREMIO", value: e.premio, textAlignment: "PKTextAlignmentRight" }] : []),
+          ],
+          auxiliaryFields: [{ key: "faltan", label: "TU PROGRESO", value: e.mensaje }],
+          backFields: dorso,
+        }
+      : {
+          headerFields: [campoPrincipal],
+          primaryFields: [{ key: "cliente", label: "MIEMBRO", value: datos.nombreCliente }],
+          backFields: dorso,
+        };
   return {
     formatVersion: 1,
     teamIdentifier: teamId,
@@ -88,24 +148,8 @@ function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
           ],
         }
       : {}),
-    // Pase estático (Fase A): sin webServiceURL ni authenticationToken, por
-    // lo tanto Apple nunca intenta empujar actualizaciones — el saldo que
-    // ve el cliente es el del momento en que guardó el pase. Fase B agrega
-    // el Web Service + push por APNs, ver el addendum.
-    storeCard: {
-      headerFields: [{ key: "puntos", label: "PUNTOS", value: String(datos.saldo) }],
-      primaryFields: [{ key: "cliente", label: "MIEMBRO", value: datos.nombreCliente }],
-      backFields: [
-        ...(datos.linkTarjeta
-          ? [{ key: "tarjeta", label: "Ver mis puntos y canjear", value: datos.linkTarjeta, attributedValue: `<a href='${datos.linkTarjeta}'>Abrir mi tarjeta</a>` }]
-          : []),
-        {
-          key: "info",
-          label: "Sobre esta tarjeta",
-          value: "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. El saldo que ves es el del momento en que la guardaste: para ver el actual, abrí tu tarjeta.",
-        },
-      ],
-    },
+    ...(actualiza ? { webServiceURL: datos.urlServicio, authenticationToken: datos.tokenAutenticacion } : {}),
+    storeCard: tarjeta,
   };
 }
 
