@@ -497,6 +497,60 @@ registrar("dueña de A", "activar la misión de reseñas leyendo el aviso (contr
 await activarMision("mis-b", false, false, cookieDuenaA);
 registrar("dueña de A", "pausar una misión de B", "denegado", `activa de B = ${await estadoMision("mis-b")}`, (await estadoMision("mis-b")) === true);
 
+// Editar los puntos y el link de una misión: solo la dueña, solo las de su local, con los mismos controles.
+const datosMision = async (id) => await uno(sql`SELECT puntos, url FROM misiones WHERE id = ${id}`);
+const editarMision = (id, puntos, url, cookie) =>
+  accionArgs("accionEditarMisionPortal", ["e2e-bg7k2m4p", "barberia-guemes", id, puntos, url], cookie ? { cookie } : {});
+const URL_IG = "https://www.instagram.com/barberia";
+
+await editarMision(nuevaRedes.id, "30", URL_IG, cookieEmpleadoA);
+registrar("empleado de A", "editar los puntos de una misión", "denegado", `puntos = ${(await datosMision(nuevaRedes.id)).puntos}`, Number((await datosMision(nuevaRedes.id)).puntos) === 10);
+await editarMision(nuevaRedes.id, "30", URL_IG);
+registrar("A con cuentas, sin sesión", "editar una misión con solo el código", "denegado", `puntos = ${(await datosMision(nuevaRedes.id)).puntos}`, Number((await datosMision(nuevaRedes.id)).puntos) === 10);
+await editarMision(nuevaRedes.id, "30", URL_IG, cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "editar una misión de A", "denegado", `puntos = ${(await datosMision(nuevaRedes.id)).puntos}`, Number((await datosMision(nuevaRedes.id)).puntos) === 10);
+await editarMision("mis-b", "99", "", cookieDuenaA);
+registrar("dueña de A", "editar los puntos de una misión de B", "denegado", `puntos de B = ${(await datosMision("mis-b")).puntos}`, Number((await datosMision("mis-b")).puntos) === 20);
+
+for (const [intento, puntos, url] of [
+  ["con 0 puntos", "0", URL_IG],
+  ["con 100000 puntos", "100000", URL_IG],
+  ["con texto en vez de puntos", "abc", URL_IG],
+  ["con un link a otro sitio", "30", "https://sitio-malo.example/instagram.com"],
+  ["con javascript:", "30", "javascript:alert(1)"],
+]) {
+  await editarMision(nuevaRedes.id, puntos, url, cookieDuenaA);
+  const d = await datosMision(nuevaRedes.id);
+  registrar("dueña de A", `editar una misión ${intento}`, "rechazado", `puntos = ${d.puntos}`, Number(d.puntos) === 10 && d.url === nuevaRedes.url);
+}
+
+await editarMision(nuevaRedes.id, "30", URL_IG, cookieDuenaA);
+const eventoEditada = await uno(sql`SELECT count(*)::int AS n FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'mision_editada'`);
+registrar("dueña de A", "editar los puntos de su misión (control positivo)", "cambia y queda anotado", `puntos = ${(await datosMision(nuevaRedes.id)).puntos}, eventos = ${eventoEditada.n}`,
+  Number((await datosMision(nuevaRedes.id)).puntos) === 30 && Number(eventoEditada.n) >= 1);
+
+// Lo que ya se acreditó no cambia: el libro de puntos no se edita.
+await editarMision("mis-a", "25", "", cookieDuenaA);
+const movAntes = await uno(sql`SELECT delta FROM movimientos_puntos WHERE membresia_id = 'mem-m-a' AND mision_id = 'mis-a'`);
+registrar("dueña de A", "cambiar los puntos de una misión que ya se cobró", "lo ya sumado no cambia", `movimiento = ${movAntes?.delta}, saldo M = ${await saldoDe("mem-m-a")}`,
+  Number(movAntes?.delta) === 20 && (await saldoDe("mem-m-a")) === 20 && Number((await datosMision("mis-a")).puntos) === 25);
+await editarMision("mis-a", "20", "", cookieDuenaA);
+
+// Subir una historia y etiquetar al local.
+const cuentaHistorias = async () => Number((await sql`SELECT count(*)::int AS n FROM misiones WHERE comercio_id = 'barberia-guemes' AND tipo = 'historia'`)[0].n);
+await crearMision(["historia", "10", "https://www.youtube.com/@barberia"], cookieDuenaA);
+registrar("dueña de A", "armar una misión de historia con un link de YouTube (no tiene historias)", "rechazado", `historias = ${await cuentaHistorias()}`, (await cuentaHistorias()) === 0);
+await crearMision(["historia", "10", "https://sitio-malo.example/instagram.com"], cookieDuenaA);
+registrar("dueña de A", "armar una misión de historia con un link de otro sitio", "rechazado", `historias = ${await cuentaHistorias()}`, (await cuentaHistorias()) === 0);
+await crearMision(["historia", "10", URL_IG], cookieEmpleadoA);
+registrar("empleado de A", "armar una misión de historia", "denegado", `historias = ${await cuentaHistorias()}`, (await cuentaHistorias()) === 0);
+await crearMision(["historia", "10", URL_IG], cookieDuenaA);
+const historia = await uno(sql`SELECT id, activa, verificacion FROM misiones WHERE comercio_id = 'barberia-guemes' AND tipo = 'historia'`);
+registrar("dueña de A", "armar una misión de historia (control positivo)", "creada, activa, la confirma el cajero", `historias = ${await cuentaHistorias()}, ${historia?.verificacion}`,
+  (await cuentaHistorias()) === 1 && historia?.activa === true && historia?.verificacion === "autodeclarada");
+await crearMision(["historia", "10", URL_IG], cookieDuenaA);
+registrar("dueña de A", "armar dos veces la misma misión de historia", "una sola", `historias = ${await cuentaHistorias()}`, (await cuentaHistorias()) === 1);
+
 // La Caja: como máximo 2 sellos por operación y 5 por socio por día (las misiones no cuentan para el tope).
 const sumarW = (n, cookie) => accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-m-a", n, idOperacion()], { cookie });
 await sumarW("3", cookieEmpleadoA);

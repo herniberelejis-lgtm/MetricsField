@@ -15,6 +15,7 @@ export type TipoEventoLoyalty =
   | "wallet_guardada"
   | "mision_completada"
   | "mision_creada"
+  | "mision_editada"
   | "mision_activada"
   | "mision_pausada"
   | "canje_solicitado"

@@ -25,8 +25,12 @@ const REDES: Record<string, { nombre: string; hosts: string[] }> = {
 
 export type ResultadoUrlRed = { ok: true; url: string; red: string } | { ok: false; error: string };
 
-/** Valida el link de "seguir en redes": https, de una red conocida, sin credenciales ni puerto raro. */
-export function validarUrlRed(crudo: unknown): ResultadoUrlRed {
+/** Redes donde se pueden subir historias y etiquetar a un local (YouTube no tiene). */
+const REDES_CON_HISTORIAS = ["instagram", "facebook", "tiktok"];
+
+/** Valida el link del perfil: https, de una red conocida, sin credenciales ni puerto raro. Con
+ * `conHistorias`, solo las redes donde se pueden subir historias. */
+export function validarUrlRed(crudo: unknown, opciones: { conHistorias?: boolean } = {}): ResultadoUrlRed {
   const texto = typeof crudo === "string" ? crudo.trim() : "";
   if (!texto || texto.length > 200) return { ok: false, error: "Pegá el link de tu perfil (Instagram, TikTok, Facebook o YouTube)." };
   let u: URL;
@@ -40,9 +44,28 @@ export function validarUrlRed(crudo: unknown): ResultadoUrlRed {
   }
   const host = u.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
   for (const [clave, red] of Object.entries(REDES)) {
-    if (red.hosts.some((h) => host === h || host.endsWith(`.${h}`))) return { ok: true, url: u.toString(), red: clave };
+    if (red.hosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+      if (opciones.conHistorias && !REDES_CON_HISTORIAS.includes(clave)) {
+        return { ok: false, error: "Para una historia hace falta el perfil de Instagram, Facebook o TikTok." };
+      }
+      return { ok: true, url: u.toString(), red: clave };
+    }
   }
-  return { ok: false, error: "Por ahora aceptamos links de Instagram, TikTok, Facebook y YouTube." };
+  return {
+    ok: false,
+    error: opciones.conHistorias ? "Para una historia hace falta el perfil de Instagram, Facebook o TikTok." : "Por ahora aceptamos links de Instagram, TikTok, Facebook y YouTube.",
+  };
+}
+
+/** El @usuario de un perfil ("https://www.instagram.com/lagranferia/" → "@lagranferia"), o null si no se
+ * puede leer con seguridad. Se usa para decirle al cliente a quién etiquetar. */
+export function usuarioDeRed(url: unknown): string | null {
+  const r = validarUrlRed(url);
+  if (!r.ok) return null;
+  const partes = new URL(r.url).pathname.split("/").filter(Boolean);
+  const primera = partes[0]?.replace(/^@/, "") ?? "";
+  if (!/^[A-Za-z0-9._]{1,40}$/.test(primera) || /^(p|reel|reels|stories|explore|watch|channel|c|user|profile\.php)$/i.test(primera)) return null;
+  return `@${primera}`;
 }
 
 export function nombreDeRed(red: string): string {
@@ -54,7 +77,7 @@ export function puntosMisionValidos(v: unknown): number | null {
   return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= MAX_PUNTOS_MISION ? n : null;
 }
 
-export const TIPOS_MISION: readonly TipoMisionLoyalty[] = ["seguir_redes", "resena_google", "referido"];
+export const TIPOS_MISION: readonly TipoMisionLoyalty[] = ["seguir_redes", "historia", "resena_google", "referido"];
 
 export function tipoMisionValido(v: unknown): v is TipoMisionLoyalty {
   return typeof v === "string" && (TIPOS_MISION as readonly string[]).includes(v);
@@ -65,12 +88,58 @@ export function confirmaElCajero(tipo: TipoMisionLoyalty): boolean {
   return tipo !== "referido";
 }
 
-/** Texto corto para la Caja y el panel: "Seguir en Instagram", "Opinar en Google"… */
+/** Texto corto para la Caja y el panel: "Seguir en Instagram", "Subir una historia en Instagram"… */
 export function etiquetaMision(m: { tipo: TipoMisionLoyalty; url: string }): string {
   if (m.tipo === "resena_google") return "Opinar en Google";
   if (m.tipo === "referido") return "Traer a un amigo";
   const r = validarUrlRed(m.url);
+  if (m.tipo === "historia") return r.ok ? `Subir una historia en ${nombreDeRed(r.red)}` : "Subir una historia";
   return r.ok ? `Seguir en ${nombreDeRed(r.red)}` : "Seguir en redes";
+}
+
+/** Lo que dice la misión en la tarjeta del cliente: concreta, con la red y el @usuario cuando se conocen. */
+export function descripcionParaCliente(m: { tipo: TipoMisionLoyalty; url: string }): string {
+  const r = validarUrlRed(m.url);
+  const red = r.ok ? nombreDeRed(r.red) : "redes";
+  const usuario = usuarioDeRed(m.url);
+  if (m.tipo === "resena_google") return "Dejá tu opinión en Google, la que sea.";
+  if (m.tipo === "referido") return "Invitá a un amigo: sumás cuando se registra.";
+  if (m.tipo === "historia") return usuario ? `Subí una historia en ${red} y etiquetá a ${usuario}.` : `Subí una historia en ${red} y etiquetanos.`;
+  return usuario ? `Seguinos en ${red}: ${usuario}.` : `Seguinos en ${red}.`;
+}
+
+/** Lo que dice el botón de la misión en la tarjeta del cliente. */
+export function botonParaCliente(tipo: TipoMisionLoyalty): string {
+  return { resena_google: "Opinar en Google", seguir_redes: "Seguir", historia: "Abrir", referido: "Invitar" }[tipo];
+}
+
+/** Qué le pide el cajero al socio para confirmar la misión: se confirma mirando, no creyendo. */
+export function pedidoDelCajero(tipo: TipoMisionLoyalty): string {
+  switch (tipo) {
+    case "seguir_redes":
+      return "Pedile que te muestre en su celular que ya sigue al local.";
+    case "historia":
+      return "Pedile que te muestre la historia publicada, con el local etiquetado.";
+    case "resena_google":
+      return "Pedile que te muestre la opinión publicada en Google.";
+    default:
+      return "";
+  }
+}
+
+/** "1 sello" / "2 sellos" cuando los puntos son sellos enteros de la tarjeta; si no, en puntos. */
+export function valorDeMision(puntos: number, puntosPorVisita: number, enSellos: boolean): string {
+  const pv = Math.max(1, Math.floor(puntosPorVisita) || 1);
+  if (enSellos && puntos % pv === 0) {
+    const n = puntos / pv;
+    return `${n} ${n === 1 ? "sello" : "sellos"}`;
+  }
+  return `${puntos} ${puntos === 1 ? "punto" : "puntos"}`;
+}
+
+/** ¿Pide el link de un perfil? Seguir en redes y subir una historia. */
+export function pideLinkDePerfil(tipo: TipoMisionLoyalty): boolean {
+  return tipo === "seguir_redes" || tipo === "historia";
 }
 
 /** Aviso que el dueño tiene que leer antes de activar la misión de reseñas. */

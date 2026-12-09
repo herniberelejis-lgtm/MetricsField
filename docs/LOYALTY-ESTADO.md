@@ -506,3 +506,25 @@ entregar el premio el saldo baja y vuelve sola al color de la marca.
 La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
 repitas la condición en otro lado.
 
+## Misiones: pulido (diciembre 2026)
+
+- **Nueva misión "Subir una historia y etiquetarnos"** (Instagram, Facebook o TikTok; YouTube no tiene
+  historias). La confirma el cajero mirando la historia en el celular del socio. Es publicidad gratis: cada
+  una es un cliente que le muestra el local a sus amigos. A la tarjeta del cliente le dice a quién etiquetar
+  ("Subí una historia en Instagram y etiquetá a @lagranferia").
+- **Editar una misión:** puntos y link. Antes no se podía y, como se permite una sola misión de cada tipo y
+  no se pueden borrar, un valor mal puesto no tenía arreglo. Solo la dueña, solo las de su local; lo ya
+  acreditado no cambia (el libro de puntos no se edita) y cada edición queda anotada con quién la hizo.
+- **Sellos en vez de puntos:** el panel, la tarjeta del cliente, la Caja y el aviso de confirmación muestran
+  lo que suma cada misión en sellos ("+1 sello"), con la equivalencia al escribir el valor.
+- **Panel de la dueña con los estilos del portal**, sugerencias de misiones (al elegir una propone el valor de
+  un sello), explicación de quién confirma cada tipo y "así la ve tu cliente".
+- **Caja:** al confirmar una misión le dice al cajero qué pedirle al socio que muestre (la historia
+  publicada, que ya sigue al local, la opinión en Google).
+- **Tarjeta del cliente:** cada misión dice la red y el @usuario; el "Hecha" usa un ícono propio en vez de un
+  símbolo de texto, para que se vea igual en todos los celulares.
+
+Pruebas: `test/loyalty-misiones.test.ts`, `test/misiones.db.test.ts` (edición, aislamiento entre locales,
+historia de punta a punta) y casos nuevos en `scripts/prueba-permisos.mjs`. Sin migraciones: `misiones.tipo`
+es texto libre y no hace falta tocar la base.
+
