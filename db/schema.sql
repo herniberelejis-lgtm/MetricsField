@@ -387,9 +387,23 @@ CREATE TABLE IF NOT EXISTS movimientos_puntos (
   motivo        TEXT NOT NULL,
   mision_id     TEXT REFERENCES misiones(id) ON DELETE SET NULL,
   idem_clave    TEXT NOT NULL UNIQUE,
-  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  actor         TEXT NOT NULL DEFAULT ''   -- migración 018: quién hizo el movimiento (mail o "código del portal")
 );
 CREATE INDEX IF NOT EXISTS idx_movimientos_membresia ON movimientos_puntos(membresia_id, creado_en);
+
+-- Migración 018: el libro de puntos no se edita (un error se corrige con un movimiento
+-- compensatorio). Solo se bloquea UPDATE; el borrado por cascada de una baja sigue andando.
+CREATE OR REPLACE FUNCTION movimientos_puntos_sin_edicion() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'movimientos_puntos no se edita: corregí con un movimiento compensatorio (ajuste_manual)';
+END
+$$;
+DROP TRIGGER IF EXISTS trg_movimientos_puntos_sin_edicion ON movimientos_puntos;
+CREATE TRIGGER trg_movimientos_puntos_sin_edicion
+  BEFORE UPDATE ON movimientos_puntos
+  FOR EACH ROW EXECUTE FUNCTION movimientos_puntos_sin_edicion();
 CREATE INDEX IF NOT EXISTS idx_movimientos_mision ON movimientos_puntos(membresia_id, mision_id) WHERE mision_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS canjes (
