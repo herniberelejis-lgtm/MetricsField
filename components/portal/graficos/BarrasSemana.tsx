@@ -6,7 +6,7 @@ const DIAS = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"];
 const DIAS_LARGO = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"];
 
 export default function BarrasSemana({ valores }: { valores: number[] }) {
-  const t = TEMA.claro;
+  const t = TEMA;
   const max = Math.max(0, ...valores);
   const mejor = max > 0 ? valores.indexOf(max) : -1;
   const W = 300;
@@ -26,7 +26,7 @@ export default function BarrasSemana({ valores }: { valores: number[] }) {
               <title>{`${DIAS_LARGO[i]}: ${v} visita${v === 1 ? "" : "s"}`}</title>
               {/* Zona de toque más grande que la barra. */}
               <rect x={4 + i * paso} y={0} width={paso} height={H} fill="transparent" />
-              <path d={`M${x} ${base} V${base - alto + 4} a4 4 0 0 1 4 -4 h${ancho - 8} a4 4 0 0 1 4 4 V${base} Z`} fill={SERIE.claro[0]} opacity={i === mejor ? 1 : 0.28} />
+              <path d={`M${x} ${base} V${base - alto + 4} a4 4 0 0 1 4 -4 h${ancho - 8} a4 4 0 0 1 4 4 V${base} Z`} fill={SERIE.barra} opacity={i === mejor ? 1 : 0.4} />
               <text x={x + ancho / 2} y={H - 5} textAnchor="middle" fontSize={11} fill={i === mejor ? "#1A1A1A" : t.suave} fontWeight={i === mejor ? 700 : 500}>
                 {DIAS[i]}
               </text>
