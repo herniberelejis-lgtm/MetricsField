@@ -57,3 +57,28 @@ export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala =
 export async function tiraPng(datos: DatosTira, escala = 1): Promise<Buffer> {
   return sharp(Buffer.from(svgTira(datos, escala))).png().toBuffer();
 }
+
+/** SVG de una barra de progreso (para tarjetas por puntos, donde no hay casilleros). `progreso` va de 0 a 1. */
+export function svgBarra(progreso: number, color: string, escala = 1): string {
+  const w = TIRA_ANCHO * escala;
+  const h = TIRA_ALTO * escala;
+  const fondo = colorMarcaValido(color) ?? COLOR_MARCA_DEFAULT;
+  const frente = colorSobre(fondo);
+  const p = Number.isFinite(progreso) ? Math.max(0, Math.min(1, progreso)) : 0;
+  const margen = 28 * escala;
+  const largo = w - margen * 2;
+  const alto = 18 * escala;
+  const y = (h - alto) / 2;
+  const radio = alto / 2;
+  const lleno = Math.max(p > 0 ? alto : 0, largo * p);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<rect x="${margen}" y="${y.toFixed(1)}" width="${largo.toFixed(1)}" height="${alto}" rx="${radio}" fill="${frente}" fill-opacity="0.28"/>` +
+    (lleno > 0 ? `<rect x="${margen}" y="${y.toFixed(1)}" width="${lleno.toFixed(1)}" height="${alto}" rx="${radio}" fill="${frente}"/>` : "") +
+    `</svg>`
+  );
+}
+
+export async function barraPng(progreso: number, color: string, escala = 1): Promise<Buffer> {
+  return sharp(Buffer.from(svgBarra(progreso, color, escala))).png().toBuffer();
+}

@@ -10,7 +10,7 @@ import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
 import { generarPkpass } from "@/lib/wallet/apple";
 import { tokenPaseApple, urlServicioApple } from "@/lib/wallet/apple-servicio";
-import { tiraPng } from "@/lib/wallet/tira";
+import { barraPng, tiraPng } from "@/lib/wallet/tira";
 
 // Arma el pase de Apple de una tarjeta con el estado de HOY. Lo usan dos
 // caminos: el botón "Agregar a Apple Wallet" y el servicio que le devuelve al
@@ -70,15 +70,23 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   const premio = beneficios[0] ?? null;
   const estado = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
 
-  // La tira solo tiene sentido con casilleros. Si no se puede dibujar, el pase
-  // sale igual, con el formato de siempre.
+  // Con casilleros (premio de hasta 12 sellos) o con una barra hacia el premio. Sin
+  // premio no hay meta que dibujar. Si no se puede dibujar, el pase sale igual,
+  // con el formato de siempre.
   const archivos = { ...imagenes.archivos };
   let conTira = false;
-  if (estado.modo === "sellos") {
+  if (estado.modo === "sellos" || premio) {
     try {
-      const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color: ctx.programa.colorMarca, icono: ctx.programa.iconoSello };
-      archivos["strip.png"] = await tiraPng(datos, 1);
-      archivos["strip@2x.png"] = await tiraPng(datos, 2);
+      if (estado.modo === "sellos") {
+        const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color: ctx.programa.colorMarca, icono: ctx.programa.iconoSello };
+        archivos["strip.png"] = await tiraPng(datos, 1);
+        archivos["strip@2x.png"] = await tiraPng(datos, 2);
+      } else {
+        // Premio muy caro para casilleros (más de 12 sellos): una barra hacia el premio.
+        const avance = saldo / (premio?.costoPuntos || 1);
+        archivos["strip.png"] = await barraPng(avance, ctx.programa.colorMarca, 1);
+        archivos["strip@2x.png"] = await barraPng(avance, ctx.programa.colorMarca, 2);
+      }
       conTira = true;
     } catch (e) {
       console.error("apple wallet: no se pudo dibujar la tira de sellos:", e instanceof Error ? e.message : e);
