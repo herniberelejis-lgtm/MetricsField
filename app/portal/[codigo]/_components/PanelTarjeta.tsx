@@ -1,3 +1,4 @@
+import LinkQrClub from "@/components/portal/LinkQrClub";
 import { Card } from "@/components/ui";
 import ConstructorTarjeta from "@/components/portal/ConstructorTarjeta";
 
@@ -32,6 +33,7 @@ export default function PanelTarjeta({
   comercioId,
   nombreLocal,
   linkClub,
+  qrClub,
   inicial,
   puntosPorVisita,
   tieneLogo,
@@ -47,6 +49,8 @@ export default function PanelTarjeta({
   comercioId: string;
   nombreLocal: string;
   linkClub: string;
+  /** QR del link del club, como imagen PNG en data URL (null si no se pudo generar). */
+  qrClub: string | null;
   inicial: { color: string; icono: string; premio: string; sellosMeta: number; sellosBienvenida: number };
   puntosPorVisita: number;
   tieneLogo: boolean;
@@ -64,6 +68,8 @@ export default function PanelTarjeta({
         <h2 className="text-[15px] font-bold text-slate-900">Tarjeta del club</h2>
         <p className="mt-0.5 text-[13px] text-slate-600">Armá cómo se ve y qué regala tu tarjeta. Los cambios llegan a tus clientes cuando guardás.</p>
       </div>
+
+      <LinkQrClub link={linkClub} qr={qrClub} nombreLocal={nombreLocal} />
 
       <ConstructorTarjeta
         codigo={codigoAcceso}
@@ -106,12 +112,11 @@ export default function PanelTarjeta({
         <Card variant="glass">
           <h3 className="text-sm font-semibold text-slate-900">Probala desde tu celular</h3>
           <p className="mb-3 mt-0.5 text-xs text-slate-600">
-            Escaneá el código con la cámara, registrate y guardá la tarjeta. Solo suma una visita el toque real del cartel (QR o NFC), no abrir el link a mano.
+            Escaneá el código con la cámara, registrate y guardá la tarjeta. Los sellos no los suma el toque: los carga el local en la Caja al escanear la tarjeta del socio.
           </p>
           {carteles.length === 0 ? (
             <div className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">
-              <p>Todavía no hay una pieza que lleve a tu club. Mientras tanto podés ver el registro en este link, pero no va a sumar visitas:</p>
-              <p className="mt-2 break-all font-mono text-xs">{linkClub}</p>
+              <p>Todavía no hay ningún cartel que lleve a tu club. No hace falta para empezar: usá el link y el QR de arriba.</p>
             </div>
           ) : (
             <ul className="space-y-4">
