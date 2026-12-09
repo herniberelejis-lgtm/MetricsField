@@ -5,14 +5,17 @@ import { useRouter } from "next/navigation";
 import {
   accionBuscarSociosPortal,
   accionConfirmarMisionPortal,
+  accionEntregarPremioPortal,
   accionEscanearSocioPortal,
   accionSumarSellosPortal,
+  type PremioCajaVista,
   type ResultadoSumaCajaVista,
   type SocioCajaVista,
 } from "@/app/portal/actions";
 import { MAX_SELLOS_POR_OPERACION } from "@/lib/loyalty-caja";
 import { btnPortal, btnPortalSec } from "@/components/ui";
 import CajaEscaner from "./CajaEscaner";
+import HistorialSocio from "./HistorialSocio";
 
 // Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 o 2)
 // y se CONFIRMA. Cada operación lleva un identificador propio: un doble toque o un
@@ -30,12 +33,18 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
   const [confirmando, setConfirmando] = useState<{ socio: SocioCajaVista; sellos: number; operacion: string } | null>(null);
   const [resultado, setResultado] = useState<ResultadoSumaCajaVista | null>(null);
   const [avisoMision, setAvisoMision] = useState<{ ok: boolean; texto: string } | null>(null);
+  // Entregar un premio con el QR: se elige, se ve el resumen de canjes del socio y se confirma.
+  const [entregando, setEntregando] = useState<{ socio: SocioCajaVista; premio: PremioCajaVista; operacion: string } | null>(null);
+  const [entiendo, setEntiendo] = useState(false);
+  const [avisoPremio, setAvisoPremio] = useState<{ ok: boolean; texto: string } | null>(null);
   const [ocupado, start] = useTransition();
 
   function buscar() {
     setError(null);
     setResultado(null);
     setAvisoMision(null);
+    setAvisoPremio(null);
+    setEntregando(null);
     setConfirmando(null);
     start(async () => {
       const r = await accionBuscarSociosPortal(codigo, comercioId, texto);
@@ -54,6 +63,8 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
     setError(null);
     setResultado(null);
     setAvisoMision(null);
+    setAvisoPremio(null);
+    setEntregando(null);
     setConfirmando(null);
     setTexto("");
     start(async () => {
@@ -97,6 +108,10 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
         )}
         {resultado && !resultado.ok && <p className="rounded-xl bg-[#FFF4E8] px-4 py-3 text-sm text-[#8A3F00]">{resultado.error}</p>}
 
+        {avisoPremio && (
+          <p className={`rounded-xl px-4 py-3 text-sm ${avisoPremio.ok ? "bg-[#EAF7F0] text-[#0B5E40]" : "bg-[#FFF4E8] text-[#8A3F00]"}`}>{avisoPremio.texto}</p>
+        )}
+
         {avisoMision && (
           <p className={`rounded-xl px-4 py-3 text-sm ${avisoMision.ok ? "bg-[#EAF7F0] text-[#0B5E40]" : "bg-[#FFF4E8] text-[#8A3F00]"}`}>{avisoMision.texto}</p>
         )}
@@ -136,6 +151,82 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                       </div>
                     )}
                   </div>
+                  {s.premios.length > 0 && !abierto && (
+                    <div className="mt-3 rounded-lg border border-[#A9C5E6] bg-[#F4F7FB] p-3">
+                      <p className="text-xs font-semibold text-slate-800">Tiene un premio para entregar</p>
+                      <ul className="mt-2 space-y-1">
+                        {s.canjes.avisos.map((a) => (
+                          <li key={a.texto} className={`rounded-md px-2.5 py-1.5 text-xs ${a.nivel === "atencion" ? "bg-[#FFF4E8] text-[#8A3F00]" : "text-slate-600"}`}>
+                            {a.nivel === "atencion" ? "Mirá bien: " : ""}
+                            {a.texto}
+                          </li>
+                        ))}
+                      </ul>
+                      {entregando?.socio.membresiaId === s.membresiaId ? (
+                        <div className="mt-3 rounded-lg bg-white p-3">
+                          <p className="text-sm text-slate-800">
+                            ¿Entregar <b className="font-semibold">{entregando.premio.nombre}</b> a {s.nombre}? Se descuentan {entregando.premio.sellos} {entregando.premio.sellos === 1 ? "sello" : "sellos"} de su tarjeta y
+                            queda registrado con tu nombre. No se puede repetir.
+                          </p>
+                          {s.canjes.pideConfirmacionExtra && (
+                            <label className="mt-3 flex items-start gap-2 text-xs text-[#8A3F00]">
+                              <input type="checkbox" checked={entiendo} onChange={(e) => setEntiendo(e.target.checked)} className="mt-0.5" />
+                              Verifiqué que es la persona de la tarjeta y que le corresponde este premio.
+                            </label>
+                          )}
+                          <div className="mt-3 flex gap-2">
+                            <button
+                              type="button"
+                              disabled={ocupado || (s.canjes.pideConfirmacionExtra && !entiendo)}
+                              className={btnPortal}
+                              onClick={() =>
+                                start(async () => {
+                                  const r = await accionEntregarPremioPortal(codigo, comercioId, s.membresiaId, entregando.premio.id, entregando.operacion);
+                                  setEntregando(null);
+                                  setEntiendo(false);
+                                  if (!r.ok) return setAvisoPremio({ ok: false, texto: r.error });
+                                  setAvisoPremio({
+                                    ok: true,
+                                    texto: `${r.repetido ? "Ese premio ya estaba entregado. " : ""}Premio entregado: ${r.beneficio} a ${r.cliente}. Su tarjeta quedó en ${r.socio.sellos}${meta > 0 ? ` de ${meta}` : ""} sellos.`,
+                                  });
+                                  setSocios((prev) => prev?.map((x) => (x.membresiaId === s.membresiaId ? r.socio : x)) ?? prev);
+                                  router.refresh();
+                                })
+                              }
+                            >
+                              {ocupado ? "Entregando…" : "Entregar premio"}
+                            </button>
+                            <button type="button" disabled={ocupado} className={btnPortalSec} onClick={() => { setEntregando(null); setEntiendo(false); }}>
+                              Cancelar
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <ul className="mt-3 space-y-2">
+                          {s.premios.map((pr) => (
+                            <li key={pr.id} className="flex items-center justify-between gap-3">
+                              <span className="text-sm text-slate-800">
+                                {pr.nombre} <span className="text-slate-500">· {pr.sellos} {pr.sellos === 1 ? "sello" : "sellos"}</span>
+                              </span>
+                              <button
+                                type="button"
+                                disabled={ocupado}
+                                className={btnPortal}
+                                aria-label={`Entregar ${pr.nombre} a ${s.nombre}`}
+                                onClick={() => {
+                                  setAvisoPremio(null);
+                                  setEntiendo(false);
+                                  setEntregando({ socio: s, premio: pr, operacion: crypto.randomUUID() });
+                                }}
+                              >
+                                Entregar
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   {abierto && confirmando && (
                     <div className="mt-3 rounded-lg bg-[#F4F7FB] p-3">
                       <p className="text-sm text-slate-800">
@@ -201,6 +292,7 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                       </ul>
                     </div>
                   )}
+                  <HistorialSocio codigo={codigo} comercioId={comercioId} membresiaId={s.membresiaId} nombre={s.nombre} />
                 </li>
               );
             })}

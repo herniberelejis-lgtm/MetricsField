@@ -5,7 +5,9 @@ import type postgres from "postgres";
 import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalty } from "../types";
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
 import type { SocioSeguimiento } from "../loyalty-seguimiento";
-import { MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, MAX_RESULTADOS_BUSQUEDA, verificarTopes, type Consulta } from "../loyalty-caja";
+import { MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, MAX_RESULTADOS_BUSQUEDA, verificarTopes, verificarTopesCanje, type Consulta } from "../loyalty-caja";
+import type { MovimientoCrudo } from "../loyalty-historial";
+import type { ResumenCanjesSocio } from "../loyalty-canje";
 import { confirmaElCajero } from "../loyalty-misiones";
 import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "../loyalty-sellos";
 
@@ -1105,6 +1107,192 @@ export async function acreditarSellosCaja(datos: {
   }
 }
 
+// ---------- Premios entregados desde la Caja ----------
+
+export type ResultadoCanjeCaja =
+  | { ok: true; repetido: boolean; saldo: number; beneficio: string; cliente: string; costoPuntos: number; membresiaId: string }
+  | { ok: false; error: string };
+
+/** Entrega un premio con el QR del socio: el cajero escaneó la tarjeta, vio quién es y confirmó.
+ * Es el mismo canje que con el código de 6 letras, sin el paso del código.
+ *
+ * Qué lo hace a prueba de trampa:
+ *  - Todo en UNA transacción bajo el candado del local y el de saldo del socio: dos cajeros a la vez
+ *    no pueden gastar los mismos puntos ni pasarse de los topes.
+ *  - El saldo se lee ADENTRO, después del candado, y el premio se descuenta de ese saldo: si no
+ *    alcanza, no se entrega. Con el descuento hecho, el mismo QR ya no sirve para el mismo premio.
+ *  - `clave` es el identificador de la operación (lo genera la pantalla): un doble toque o un
+ *    reintento de red devuelve lo ya hecho, nunca un segundo descuento.
+ *  - El premio y el socio tienen que ser de ESTE local, y el premio tiene que estar activo.
+ *  - Anula los códigos de canje que el cliente tuviera pendientes: no se puede cobrar el mismo premio
+ *    por los dos caminos.
+ *  - Queda a nombre de quien lo entregó. El libro de puntos no se edita. */
+export async function canjearPremioCaja(datos: {
+  comercioId: string;
+  membresiaId: string;
+  beneficioId: string;
+  clave: string;
+  actor: string;
+}): Promise<ResultadoCanjeCaja> {
+  const { comercioId, membresiaId, beneficioId, clave, actor } = datos;
+  // El prefijo evita que un identificador de operación choque con un código de 6 letras.
+  const canjeId = `qr-${clave}`;
+  const claveIdem = `canje:${canjeId}`;
+  try {
+    return await sql.begin(async (tx): Promise<ResultadoCanjeCaja> => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
+      const mem = await tx`
+        SELECT m.id, m.cliente_final_id, cf.nombre
+        FROM membresias m JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+        WHERE m.id = ${membresiaId} AND m.comercio_id = ${comercioId}`;
+      if (mem.length === 0) return { ok: false, error: "Ese socio no es de este local." };
+      await bloquearSaldo(tx, membresiaId);
+      const nombre = mem[0].nombre as string;
+
+      const ya = await tx`
+        SELECT c.membresia_id, c.costo_puntos, b.nombre
+        FROM canjes c JOIN beneficios b ON b.id = c.beneficio_id
+        WHERE c.id = ${canjeId} AND c.comercio_id = ${comercioId}`;
+      if (ya.length > 0) {
+        if (ya[0].membresia_id !== membresiaId) return { ok: false, error: "Recargá la página y probá de nuevo." };
+        const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+        return { ok: true, repetido: true, saldo: Number(s[0].saldo), beneficio: ya[0].nombre as string, cliente: nombre, costoPuntos: Number(ya[0].costo_puntos), membresiaId };
+      }
+
+      const premio = await tx`SELECT id, nombre, costo_puntos FROM beneficios WHERE id = ${beneficioId} AND comercio_id = ${comercioId} AND activo`;
+      if (premio.length === 0) return { ok: false, error: "Ese premio no existe o está pausado." };
+      const costo = Number(premio[0].costo_puntos);
+
+      const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
+      const saldo = Number(s[0].saldo);
+      if (saldo < costo) {
+        await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_rechazado', 'saldo')`;
+        return { ok: false, error: `Al socio no le alcanzan los puntos (tiene ${saldo}, el premio cuesta ${costo}).` };
+      }
+
+      const hoySocio = await tx`
+        SELECT COUNT(*)::int AS n FROM canjes
+        WHERE membresia_id = ${membresiaId} AND validado
+          AND validado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+      const hoyLocal = await tx`
+        SELECT COUNT(*)::int AS n FROM canjes
+        WHERE comercio_id = ${comercioId} AND validado
+          AND validado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+      const tope = verificarTopesCanje({ canjesSocioHoy: Number(hoySocio[0].n), canjesLocalHoy: Number(hoyLocal[0].n) });
+      if (!tope.ok) {
+        await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_rechazado', 'tope')`;
+        return { ok: false, error: tope.error };
+      }
+
+      // Los códigos que el cliente tuviera pendientes dejan de valer: este premio ya se entregó.
+      await tx`UPDATE canjes SET expira_en = now() WHERE membresia_id = ${membresiaId} AND NOT validado AND expira_en > now()`;
+      await tx`
+        INSERT INTO canjes (id, membresia_id, beneficio_id, comercio_id, costo_puntos, validado, validado_en, admin_email, expira_en)
+        VALUES (${canjeId}, ${membresiaId}, ${beneficioId}, ${comercioId}, ${costo}, TRUE, now(), ${actor}, now())`;
+      await tx`
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
+        VALUES (${membresiaId}, ${-costo}, 'canje', ${claveIdem}, ${actor})`;
+      await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_validado', 'qr')`;
+      return { ok: true, repetido: false, saldo: saldo - costo, beneficio: premio[0].nombre as string, cliente: nombre, costoPuntos: costo, membresiaId };
+    });
+  } catch (e) {
+    if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
+    throw e;
+  }
+}
+
+export type PremioEntregado = {
+  id: string;
+  beneficio: string;
+  cliente: string;
+  costoPuntos: number;
+  entregadoEn: string;
+  /** Quién lo entregó (mail del cajero). */
+  actor: string;
+  /** Cómo se canjeó: con el QR del socio o con el código de 6 letras. */
+  via: "qr" | "codigo";
+};
+
+/** Premios entregados en ESTE local, del más nuevo al más viejo. Registro propio, aparte de las compras del día. */
+export async function getPremiosEntregados(comercioId: string, limite = 40): Promise<PremioEntregado[]> {
+  const rows = await sql`
+    SELECT c.id, b.nombre AS beneficio, cf.nombre AS cliente, c.costo_puntos, c.validado_en, c.admin_email
+    FROM canjes c
+    JOIN beneficios b ON b.id = c.beneficio_id
+    JOIN membresias m ON m.id = c.membresia_id
+    JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    WHERE c.comercio_id = ${comercioId} AND c.validado
+    ORDER BY c.validado_en DESC, c.id DESC
+    LIMIT ${limite}`;
+  return rows.map((r) => ({
+    id: r.id as string,
+    beneficio: r.beneficio as string,
+    cliente: r.cliente as string,
+    costoPuntos: Number(r.costo_puntos),
+    entregadoEn: new Date(r.validado_en as string).toISOString(),
+    actor: (r.admin_email as string) || "",
+    via: (r.id as string).startsWith("qr-") ? "qr" : "codigo",
+  }));
+}
+
+/** Lo que el cajero tiene que saber de cada socio antes de entregarle un premio. Una sola consulta
+ * para varios socios; solo de ESTE local. */
+export async function getResumenCanjesSocios(comercioId: string, membresiaIds: string[]): Promise<Map<string, ResumenCanjesSocio>> {
+  const salida = new Map<string, ResumenCanjesSocio>();
+  const ids = [...new Set(membresiaIds)].slice(0, 50);
+  if (ids.length === 0) return salida;
+  const rows = await sql`
+    SELECT m.id, m.creado_en AS socio_desde,
+           COUNT(c.id) FILTER (WHERE c.validado)::int AS total,
+           COUNT(c.id) FILTER (WHERE c.validado AND c.validado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA}))::int AS hoy,
+           MAX(c.validado_en) FILTER (WHERE c.validado) AS ultimo_en,
+           (SELECT b2.nombre FROM canjes c2 JOIN beneficios b2 ON b2.id = c2.beneficio_id
+             WHERE c2.membresia_id = m.id AND c2.validado ORDER BY c2.validado_en DESC LIMIT 1) AS ultimo_premio
+    FROM membresias m
+    LEFT JOIN canjes c ON c.membresia_id = m.id
+    WHERE m.comercio_id = ${comercioId} AND m.id IN ${sql(ids)}
+    GROUP BY m.id, m.creado_en`;
+  for (const r of rows) {
+    salida.set(r.id as string, {
+      total: Number(r.total),
+      hoy: Number(r.hoy),
+      ultimoEn: r.ultimo_en ? new Date(r.ultimo_en as string).toISOString() : null,
+      ultimoPremio: (r.ultimo_premio as string) || null,
+      socioDesde: new Date(r.socio_desde as string).toISOString(),
+    });
+  }
+  return salida;
+}
+
+/** El libro de un socio, del más nuevo al más viejo, con lo que hace falta para explicar cada fila.
+ * Solo de ESTE local. `conActor` es solo para el personal: el cliente no ve quién lo cargó. */
+export async function getHistorialSocio(comercioId: string, membresiaId: string, opciones: { limite?: number; conActor?: boolean } = {}): Promise<MovimientoCrudo[]> {
+  const limite = Math.max(1, Math.min(100, Math.floor(opciones.limite ?? 40)));
+  const rows = await sql`
+    SELECT mp.id, mp.motivo, mp.delta, mp.idem_clave, mp.creado_en,
+           COALESCE(NULLIF(mp.actor, ''), cj.admin_email, '') AS actor,
+           mi.tipo AS mision_tipo, mi.url AS mision_url, b.nombre AS premio
+    FROM movimientos_puntos mp
+    JOIN membresias m ON m.id = mp.membresia_id
+    LEFT JOIN misiones mi ON mi.id = mp.mision_id
+    LEFT JOIN canjes cj ON mp.motivo = 'canje' AND mp.idem_clave = 'canje:' || cj.id
+    LEFT JOIN beneficios b ON b.id = cj.beneficio_id
+    WHERE mp.membresia_id = ${membresiaId} AND m.comercio_id = ${comercioId}
+    ORDER BY mp.creado_en DESC, mp.id DESC
+    LIMIT ${limite}`;
+  return rows.map((r) => ({
+    id: Number(r.id),
+    motivo: r.motivo as string,
+    delta: Number(r.delta),
+    idemClave: r.idem_clave as string,
+    creadoEn: new Date(r.creado_en as string).toISOString(),
+    actor: opciones.conActor ? ((r.actor as string) || "") : "",
+    misionTipo: (r.mision_tipo as TipoMisionLoyalty | null) ?? null,
+    misionUrl: (r.mision_url as string | null) ?? null,
+    premio: (r.premio as string | null) ?? null,
+  }));
+}
+
 export type FilaMovimientoCaja = {
   id: number;
   motivo: string;
@@ -1115,7 +1303,9 @@ export type FilaMovimientoCaja = {
   deshecho: boolean;
 };
 
-/** Movimientos de caja de hoy (compras, canjes y ajustes) de ESTE local, y cuándo empezó el día. */
+/** Movimientos de caja de hoy (compras y sus ajustes) de ESTE local, y cuándo empezó el día. Los premios
+ * entregados NO van acá: tienen su propio registro (getPremiosEntregados), para que no se mezclen con
+ * los escaneos del día. */
 export async function getMovimientosCaja(comercioId: string, limite = 60): Promise<{ filas: FilaMovimientoCaja[]; inicioDelDia: number; migracionPendiente: boolean }> {
   const inicio = await sql`SELECT (extract(epoch FROM (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})) * 1000)::float8 AS ms`;
   const inicioDelDia = Number(inicio[0].ms);
@@ -1130,7 +1320,7 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
       JOIN clientes_finales cf ON cf.id = m.cliente_final_id
       LEFT JOIN canjes cj ON mp.motivo = 'canje' AND mp.idem_clave = 'canje:' || cj.id
       WHERE m.comercio_id = ${comercioId}
-        AND mp.motivo IN ('compra', 'canje', 'ajuste_manual')
+        AND mp.motivo IN ('compra', 'ajuste_manual')
         AND mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})
       ORDER BY mp.creado_en DESC, mp.id DESC
       LIMIT ${limite}`;

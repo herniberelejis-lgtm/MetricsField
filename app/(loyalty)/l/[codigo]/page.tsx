@@ -19,12 +19,14 @@ import {
   calcularSaldo,
   getBeneficios,
   getCanjePendiente,
+  getHistorialSocio,
   getClienteFinal,
   getComercioLoyalty,
   getMembresia,
   getMisiones,
   getMisionesCumplidas,
 } from "@/lib/db/loyalty";
+import { describirMovimiento } from "@/lib/loyalty-historial";
 import { urlSegura } from "@/lib/url";
 import { accionDarseDeBaja } from "./actions";
 import {
@@ -189,14 +191,17 @@ export default async function LoyaltyLandingPage({
     await emitirTarjetaGoogle({ comercio, programa, membresia, nombreCliente: persona.nombre, saldo, origen: await origenLoyalty() });
   }
 
-  const [beneficios, misiones, cumplidas, canje] = await Promise.all([
+  const [beneficios, misiones, cumplidas, canje, historialCrudo] = await Promise.all([
     getBeneficios(comercio.id, true),
     getMisiones(comercio.id, true),
     getMisionesCumplidas(membresia.id),
     getCanjePendiente(membresia.id),
+    // Sin quién lo cargó: el cliente ve a qué se debe cada sello, no los datos del personal.
+    getHistorialSocio(comercio.id, membresia.id, { limite: 12, conActor: false }),
   ]);
   const beneficioMeta = [...beneficios].sort((a, b) => a.costoPuntos - b.costoPuntos)[0] ?? null;
   const sellos = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: beneficioMeta?.costoPuntos ?? null });
+  const historial = historialCrudo.map((f) => describirMovimiento(f, { puntosPorVisita: programa.puntosPorVisita, enSellos: sellos.modo === "sellos" }));
   const esIphone = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
   const origen = await origenLoyalty();
   const urlResena = urlSegura(comercio.googleReviewUrl);
@@ -232,7 +237,7 @@ export default async function LoyaltyLandingPage({
           <QrSocio codigo={crearCodigoSocio(membresia.id)} />
         </div>
         <p className="max-w-[16rem] text-xs text-slate-500">
-          Mostralo en cada compra: el local lo escanea y te suma el sello.
+          Mostralo en cada compra: el local lo escanea y te suma el sello. Cuando completás la tarjeta, mostralo para que te entreguen tu premio.
         </p>
       </Tarjeta>
 
@@ -334,6 +339,27 @@ export default async function LoyaltyLandingPage({
           </button>
         </form>
       </footer>
+
+      {historial.length > 0 && (
+        <Tarjeta>
+          <h2 className="text-sm font-semibold text-slate-900">Tu historial</h2>
+          <p className="mt-0.5 text-xs text-slate-500">A qué se debe cada sello de tu tarjeta.</p>
+          <ul className="mt-3 divide-y divide-slate-100">
+            {historial.map((f) => (
+              <li key={f.id} className="flex items-start justify-between gap-3 py-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-900">{f.titulo}</p>
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    {new Date(f.fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: "America/Argentina/Cordoba" })}
+                    {f.detalle ? ` · ${f.detalle}` : ""}
+                  </p>
+                </div>
+                <b className={`shrink-0 text-sm font-semibold tabular-nums ${f.suma ? "text-emerald-700" : "text-slate-700"}`}>{f.cantidad}</b>
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      )}
     </Pantalla>
   );
 }

@@ -75,7 +75,7 @@ import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
-import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, getPremiosEntregados, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -886,12 +886,13 @@ export default async function PortalPage({
     );
 
     // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
-    const [cajaHoy, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(activo.id), contarRechazosCanje(activo.id, 1), emailSesionPortal()]);
+    const [cajaHoy, premiosEntregados, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(activo.id), getPremiosEntregados(activo.id, 40), contarRechazosCanje(activo.id, 1), emailSesionPortal()]);
     panels.caja = (
       <PanelCaja
         codigoAcceso={c.codigoAcceso}
         comercioId={activo.id}
         movimientos={cajaHoy.filas}
+        premiosEntregados={premiosEntregados}
         inicioDelDia={cajaHoy.inicioDelDia}
         migracionPendiente={cajaHoy.migracionPendiente}
         pv={Math.max(1, prog.puntosPorVisita)}

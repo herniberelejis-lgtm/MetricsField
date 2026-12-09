@@ -164,10 +164,11 @@ describe.skipIf(!URL)("Caja contra base real", () => {
       const c = (await sql`SELECT validado, admin_email FROM canjes WHERE id = ${codigo}`)[0];
       expect(c.validado).toBe(true);
       expect(String(c.admin_email)).toMatch(/@local\.com$/); // quedó a nombre de quien lo entregó
-      // y en "lo que pasó hoy" el canje también muestra quién lo entregó
-      const hoy = await L.getMovimientosCaja(A);
-      const fila = hoy.filas.find((f) => f.motivo === "canje" && f.socio === "Socio a1");
+      // el premio tiene su propio registro (con quién lo entregó) y no se mezcla con las compras de hoy
+      const fila = (await L.getPremiosEntregados(A, 100)).find((f) => f.id === codigo);
+      expect(fila).toMatchObject({ cliente: "Socio a1", via: "codigo" });
       expect(fila?.actor).toMatch(/@local\.com$/);
+      expect((await L.getMovimientosCaja(A, 200)).filas.some((f) => f.motivo === "canje")).toBe(false);
     });
 
     it("un código usado se rechaza; uno vencido también", async () => {

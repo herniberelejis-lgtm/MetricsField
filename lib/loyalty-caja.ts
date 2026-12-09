@@ -17,6 +17,10 @@ export const MAX_SELLOS_POR_OPERACION = 2;
 export const MAX_SELLOS_SOCIO_DIA = 2;
 /** Sellos por compra que puede sumar un LOCAL en el día. Tope de daño si el acceso se filtra. */
 export const MAX_SELLOS_LOCAL_DIA = 300;
+/** Premios que puede recibir UN socio en el día entregados desde la Caja (hora de Córdoba). */
+export const MAX_CANJES_SOCIO_DIA = 2;
+/** Premios que puede entregar un LOCAL en el día. Tope de daño si el acceso se filtra. */
+export const MAX_CANJES_LOCAL_DIA = 100;
 /** Largo mínimo de lo que se busca: con menos se podría recorrer la lista de socios letra por letra. */
 export const MIN_BUSQUEDA = 3;
 export const MAX_BUSQUEDA = 40;
@@ -100,4 +104,15 @@ export function actorDeOperacion(email: string | null | undefined): string {
   const e = String(email ?? "").trim().toLowerCase();
   // Juego de caracteres estricto: este valor se guarda en la base y se muestra en pantallas.
   return /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/.test(e) ? e.slice(0, 254) : "código del portal";
+}
+
+/** Decide si entregar un premio más entra dentro de los topes, dado lo ya entregado hoy. */
+export function verificarTopesCanje(args: { canjesSocioHoy: number; canjesLocalHoy: number }): ResultadoTope {
+  if (args.canjesSocioHoy >= MAX_CANJES_SOCIO_DIA) {
+    return { ok: false, error: `Este socio ya canjeó ${MAX_CANJES_SOCIO_DIA} premios hoy: es el máximo por día.` };
+  }
+  if (args.canjesLocalHoy >= MAX_CANJES_LOCAL_DIA) {
+    return { ok: false, error: "El local llegó al tope diario de premios entregados. Si es un error, avisale al equipo de MetricsField." };
+  }
+  return { ok: true };
 }

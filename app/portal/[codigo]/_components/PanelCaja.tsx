@@ -2,8 +2,9 @@ import { Card } from "@/components/ui";
 import CajaCanje from "@/components/portal/CajaCanje";
 import CajaSellos from "@/components/portal/CajaSellos";
 import CajaMovimientos, { type FilaVista } from "@/components/portal/CajaMovimientos";
-import type { FilaMovimientoCaja } from "@/lib/db/loyalty";
-import { MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, RECHAZOS_ALERTA_HORA, puedeDeshacer } from "@/lib/loyalty-caja";
+import PremiosEntregados from "@/components/portal/PremiosEntregados";
+import type { FilaMovimientoCaja, PremioEntregado } from "@/lib/db/loyalty";
+import { MAX_CANJES_LOCAL_DIA, MAX_CANJES_SOCIO_DIA, MAX_SELLOS_LOCAL_DIA, MAX_SELLOS_SOCIO_DIA, RECHAZOS_ALERTA_HORA, puedeDeshacer } from "@/lib/loyalty-caja";
 
 // Caja: lo que se hace en el mostrador. Es la parte más sensible del club, así que
 // la pantalla es chica y explícita: entregar un premio, sumar una compra, y ver y
@@ -17,6 +18,7 @@ export default function PanelCaja({
   codigoAcceso,
   comercioId,
   movimientos,
+  premiosEntregados,
   inicioDelDia,
   migracionPendiente,
   pv,
@@ -26,6 +28,8 @@ export default function PanelCaja({
   codigoAcceso: string;
   comercioId: string;
   movimientos: FilaMovimientoCaja[];
+  /** Premios que se entregaron, en su propio registro: no se mezclan con las compras del día. */
+  premiosEntregados: PremioEntregado[];
   inicioDelDia: number;
   migracionPendiente: boolean;
   pv: number;
@@ -41,9 +45,7 @@ export default function PanelCaja({
     texto:
       m.motivo === "compra"
         ? `Sumó ${Math.round(m.delta / pv)} ${Math.round(m.delta / pv) === 1 ? "sello" : "sellos"} por compra`
-        : m.motivo === "canje"
-          ? `Canje de premio (${Math.round(Math.abs(m.delta) / pv)} ${Math.round(Math.abs(m.delta) / pv) === 1 ? "sello" : "sellos"})`
-          : `Ajuste: ${m.delta < 0 ? "restó" : "sumó"} ${Math.round(Math.abs(m.delta) / pv)}`,
+        : `Ajuste: ${m.delta < 0 ? "restó" : "sumó"} ${Math.round(Math.abs(m.delta) / pv)}`,
     actor: m.actor,
     deshecho: m.deshecho,
     reversible: puedeDeshacer({ id: m.id, motivo: m.motivo, delta: m.delta, creadoEn: m.creadoEn, deshecho: m.deshecho }, ahora, inicioDelDia),
@@ -69,22 +71,28 @@ export default function PanelCaja({
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card variant="glass">
-          <h3 className="text-sm font-semibold text-slate-900">Sumar sellos por una compra</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Escanear la tarjeta del socio</h3>
           <p className="mb-4 mt-0.5 text-xs text-slate-600">
-            Escaneá la tarjeta del socio (o buscalo por nombre) y sumale 1 o 2 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
+            Escaneá su QR (o buscalo por nombre): sumale 1 o 2 sellos por una compra, hasta {MAX_SELLOS_SOCIO_DIA} por día. Si ya le alcanza para un premio, lo entregás desde acá mismo.
           </p>
           <CajaSellos codigo={codigoAcceso} comercioId={comercioId} />
         </Card>
         <Card variant="glass">
-          <h3 className="text-sm font-semibold text-slate-900">Entregar un premio</h3>
-          <p className="mb-4 mt-0.5 text-xs text-slate-600">El cliente te muestra un código de 6 letras y números. Vale 15 minutos y se usa una sola vez.</p>
+          <h3 className="text-sm font-semibold text-slate-900">Premio con código</h3>
+          <p className="mb-4 mt-0.5 text-xs text-slate-600">Si el cliente te muestra un código de 6 letras y números en vez del QR. Vale 15 minutos y se usa una sola vez.</p>
           <CajaCanje codigo={codigoAcceso} comercioId={comercioId} />
         </Card>
 
       </div>
 
       <Card variant="glass">
-        <h3 className="text-sm font-semibold text-slate-900">Lo que pasó hoy</h3>
+        <h3 className="text-sm font-semibold text-slate-900">Premios entregados</h3>
+        <p className="mb-4 mt-0.5 text-xs text-slate-600">Qué premio se dio, a quién, cuándo y quién lo entregó. Es un registro aparte de las compras: un premio no se puede deshacer.</p>
+        <PremiosEntregados premios={premiosEntregados} pv={pv} />
+      </Card>
+
+      <Card variant="glass">
+        <h3 className="text-sm font-semibold text-slate-900">Compras de hoy</h3>
         <p className="mb-4 mt-0.5 text-xs text-slate-600">Si te equivocaste al sumar, podés deshacerlo hoy. No se borra nada: queda un ajuste que lo compensa.</p>
         <CajaMovimientos codigo={codigoAcceso} comercioId={comercioId} filas={filas} />
       </Card>
@@ -93,7 +101,8 @@ export default function PanelCaja({
         <h3 className="text-sm font-semibold text-slate-900">Cómo cuidamos tu caja</h3>
         <ul className="mt-2 space-y-1.5 text-xs text-slate-700">
           <li>Cada operación suma 1 o 2 sellos. Tope por socio: {MAX_SELLOS_SOCIO_DIA} por día. Tope del local: {MAX_SELLOS_LOCAL_DIA} por día.</li>
-          <li>Un código de canje sirve una sola vez, solo en tu local, y vence a los 15 minutos. Los códigos inválidos quedan anotados.</li>
+          <li>Un premio se descuenta de la tarjeta al entregarlo: el mismo QR no sirve para cobrarlo dos veces. Un código de canje sirve una sola vez, solo en tu local, y vence a los 15 minutos. Los códigos inválidos quedan anotados.</li>
+          <li>Antes de entregar, la Caja te avisa si es el primer premio del socio, si ya canjeó otros o si algo conviene mirar dos veces (otro premio el mismo día, cuenta recién creada). Tope: {MAX_CANJES_SOCIO_DIA} premios por socio por día y {MAX_CANJES_LOCAL_DIA} por local.</li>
           <li>Los sellos y los canjes no se editan: un error se corrige con un ajuste. El registro guarda la hora y quién lo hizo.</li>
           <li>El celular de los socios se muestra tapado en esta pantalla.</li>
         </ul>
