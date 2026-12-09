@@ -64,7 +64,7 @@ export const GUIAS = [
       ["¿Sirve un cartel NFC o QR para pedir reseñas?", "Sirve porque acorta el camino: el cliente acerca el celular y se abre la ventana para calificar. Lo importante es que lleve a todos al mismo lugar, sin filtrar por calificación."],
     ],
     relacionadas: ["posicionamiento-en-google-maps", "seo-local-posicionamiento-web", "ciclo-de-vida-del-cliente"],
-    producto: { href: "/reputacion", nombre: "MetricsField Reviews", texto: "Carteles NFC/QR que llevan directo a tu reseña de Google, y un panel con toques, reseñas, respuestas sugeridas y qué dicen tus clientes." },
+    producto: { href: "/reputacion", nombre: "Reseñas en Google · MetricsField", texto: "Carteles NFC/QR que llevan directo a tu reseña de Google, y un panel con toques, reseñas, respuestas sugeridas y qué dicen tus clientes." },
   },
   {
     slug: "posicionamiento-en-google-maps",
@@ -118,7 +118,7 @@ export const GUIAS = [
       ["¿Se puede pagar para aparecer primero en Maps?", "Existen anuncios pagos que aparecen marcados como tales. La posición orgánica no se compra: depende de relevancia, distancia y prominencia."],
     ],
     relacionadas: ["como-conseguir-resenas-en-google", "seo-local-posicionamiento-web", "geo-aparecer-en-respuestas-de-ia"],
-    producto: { href: "/reputacion", nombre: "MetricsField Reviews", texto: "Mide tus vistas en Google, pedidos de cómo llegar, llamadas y las palabras con las que te encuentran, junto con tus reseñas." },
+    producto: { href: "/reputacion", nombre: "Reseñas en Google · MetricsField", texto: "Mide tus vistas en Google, pedidos de cómo llegar, llamadas y las palabras con las que te encuentran, junto con tus reseñas." },
   },
   {
     slug: "seo-local-posicionamiento-web",
@@ -165,7 +165,7 @@ export const GUIAS = [
       ["¿Cuánto cuesta el posicionamiento web?", "Lo básico (perfil completo, web clara, coherencia de datos, pedir reseñas) se puede hacer con tiempo propio. Lo que cuesta es la constancia: medir y mejorar todos los meses."],
     ],
     relacionadas: ["posicionamiento-en-google-maps", "geo-aparecer-en-respuestas-de-ia", "como-conseguir-resenas-en-google"],
-    producto: { href: "/reputacion", nombre: "MetricsField Reviews", texto: "Te muestra las búsquedas con las que te encontraron y cuántas personas te descubrieron sin conocerte." },
+    producto: { href: "/reputacion", nombre: "Reseñas en Google · MetricsField", texto: "Te muestra las búsquedas con las que te encontraron y cuántas personas te descubrieron sin conocerte." },
   },
   {
     slug: "geo-aparecer-en-respuestas-de-ia",
@@ -209,7 +209,7 @@ export const GUIAS = [
       ["¿Qué es llms.txt?", "Una propuesta de archivo de texto en la raíz del sitio que resume qué hace tu negocio y cuáles son tus páginas clave, pensado para modelos de lenguaje. No es un estándar oficial, pero es simple de publicar."],
     ],
     relacionadas: ["seo-local-posicionamiento-web", "como-conseguir-resenas-en-google", "posicionamiento-en-google-maps"],
-    producto: { href: "/reputacion", nombre: "MetricsField Reviews", texto: "En el plan Premium registramos cada mes si los principales asistentes de IA te recomiendan." },
+    producto: { href: "/reputacion", nombre: "Reseñas en Google · MetricsField", texto: "Un solo panel con tus reseñas, tus vistas en Google y las búsquedas con las que te encontraron." },
   },
   {
     slug: "rentabilidad-real-mercado-libre",
@@ -319,7 +319,7 @@ export const GUIAS = [
       ["¿Cómo sé si mi programa de fidelización funciona?", "Mirá la tasa de recompra y la frecuencia antes y después de lanzarlo, y comparalas con el mismo período del año anterior para descontar la temporada."],
     ],
     relacionadas: ["tarjeta-de-fidelidad-google-wallet", "clientes-recurrentes", "crm-gestion-de-clientes"],
-    producto: { href: "/loyalty", nombre: "MetricsField Loyalty", texto: "Club de beneficios con tarjeta en Google Wallet, sellos o puntos y canje en el mostrador. En etapa piloto." },
+    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Club de beneficios con tarjeta en Google Wallet, sellos o puntos y canje en el mostrador. En etapa piloto." },
   },
   {
     slug: "tarjeta-de-fidelidad-google-wallet",
@@ -364,7 +364,7 @@ export const GUIAS = [
       ["¿Puedo ver quién usa la tarjeta?", "Sí: a diferencia del cartón, cada pase está asociado a un cliente, así que podés saber quién volvió y cuándo, siempre con su consentimiento."],
     ],
     relacionadas: ["fidelizacion-de-clientes", "clientes-recurrentes", "crm-gestion-de-clientes"],
-    producto: { href: "/loyalty", nombre: "MetricsField Loyalty", texto: "Tarjeta de tu club en Google Wallet, alta con un toque y canje con QR de un solo uso. Buscamos comercios piloto." },
+    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Tarjeta de tu club en Google Wallet, alta con un toque y canje con QR de un solo uso. Buscamos comercios piloto." },
   },
   {
     slug: "clientes-recurrentes",
@@ -405,7 +405,7 @@ export const GUIAS = [
       ["¿Cómo calculo el valor de un cliente?", "Multiplicá tu margen por compra por la cantidad de compras por mes y por los meses que suele seguir viniendo. Es una estimación para decidir cuánto invertir en que vuelva."],
     ],
     relacionadas: ["fidelizacion-de-clientes", "crm-gestion-de-clientes", "ciclo-de-vida-del-cliente"],
-    producto: { href: "/loyalty", nombre: "MetricsField Loyalty", texto: "Identifica a tus clientes con una tarjeta en la billetera del celular y mide quién vuelve y cada cuánto." },
+    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Identifica a tus clientes con una tarjeta en la billetera del celular y mide quién vuelve y cada cuánto." },
   },
   {
     slug: "crm-gestion-de-clientes",
@@ -449,7 +449,7 @@ export const GUIAS = [
       ["¿Qué datos de mis clientes puedo guardar?", "Los necesarios para el fin que informás, con consentimiento y cuidándolos según la Ley 25.326 de Protección de Datos Personales."],
     ],
     relacionadas: ["clientes-recurrentes", "fidelizacion-de-clientes", "ciclo-de-vida-del-cliente"],
-    producto: { href: "/loyalty", nombre: "MetricsField Loyalty", texto: "Tus clientes, sus visitas y sus beneficios en un solo lugar, con alta por consentimiento." },
+    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Tus clientes, sus visitas y sus beneficios en un solo lugar, con alta por consentimiento." },
   },
   {
     slug: "ciclo-de-vida-del-cliente",
@@ -491,6 +491,6 @@ export const GUIAS = [
       ["¿Cómo se relacionan las reseñas con la recompra?", "Un cliente que vuelve y está contento es el que más probablemente deje una reseña, y esa reseña ayuda a que nuevos clientes te encuentren y te elijan."],
     ],
     relacionadas: ["como-conseguir-resenas-en-google", "rentabilidad-real-mercado-libre", "fidelizacion-de-clientes"],
-    producto: { href: "/", nombre: "MetricsField", texto: "Reviews, Retail y Loyalty: una herramienta para cada etapa del ciclo, con los datos conectados." },
+    producto: { href: "/", nombre: "MetricsField", texto: "Reseñas y club de clientes en un solo panel: una herramienta para cada etapa del ciclo, con los datos conectados." },
   },
 ];
