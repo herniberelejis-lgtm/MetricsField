@@ -12,6 +12,7 @@ import crypto from "node:crypto";
 // - tarjeta: va dentro del pase de Google Wallet ("Ver mi tarjeta"); es lo
 //   que le devuelve la sesión al cliente si cambió de celular o borró las
 //   cookies. La tarjeta guardada en su Wallet ES la credencial.
+// - código del socio: el QR que escanea el local para sumar el sello (más abajo).
 
 const SESION_MS = 365 * 24 * 60 * 60 * 1000;
 export const VISITA_MS = 15 * 60 * 1000;
@@ -93,6 +94,37 @@ export function leerTokenTarjeta(token: string | undefined): string | null {
   if (corte <= 0) return null;
   const membresiaId = token.slice(0, corte);
   return firmaValida(`tarjeta:${membresiaId}`, token.slice(corte + 1), clave) ? membresiaId : null;
+}
+
+// ---------- Código del socio (el QR que escanea el local) ----------
+//
+// Es lo que dice el QR de la tarjeta: "MF1:<membresía>.<firma>". Solo identifica a UNA
+// membresía y no lleva ningún dato personal. Tiene su propio prefijo dentro de la firma
+// ("socio:") para que nunca valga como el link de la tarjeta (que devuelve la sesión del
+// cliente) ni como ningún otro token, y al revés.
+//
+// No vence: la tarjeta guardada en el Wallet lo lleva fijo. Un código copiado solo sirve para
+// que un empleado identificado, con el cliente adelante, le sume un sello a ESE socio, y con
+// los topes de la Caja. Que el código sea de ESTE local lo controla el servidor al escanear.
+
+export const PREFIJO_CODIGO_SOCIO = "MF1:";
+const LARGO_MAXIMO_CODIGO = 200;
+
+export function crearCodigoSocio(membresiaId: string): string {
+  return `${PREFIJO_CODIGO_SOCIO}${membresiaId}.${firmar(`socio:${membresiaId}`, requerirClave())}`;
+}
+
+/** El id de la membresía si el texto es un código de socio auténtico; null si no. */
+export function leerCodigoSocio(texto: string | undefined | null): string | null {
+  const clave = claveLoyalty();
+  if (!clave || typeof texto !== "string") return null;
+  const limpio = texto.trim();
+  if (limpio.length > LARGO_MAXIMO_CODIGO || !limpio.startsWith(PREFIJO_CODIGO_SOCIO)) return null;
+  const cuerpo = limpio.slice(PREFIJO_CODIGO_SOCIO.length);
+  const corte = cuerpo.lastIndexOf(".");
+  if (corte <= 0) return null;
+  const membresiaId = cuerpo.slice(0, corte);
+  return firmaValida(`socio:${membresiaId}`, cuerpo.slice(corte + 1), clave) ? membresiaId : null;
 }
 
 // ---------- Teléfono ----------

@@ -1,7 +1,7 @@
 import "server-only";
 import { headers } from "next/headers";
 import { origenCanonico } from "./google-oauth";
-import { claveLoyalty, crearTokenTarjeta } from "./loyalty-firma";
+import { claveLoyalty, crearCodigoSocio, crearTokenTarjeta } from "./loyalty-firma";
 import {
   getComercioLoyalty,
   getObjetosGoogleDeCuenta,
@@ -118,6 +118,7 @@ export async function emitirTarjetaGoogle(datos: {
       nombreCliente: datos.nombreCliente,
       saldo: datos.saldo,
       linkTarjeta: linkTarjeta(datos.origen, datos.comercio.id, datos.membresia.id),
+      codigoSocio: crearCodigoSocio(datos.membresia.id),
     });
     await marcarEstadoGoogle(datos.membresia.id, "emitido", objectId);
     return { classId, objectId };

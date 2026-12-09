@@ -92,4 +92,12 @@ describe("con credenciales de prueba", () => {
     const firmaBuf = Buffer.from(firma, "base64url");
     expect(verificador.verify(publicKey, firmaBuf)).toBe(true);
   });
+
+  it("el pase lleva el QR del socio (lo que escanea el local) y sin código no lleva ninguno", () => {
+    const base = { classId: "3388000000012345.nemo-cafe", objectId: "3388000000012345.membresia-1", nombreCliente: "Julieta", saldo: 1 };
+    const leer = (link: string) => JSON.parse(Buffer.from(link.split("/save/")[1].split(".")[1], "base64url").toString("utf-8")).payload.loyaltyObjects[0];
+    const con = leer(generarLinkGuardar({ ...base, codigoSocio: "MF1:membresia-1.firma" }));
+    expect(con.barcode).toEqual({ type: "QR_CODE", value: "MF1:membresia-1.firma", alternateText: "Mostralo en la caja" });
+    expect(leer(generarLinkGuardar(base)).barcode).toBeUndefined();
+  });
 });

@@ -108,6 +108,21 @@ describe("generarPkpass", () => {
     expect(pass.storeCard.backFields[0].value).toBe(link);
   });
 
+  it("el pase lleva el QR del socio (lo que escanea el local) y sin código no lleva ninguno", async () => {
+    const leer = async (codigoSocio?: string) => {
+      const buf = await generarPkpass(
+        { serialNumber: "m1", nombreComercio: "Nemo Café", nombreCliente: "Julieta", saldo: 1, codigoSocio },
+        { "icon.png": iconFalso }
+      );
+      return JSON.parse(await (await JSZip.loadAsync(buf)).file("pass.json")!.async("string"));
+    };
+    const con = await leer("MF1:m1.firma");
+    expect(con.barcodes).toEqual([
+      { format: "PKBarcodeFormatQR", message: "MF1:m1.firma", messageEncoding: "iso-8859-1", altText: "Mostralo en la caja" },
+    ]);
+    expect((await leer()).barcodes).toBeUndefined();
+  });
+
   it("pass.json trae el saldo y el nombre del cliente correctos", async () => {
     const buf = await generarPkpass(
       { serialNumber: "m1", nombreComercio: "Nemo Café", nombreCliente: "Julieta Reyes", saldo: 250 },

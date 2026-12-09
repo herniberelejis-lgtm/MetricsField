@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   VISITA_MS,
+  PREFIJO_CODIGO_SOCIO,
+  crearCodigoSocio,
   crearCookieClienteFinal,
   crearTokenTarjeta,
   crearTokenVisita,
+  leerCodigoSocio,
   leerCookieClienteFinal,
   leerTokenTarjeta,
   normalizarTelefono,
@@ -132,5 +135,52 @@ describe("hashearIp con pepper", () => {
     const conPepper = hashearIp("190.191.1.1");
     expect(conPepper).toMatch(/^[0-9a-f]{64}$/);
     expect(conPepper).not.toBe(sinPepper);
+  });
+});
+
+describe("código del socio (el QR de la tarjeta)", () => {
+  it("un código auténtico devuelve la membresía", () => {
+    const codigo = crearCodigoSocio("mem-abc-123");
+    expect(codigo.startsWith(PREFIJO_CODIGO_SOCIO)).toBe(true);
+    expect(leerCodigoSocio(codigo)).toBe("mem-abc-123");
+    expect(leerCodigoSocio(`  ${codigo}\n`)).toBe("mem-abc-123");
+  });
+
+  it("no se puede armar uno para otra membresía ni con la firma de otra", () => {
+    const [, resto] = crearCodigoSocio("mem-a").split(PREFIJO_CODIGO_SOCIO);
+    const firmaA = resto.slice(resto.lastIndexOf(".") + 1);
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}mem-b.${firmaA}`)).toBeNull();
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}mem-a.${firmaA.slice(0, -2)}AA`)).toBeNull();
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}mem-a.`)).toBeNull();
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}.firma`)).toBeNull();
+  });
+
+  it("no vale como link de la tarjeta (que devuelve la sesión del cliente) ni al revés", () => {
+    const codigo = crearCodigoSocio("mem-a");
+    // Sacarle el prefijo para presentarlo como token de tarjeta no funciona.
+    expect(leerTokenTarjeta(codigo.slice(PREFIJO_CODIGO_SOCIO.length))).toBeNull();
+    // Y el token de la tarjeta, con el prefijo del QR, tampoco abre un código de socio.
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}${crearTokenTarjeta("mem-a")}`)).toBeNull();
+  });
+
+  it("rechaza lo que no es un código: vacío, otro texto, demasiado largo", () => {
+    expect(leerCodigoSocio(undefined)).toBeNull();
+    expect(leerCodigoSocio(null)).toBeNull();
+    expect(leerCodigoSocio("")).toBeNull();
+    expect(leerCodigoSocio("https://ejemplo.com")).toBeNull();
+    expect(leerCodigoSocio(`${PREFIJO_CODIGO_SOCIO}${"a".repeat(500)}.firma`)).toBeNull();
+  });
+
+  it("sin la clave, en producción, falla cerrado: ni se crea ni se lee", () => {
+    const codigo = crearCodigoSocio("mem-a");
+    vi.stubEnv("LOYALTY_PII_KEY", "");
+    expect(leerCodigoSocio(codigo)).toBeNull();
+    expect(() => crearCodigoSocio("mem-a")).toThrow();
+  });
+
+  it("firmado con otra clave no se acepta", () => {
+    const codigo = crearCodigoSocio("mem-a");
+    vi.stubEnv("LOYALTY_PII_KEY", "otra-clave");
+    expect(leerCodigoSocio(codigo)).toBeNull();
   });
 });

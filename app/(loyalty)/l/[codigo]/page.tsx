@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
+import QrSocio from "@/components/loyalty/QrSocio";
 import { calcularSellos } from "@/lib/loyalty-sellos";
 import { notFound } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
-import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal } from "@/lib/loyalty-firma";
+import { COOKIE_CLIENTE_FINAL, crearCodigoSocio, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import {
   comercioConLoyalty,
   emitirTarjetaGoogle,
@@ -222,9 +223,15 @@ export default async function LoyaltyLandingPage({
         saldo={saldo}
         nombreBeneficio={beneficioMeta?.nombre ?? null}
       />
-      <p className="-mt-3 text-center text-xs text-slate-500">
-        Pedí tu sello en la caja: decí tu nombre o tu celular y el local te lo suma
-      </p>
+      <Tarjeta className="flex flex-col items-center gap-3 text-center">
+        <p className="text-sm font-semibold text-slate-900">Tu código para la caja</p>
+        <div className="rounded-2xl border border-slate-200 bg-white p-2">
+          <QrSocio codigo={crearCodigoSocio(membresia.id)} />
+        </div>
+        <p className="max-w-[16rem] text-xs text-slate-500">
+          Mostralo en cada compra: el local lo escanea y te suma el sello.
+        </p>
+      </Tarjeta>
 
       {walletGoogleConfigurado() && !esIphone && (
         <a

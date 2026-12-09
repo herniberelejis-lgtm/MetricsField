@@ -173,6 +173,8 @@ interface DatosObjeto {
   saldo: number;
   /** "Ver mi tarjeta": abre /l/<comercio> con la sesión del cliente. */
   linkTarjeta?: string;
+  /** Lo que dice el QR de la tarjeta: lo escanea el local para sumar el sello. */
+  codigoSocio?: string;
 }
 
 function cuerpoObjeto(d: DatosObjeto): Record<string, unknown> {
@@ -182,6 +184,9 @@ function cuerpoObjeto(d: DatosObjeto): Record<string, unknown> {
     state: "ACTIVE",
     accountName: d.nombreCliente,
     loyaltyPoints: { balance: { int: d.saldo }, label: "Puntos" },
+    ...(d.codigoSocio
+      ? { barcode: { type: "QR_CODE", value: d.codigoSocio, alternateText: "Mostralo en la caja" } }
+      : {}),
     ...(d.linkTarjeta
       ? {
           linksModuleData: {
@@ -200,6 +205,7 @@ export async function crearOActualizarObjeto(datos: {
   nombreCliente: string;
   saldo: number;
   linkTarjeta?: string;
+  codigoSocio?: string;
 }): Promise<string> {
   const { issuerId } = credenciales();
   const objectId = `${issuerId}.${datos.membresiaId}`;
