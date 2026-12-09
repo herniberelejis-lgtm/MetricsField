@@ -141,7 +141,18 @@ opcional (`RESPUESTAS_IA_HABILITADAS` + `ANTHROPIC_API_KEY`) y cae a la plantill
 Informe de cada lunes al dueño: `lib/informe-semanal.ts` (cron `/api/cron/resumen-semanal`).
 
 **Rutas públicas** (no pasan por auth de admin): `/` (landing), `/t/[slug]`
-(star-gate del tap NFC), `/portal/[codigo]`, `/login`, `/privacidad`.
+(star-gate del tap NFC), `/portal/[codigo]`, `/login`, `/privacidad`,
+`/l/[codigo]` (landing de Loyalty — detrás de `LOYALTY_ENABLED`, ver
+`lib/db/loyalty.ts`).
+
+## Loyalty — leé el briefing antes de tocarlo
+
+El Club de beneficios con Google Wallet tiene reglas que no se deducen leyendo un
+archivo por vez (el aislamiento entre comercios lo hace el código y no la base,
+el ledger de puntos solo recibe `INSERT`, los datos personales no están cifrados,
+el teléfono no es una contraseña). Están en **`docs/LOYALTY-PARA-AGENTES.md`**:
+leelo antes de modificar cualquier cosa de Loyalty. El estado y los pasos
+pendientes están en `docs/LOYALTY-ESTADO.md`.
 
 ## Variables de entorno
 

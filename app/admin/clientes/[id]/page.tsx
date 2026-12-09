@@ -161,12 +161,20 @@ export default async function ClienteDetallePage({
       {/* Acciones: "Cargar métricas" queda a la vista porque se usa todos
           los meses; el resto vive en el menú para no competir por atención. */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href={`/admin/clientes/${c.id}/metricas`}
-          className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F4E80] px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-[#183F68]"
-        >
-          + Cargar métricas
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href={`/admin/clientes/${c.id}/metricas`}
+            className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F4E80] px-3.5 py-1.5 text-sm font-semibold text-white hover:bg-[#183F68]"
+          >
+            + Cargar métricas
+          </Link>
+          <Link
+            href={`/admin/clientes/${c.id}/loyalty`}
+            className="inline-flex min-h-[36px] items-center rounded-full border border-[#D6D9DE] bg-white px-3.5 py-1.5 text-sm font-medium text-slate-800 hover:border-[#A9C5E6] hover:bg-[#F7F9FC]"
+          >
+            Club de beneficios
+          </Link>
+        </div>
 
         <AccionesClienteMenu id={c.id} nombre={c.nombre} />
       </div>

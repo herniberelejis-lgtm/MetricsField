@@ -156,8 +156,8 @@ export async function activarAutogestion(
       pin_salt = ${salt}
     WHERE id = ${slug} AND comercio_id IS NULL AND autogestionado = FALSE
       -- Solo inventario que nunca se usó: activo, sin etiqueta ni destino. Un
-      -- link que quedó sin comercio (cliente borrado, pieza devuelta) NO
-      -- vuelve a ser reclamable por cualquiera.
+      -- link que quedó sin comercio (cliente borrado antes de este arreglo,
+      -- pieza devuelta) NO vuelve a ser reclamable por cualquiera.
       AND activo = TRUE AND etiqueta = '' AND url_destino IS NULL
     RETURNING id
   `;

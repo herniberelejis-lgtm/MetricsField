@@ -4,6 +4,8 @@ import { headers } from "next/headers";
 import { getDatosTap, getLogoActualizadoEn, registrarTap } from "@/lib/db";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { urlSegura } from "@/lib/url";
+import { comercioConLoyalty } from "@/lib/loyalty";
+import { crearTokenVisita } from "@/lib/loyalty-firma";
 import ActivarCartel from "@/components/tap/ActivarCartel";
 import RedireccionSuave from "@/components/tap/RedireccionSuave";
 import PantallaDuenio from "@/components/tap/PantallaDuenio";
@@ -184,6 +186,23 @@ export default async function TapPage({
     // Mismo resultado que un código inexistente para quien ya gastó el cupo.
     if (!(await permitir(`${CUPO_PIEZA_LIBRE}:${ip}`, MAX_PIEZAS_LIBRES, VENTANA_PIEZAS_LIBRES))) notFound();
     return <ActivarCartel slug={slug} />;
+  }
+
+  // Loyalty: pieza dedicada a fidelización (ej. "sumá puntos" en caja, en
+  // vez del cartel que pide reseña). Requiere el flag global Y que el
+  // comercio tenga el entitlement — si falta cualquiera de los dos, cae al
+  // comportamiento de siempre (reseña de Google) en vez de un callejón sin
+  // salida. Módulo aditivo: esta es la ÚNICA rama nueva en esta página.
+  // Con RedireccionSuave y no redirect() de servidor, igual que el resto de
+  // la página: un 3xx rompe el preview del link en WhatsApp (ver #122).
+  // El token de visita (firmado, vale 15 min) es lo que prueba que la
+  // persona tocó el cartel: abrir /l/<comercio> de nuevo desde el historial
+  // o desde la tarjeta no suma puntos, solo un tap real.
+  // Mismo chequeo completo que la landing (flag, entitlement, programa
+  // activo, cuenta no pausada ni en baja): sin eso no se emite el token.
+  if (link.destino === "loyalty" && comercio.tieneLoyalty && (await comercioConLoyalty(comercio.id))) {
+    const visita = encodeURIComponent(crearTokenVisita(comercio.id));
+    return <RedireccionSuave url={`/l/${comercio.id}?v=${visita}`} />;
   }
 
   // Sin URL propia cargada: todo cartel va derecho a la reseña pública de
