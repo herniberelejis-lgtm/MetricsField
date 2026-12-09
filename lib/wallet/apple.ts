@@ -114,20 +114,14 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
         : "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. El saldo que ves es el del momento en que la guardaste: para ver el actual, abrí tu tarjeta.",
     },
   ];
-  // Con la tira de sellos, los campos principales se dibujarían encima de la
-  // imagen: el nombre y el mensaje pasan debajo de ella.
+  // Con la tira, el premio y cuánto falta van dibujados dentro de la imagen (con la tipografía de
+  // la marca: los campos de Apple usan la del sistema y no se pueden cambiar). El pase queda sin
+  // campos a la vista. El contador sigue existiendo al dorso, porque Apple solo avisa en la pantalla
+  // del celular ("Tu tarjeta ahora tiene 3 / 8") cuando cambia un campo que tiene changeMessage.
   const tarjeta =
     datos.tira && e
       ? {
-          headerFields: [campoPrincipal],
-          // En una tarjeta con tira, estos campos comparten UNA sola fila: tres, cortos y
-          // alineados (nombre a la izquierda, progreso al centro, premio a la derecha).
-          secondaryFields: [
-            { key: "cliente", label: "MIEMBRO", value: datos.nombreCliente, textAlignment: "PKTextAlignmentLeft" },
-            { key: "faltan", label: e.progreso.etiqueta, value: e.progreso.valor, textAlignment: "PKTextAlignmentCenter" },
-          ],
-          ...(e.premio ? { auxiliaryFields: [{ key: "premio", label: "PREMIO", value: e.premio, textAlignment: "PKTextAlignmentRight" }] } : {}),
-          backFields: dorso,
+          backFields: [{ ...campoPrincipal, key: "progreso" }, ...dorso],
         }
       : {
           headerFields: [campoPrincipal],

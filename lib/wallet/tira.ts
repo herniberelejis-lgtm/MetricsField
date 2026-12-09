@@ -20,22 +20,39 @@ export interface DatosTira {
   meta: number;
   color: string;
   icono: string;
+  /** Si el pase lleva texto arriba (el premio y cuánto falta), la imagen se reparte: texto arriba,
+   * casilleros abajo. Sin texto, los casilleros usan toda la altura. */
+  premio?: string;
+  frase?: string;
 }
 
+/** La franja (en puntos) donde van los casilleros o la barra. */
+export interface Zona {
+  arriba: number;
+  alto: number;
+}
+export const ZONA_COMPLETA: Zona = { arriba: 0, alto: TIRA_ALTO };
+/** Con texto arriba: queda la franja de abajo. */
+export const ZONA_BAJO_TEXTO: Zona = { arriba: 66, alto: 70 };
+
 /** SVG de la tira, a la escala pedida. Separado del PNG para poder probarlo sin imágenes. */
-export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala = 1): string {
+export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala = 1, zona: Zona = ZONA_COMPLETA): string {
   const w = TIRA_ANCHO * escala;
   const h = TIRA_ALTO * escala;
   const fondo = colorMarcaValido(color) ?? COLOR_MARCA_DEFAULT;
   const frente = colorSobre(fondo);
   const n = Math.max(1, Math.min(12, Math.floor(meta)));
   const llenos = Math.max(0, Math.min(n, Math.floor(conseguidos)));
-  const filas = n <= 6 ? 1 : 2;
+  const conTexto = zona.alto < TIRA_ALTO;
+  // Con texto arriba la franja es baja y ancha: hasta 8 casilleros caben en una sola fila.
+  const filas = n <= (conTexto ? 8 : 6) ? 1 : 2;
   const columnas = Math.ceil(n / filas);
   const margen = MARGEN * escala;
+  const zy = zona.arriba * escala;
+  const margenV = (conTexto ? 4 : MARGEN) * escala;
   const celdaW = (w - margen * 2) / columnas;
-  const celdaH = (h - margen * 2) / filas;
-  const diametro = Math.min(Math.min(celdaW, celdaH) * 0.8, DIAMETRO_MAX * escala);
+  const celdaH = (zona.alto * escala - margenV * 2) / filas;
+  const diametro = Math.min(Math.min(celdaW, celdaH) * 0.8, (conTexto ? 38 : DIAMETRO_MAX) * escala);
   const r = diametro / 2;
   const trazo = trazoDeIcono(icono);
   const k = (diametro * 0.56) / 24;
@@ -46,7 +63,7 @@ export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala =
     const enFila = fila === filas - 1 ? n - fila * columnas : columnas;
     const desplazo = ((columnas - enFila) * celdaW) / 2;
     const cx = margen + desplazo + (i % columnas) * celdaW + celdaW / 2;
-    const cy = margen + fila * celdaH + celdaH / 2;
+    const cy = zy + margenV + fila * celdaH + celdaH / 2;
     const lleno = i < llenos;
     partes.push(
       lleno
@@ -59,12 +76,12 @@ export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala =
 }
 
 /** PNG transparente de la tira: se apoya sobre el color de fondo del pase. */
-export async function tiraPng(datos: DatosTira, escala = 1): Promise<Buffer> {
-  return sharp(Buffer.from(svgTira(datos, escala))).png().toBuffer();
+export async function tiraPng(datos: DatosTira, escala = 1, zona: Zona = ZONA_COMPLETA): Promise<Buffer> {
+  return sharp(Buffer.from(svgTira(datos, escala, zona))).png().toBuffer();
 }
 
 /** SVG de una barra de progreso (para tarjetas por puntos, donde no hay casilleros). `progreso` va de 0 a 1. */
-export function svgBarra(progreso: number, color: string, escala = 1): string {
+export function svgBarra(progreso: number, color: string, escala = 1, zona: Zona = ZONA_COMPLETA): string {
   const w = TIRA_ANCHO * escala;
   const h = TIRA_ALTO * escala;
   const fondo = colorMarcaValido(color) ?? COLOR_MARCA_DEFAULT;
@@ -73,7 +90,7 @@ export function svgBarra(progreso: number, color: string, escala = 1): string {
   const margen = 40 * escala;
   const largo = w - margen * 2;
   const alto = 22 * escala;
-  const y = (h - alto) / 2;
+  const y = zona.arriba * escala + (zona.alto * escala - alto) / 2;
   const radio = alto / 2;
   const lleno = Math.max(p > 0 ? alto : 0, largo * p);
   return (
@@ -84,6 +101,6 @@ export function svgBarra(progreso: number, color: string, escala = 1): string {
   );
 }
 
-export async function barraPng(progreso: number, color: string, escala = 1): Promise<Buffer> {
-  return sharp(Buffer.from(svgBarra(progreso, color, escala))).png().toBuffer();
+export async function barraPng(progreso: number, color: string, escala = 1, zona: Zona = ZONA_COMPLETA): Promise<Buffer> {
+  return sharp(Buffer.from(svgBarra(progreso, color, escala, zona))).png().toBuffer();
 }
