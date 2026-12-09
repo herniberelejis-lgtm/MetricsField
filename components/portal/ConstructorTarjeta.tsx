@@ -236,7 +236,7 @@ export default function ConstructorTarjeta({
           </label>
           <input id="vista-sellos" type="range" min={0} max={metaN} value={vistaN} onChange={(e) => setVista(Number(e.target.value))} className="w-full accent-[#1F4E80]" />
         </div>
-        <p className="mt-3 text-xs text-slate-600">La vista previa es la tarjeta web. En Wallet se parece, pero cada sistema la dibuja a su manera.</p>
+        <p className="mt-3 text-xs text-slate-600">La vista previa es la tarjeta web. Cuando el cliente completa la tarjeta se pone verde sola, sea cual sea tu color: probalo llevando el control hasta el final. En Wallet se parece, pero cada sistema la dibuja a su manera.</p>
       </aside>
     </div>
   );

@@ -56,6 +56,17 @@ export function colorMarcaValido(v: unknown): string | null {
   return typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : null;
 }
 
+/** El verde con el que se muestra la tarjeta cuando el socio ya puede cobrar su premio. Es fijo y no
+ * depende del color del local: así se reconoce de un vistazo que ganó, sea cual sea la marca. Con texto
+ * blanco da 5:1 de contraste (WCAG AA). */
+export const COLOR_PREMIO_LISTO = "#15803d";
+
+/** El color con el que se pinta la tarjeta: el del local, o el verde de "premio listo" si ya ganó. Vale
+ * para la tarjeta web y para el pase de Apple, así las dos cambian a la vez. */
+export function colorDeTarjeta(colorMarca: unknown, premioListo: boolean): string {
+  return premioListo ? COLOR_PREMIO_LISTO : (colorMarcaValido(colorMarca) ?? COLOR_MARCA_DEFAULT);
+}
+
 /** Texto blanco o casi negro según qué contraste mejor contra el color de fondo (WCAG). */
 export function colorSobre(fondo: string): "#ffffff" | "#111827" {
   const hex = colorMarcaValido(fondo) ?? COLOR_MARCA_DEFAULT;

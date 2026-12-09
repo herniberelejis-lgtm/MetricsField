@@ -221,6 +221,16 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 6, 'ajuste_manual', ${`ap-${sufijo}-resto`})`;
       const { pass } = await passJson(await pedirPase(mem));
       expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", value: "8 / 8" });
+      // Al completar, el pase se pone verde sea cual sea el color del local (antes era rgb(15, 118, 110)).
+      expect(pass.backgroundColor).toBe("rgb(21, 128, 61)");
+      expect(pass.foregroundColor).toBe("rgb(255, 255, 255)");
+    });
+
+    it("al gastar el premio el saldo baja y el pase vuelve al color del local", async () => {
+      await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, -8, 'canje', ${`ap-${sufijo}-gasto-verde`})`;
+      expect((await passJson(await pedirPase(mem))).pass.backgroundColor).toBe("rgb(15, 118, 110)");
+      // se devuelve el saldo para no alterar las pruebas que siguen
+      await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES (${mem}, 8, 'ajuste_manual', ${`ap-${sufijo}-devuelve-verde`})`;
     });
 
     it("con un premio de más de 12 sellos, el pase muestra una barra hacia el premio en vez de casilleros", async () => {

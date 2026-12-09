@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { comercioConLoyalty, linkTarjeta, origenLoyalty } from "@/lib/loyalty";
 import { crearCodigoSocio } from "@/lib/loyalty-firma";
-import { calcularSellos, type EstadoSellos } from "@/lib/loyalty-sellos";
+import { calcularSellos, colorDeTarjeta, type EstadoSellos } from "@/lib/loyalty-sellos";
 import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId } from "@/lib/db/loyalty";
 import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
@@ -81,6 +81,9 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   ]);
   const premio = beneficios[0] ?? null;
   const estado = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
+  // Al completar la tarjeta el pase se pone verde, sea cual sea el color del local. Al entregar el premio
+  // el saldo baja y vuelve solo al color de la marca (cada cambio de saldo actualiza el pase).
+  const colorPase = colorDeTarjeta(ctx.programa.colorMarca, estado.completa);
 
   // Con casilleros (premio de hasta 12 sellos) o con una barra hacia el premio. Sin
   // premio no hay meta que dibujar. Si no se puede dibujar, el pase sale igual,
@@ -94,9 +97,9 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       const texto = await textoTiraPng({
         premio: premio?.nombre,
         frase: fraseDelPase(estado, saldo, premio?.costoPuntos ?? null),
-        color: ctx.programa.colorMarca,
+        color: colorPase,
       });
-      const color = ctx.programa.colorMarca;
+      const color = colorPase;
       let figura: (k: number) => Promise<Buffer>;
       if (estado.modo === "sellos") {
         const datos = { conseguidos: estado.conseguidos, meta: estado.meta, color, icono: ctx.programa.iconoSello };
@@ -122,7 +125,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       nombreComercio: ctx.comercio.nombre,
       nombreCliente: persona.nombre,
       saldo,
-      colorMarca: ctx.programa.colorMarca,
+      colorMarca: colorPase,
       linkTarjeta: linkTarjeta(origen, membresia.comercioId, membresia.id),
       codigoSocio: crearCodigoSocio(membresia.id),
       ...(urlServicio ? { urlServicio, tokenAutenticacion: tokenPaseApple(membresia.id) } : {}),
