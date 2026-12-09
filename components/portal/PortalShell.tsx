@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { IconChat } from "@/components/ui";
 import BrandMark from "@/components/BrandMark";
 import FloatingBottomNav from "@/components/FloatingBottomNav";
-import PrioridadesPanel, { type Prioridad } from "./PrioridadesPanel";
+import CampanaAlertas, { type Prioridad } from "./CampanaAlertas";
 
 // Cascarón de navegación del portal del cliente: sidebar oscuro con
 // paneles (en vez del scroll único de antes), forma tomada de la maqueta
@@ -150,6 +150,10 @@ export type PortalNavLeaf = {
   label: string;
   icon: ReactNode;
   badge?: ReactNode;
+  /** Pestañas de la sección: paneles que se muestran bajo la misma entrada del menú. */
+  tabs?: { id: string; label: string }[];
+  /** Ids viejos que ya no tienen panel propio y ahora viven dentro de otro (para links y favoritos). */
+  alias?: Record<string, string>;
 };
 export type PortalNavGroup = {
   type: "group";
@@ -175,6 +179,7 @@ export default function PortalShell({
   google,
   whatsappHref,
   prioridades,
+  mostrarCampana = true,
   nav,
   panels,
   defaultPanel = "resumen",
@@ -185,10 +190,11 @@ export default function PortalShell({
   logo?: ReactNode;
   google?: PortalGoogleEstado;
   whatsappHref?: string | null;
-  /** Lo único que requiere una acción del dueño — vive en el costado, visible
-   * en cualquier pestaña, no solo en Resumen (antes estaba metido arriba del
-   * todo del contenido y competía con la información de un vistazo). */
+  /** Lo que requiere una acción del dueño: vive en la campana de la barra de arriba,
+   * visible en cualquier pestaña. */
   prioridades: Prioridad[];
+  /** Falso para quien no administra el local (el empleado): una campana vacía solo distrae. */
+  mostrarCampana?: boolean;
   nav: PortalNavEntry[];
   panels: Record<string, ReactNode>;
   defaultPanel?: string;
@@ -196,6 +202,17 @@ export default function PortalShell({
   const availableIds = new Set(Object.keys(panels));
   const allLeaves: PortalNavLeaf[] = nav.flatMap((e) => (e.type === "group" ? e.items : [e]));
   const leaves = allLeaves.filter((l) => availableIds.has(l.id));
+
+  // Un id viejo (ej. "#mes") lleva al panel donde hoy vive ese contenido.
+  const resolver = (id: string): string | null => {
+    if (availableIds.has(id)) return id;
+    for (const l of allLeaves) {
+      const destino = l.alias?.[id];
+      if (destino && availableIds.has(destino)) return destino;
+    }
+    return null;
+  };
+  const esDe = (l: PortalNavLeaf, id: string) => l.id === id || Boolean(l.tabs?.some((t) => t.id === id));
 
   const [active, setActive] = useState(defaultPanel);
   const [navOpen, setNavOpen] = useState(false);
@@ -206,8 +223,8 @@ export default function PortalShell({
   // para no generar mismatch de hidratación.
   useEffect(() => {
     function syncFromHash() {
-      const id = window.location.hash.replace("#", "");
-      if (id && availableIds.has(id)) setActive(id);
+      const id = resolver(window.location.hash.replace("#", ""));
+      if (id) setActive(id);
     }
     syncFromHash();
     window.addEventListener("popstate", syncFromHash);
@@ -227,7 +244,8 @@ export default function PortalShell({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  function goTo(id: string) {
+  function goTo(pedido: string) {
+    const id = resolver(pedido) ?? pedido;
     setActive(id);
     if (typeof window !== "undefined" && window.location.hash !== `#${id}`) {
       window.history.pushState(null, "", `#${id}`);
@@ -243,7 +261,8 @@ export default function PortalShell({
     goTo("caja");
   }
 
-  const activeLeaf = leaves.find((l) => l.id === active) ?? leaves[0];
+  const activeLeaf = leaves.find((l) => esDe(l, active)) ?? leaves[0];
+  const pestanas = (activeLeaf?.tabs ?? []).filter((t) => availableIds.has(t.id));
   const currentPanel = panels[active] ?? panels[defaultPanel];
 
   // Barra flotante inferior: un ítem por entrada de primer nivel del nav del
@@ -253,7 +272,7 @@ export default function PortalShell({
     .map((entry) => {
       if (entry.type === "leaf") {
         if (!availableIds.has(entry.id)) return null;
-        return { key: entry.id, label: entry.label, target: entry.id, isActive: active === entry.id };
+        return { key: entry.id, label: entry.label, target: entry.id, isActive: esDe(entry, active) };
       }
       const visible = entry.items.filter((i) => availableIds.has(i.id));
       if (visible.length === 0) return null;
@@ -265,6 +284,7 @@ export default function PortalShell({
       };
     })
     .filter((x): x is { key: string; label: string; target: string; isActive: boolean } => x !== null)
+    .slice(0, 5)
     .map((x) => ({ key: x.key, label: x.label, active: x.isActive, onClick: () => goTo(x.target) }));
 
   return (
@@ -308,17 +328,11 @@ export default function PortalShell({
           </div>
         </div>
 
-        {prioridades.length > 0 && (
-          <div className="px-3">
-            <PrioridadesPanel prioridades={prioridades} />
-          </div>
-        )}
-
         <nav aria-label="Navegación del portal" className="flex flex-1 flex-col gap-0.5 px-3 py-2">
           {nav.map((entry) => {
             if (entry.type === "leaf") {
               if (!availableIds.has(entry.id)) return null;
-              const isActive = active === entry.id;
+              const isActive = esDe(entry, active);
               return (
                 <button
                   key={entry.id}
@@ -411,6 +425,7 @@ export default function PortalShell({
                 Escanear
               </button>
             )}
+            {mostrarCampana && <CampanaAlertas alertas={prioridades} onIr={goTo} />}
             {google &&
               (google.conectado ? (
                 <button
@@ -458,7 +473,27 @@ export default function PortalShell({
           </div>
         </header>
 
-        <main className="mx-auto max-w-4xl px-5 py-7 pb-24 lg:px-8">{currentPanel}</main>
+        <main className="mx-auto max-w-5xl px-5 py-7 pb-24 lg:px-8">
+          {pestanas.length > 1 && (
+            <nav aria-label={`Secciones de ${activeLeaf?.label ?? ""}`} className="-mx-1 mb-7 flex gap-1 overflow-x-auto border-b border-[#E4E6EA]">
+              {pestanas.map((t) => {
+                const actual = t.id === active;
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => goTo(t.id)}
+                    aria-current={actual ? "page" : undefined}
+                    className={`-mb-px min-h-[44px] shrink-0 border-b-2 px-3.5 text-[13.5px] transition-colors ${actual ? "border-[#1F4E80] font-semibold text-slate-900" : "border-transparent font-medium text-slate-600 hover:text-slate-900"}`}
+                  >
+                    {t.label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+          {currentPanel}
+        </main>
       </div>
 
       <FloatingBottomNav items={floatingItems} tono="portal" />

@@ -129,7 +129,7 @@ export function ingresoNFC(c: Cliente): number {
 // ---------- Fase 1+: captación, CRM, SEO/GEO ----------
 // "comercio" en la base de datos es el mismo concepto que "Cliente" acá.
 
-export type DestinoLink = "resena" | "menu" | "instagram" | "promo" | "url_custom" | "loyalty";
+export type DestinoLink = "resena" | "menu" | "instagram" | "promo" | "url_custom" | "loyalty" | "pagina";
 
 /** Qué soporte físico usa este link: chip NFC, sticker/impreso con QR, o un
  * standee que trae los dos apuntando al mismo lugar. Sirve para saber, sin

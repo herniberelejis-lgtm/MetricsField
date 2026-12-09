@@ -34,6 +34,7 @@ const DESTINOS: { value: string; label: string }[] = [
   // Sin URL: manda a /l/<comercio> si el cliente tiene Loyalty activo; si
   // no, cae en la reseña de Google (nunca un callejón sin salida).
   { value: "loyalty", label: "Club de beneficios (Loyalty)" },
+  { value: "pagina", label: "Connect (página de links y carta del local)" },
 ];
 
 const TIPOS: { value: string; label: string }[] = [

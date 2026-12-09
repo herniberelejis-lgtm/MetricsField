@@ -9,6 +9,7 @@ import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { businessProfileHabilitado } from "@/lib/gbp";
 import * as loyaltyDb from "@/lib/db/loyalty";
 import { MSG_FALTA_022, setServicios } from "@/lib/db/servicios";
+import { MSG_FALTA_023, setTienePagina } from "@/lib/db/pagina";
 import { planValido, serviciosDePlan } from "@/lib/servicios";
 import { urlSegura } from "@/lib/url";
 import { desactivarTarjetasDeCuenta, liberarTelefonoYTarjetas, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
@@ -372,7 +373,15 @@ export async function accionGuardarServicios(fd: FormData): Promise<void> {
       }
     }
   }
-  await auditar("guardar_servicios", `${id}: ${plan}`);
+  // Connect es un servicio aparte del plan: se prende o se apaga con su propia casilla.
+  const pagina = fd.get("pagina") === "on";
+  try {
+    await setTienePagina(id, pagina);
+  } catch (e) {
+    if (e instanceof Error && e.message === MSG_FALTA_023) redirect(vuelta("?servicios=falta-023"));
+    throw e;
+  }
+  await auditar("guardar_servicios", `${id}: ${plan}, menú y links ${pagina ? "sí" : "no"}`);
   revalidatePath("/", "layout");
   redirect(vuelta("?servicios=ok"));
 }
@@ -384,7 +393,7 @@ export async function accionCrearLink(fd: FormData): Promise<void> {
   const comercioId = str(fd, "comercioId");
   const destino = str(fd, "destino") as DestinoLink;
   const urlDestino = str(fd, "urlDestino");
-  if (destino !== "resena" && destino !== "loyalty" && !urlDestino) {
+  if (destino !== "resena" && destino !== "loyalty" && destino !== "pagina" && !urlDestino) {
     redirect(`/admin/clientes/${comercioId}/links?error=sin-url`);
   }
   await db.crearLink(comercioId, {
@@ -404,7 +413,7 @@ export async function accionActualizarLink(fd: FormData): Promise<void> {
   const comercioId = str(fd, "comercioId");
   const destino = str(fd, "destino") as DestinoLink;
   const urlDestino = str(fd, "urlDestino");
-  if (destino !== "resena" && destino !== "loyalty" && !urlDestino) {
+  if (destino !== "resena" && destino !== "loyalty" && destino !== "pagina" && !urlDestino) {
     redirect(`/admin/clientes/${comercioId}/links?error=sin-url`);
   }
   await db.actualizarLink(linkId, {
@@ -449,7 +458,7 @@ export async function accionAsignarPieza(fd: FormData): Promise<void> {
   if (!comercioId) redirect("/admin/hardware?error=sin-cliente");
   const destino = (str(fd, "destino") || "resena") as DestinoLink;
   const urlDestino = str(fd, "urlDestino");
-  if (destino !== "resena" && destino !== "loyalty" && !urlDestino) {
+  if (destino !== "resena" && destino !== "loyalty" && destino !== "pagina" && !urlDestino) {
     redirect("/admin/hardware?error=sin-url");
   }
   // Si otro la asignó en el medio (o se apretó dos veces), se avisa en la
