@@ -1,4 +1,4 @@
-import { colorSobre, type EstadoSellos } from "@/lib/loyalty-sellos";
+import { colorDeTarjeta, colorSobre, type EstadoSellos } from "@/lib/loyalty-sellos";
 import SelloIcono from "./SelloIcono";
 
 // La tarjeta que ve el cliente final: el logo y el color del local, un cuadro
@@ -8,7 +8,7 @@ import SelloIcono from "./SelloIcono";
 export default function TarjetaSellos({
   nombreComercio,
   nombreCliente,
-  color,
+  color: colorMarca,
   icono,
   logoSrc,
   sellos,
@@ -25,6 +25,8 @@ export default function TarjetaSellos({
   saldo: number;
   nombreBeneficio: string | null;
 }) {
+  // Al completar la tarjeta se pone verde sola, sea cual sea el color del local.
+  const color = colorDeTarjeta(colorMarca, sellos.completa);
   const texto = colorSobre(color);
   const suave = texto === "#ffffff" ? "rgba(255,255,255,.7)" : "rgba(17,24,39,.65)";
   const hueco = texto === "#ffffff" ? "rgba(255,255,255,.14)" : "rgba(17,24,39,.09)";
@@ -32,7 +34,7 @@ export default function TarjetaSellos({
   const columnas = sellos.meta <= 8 ? 4 : sellos.meta <= 10 ? 5 : 6;
 
   return (
-    <section className="rounded-3xl p-5 shadow-lg" style={{ background: color, color: texto }} aria-label={`Tarjeta de ${nombreComercio}`}>
+    <section className="rounded-3xl p-5 shadow-lg" style={{ background: color, color: texto, transition: "background-color .4s ease" }} data-premio-listo={sellos.completa ? "si" : "no"} aria-label={`Tarjeta de ${nombreComercio}`}>
       <div className="flex items-center gap-3">
         <span
           className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-base font-bold"
@@ -84,7 +86,7 @@ export default function TarjetaSellos({
           </ul>
           <p className="mt-4 text-sm font-medium">
             {sellos.completa
-              ? `¡Completaste la tarjeta! Canjeá ${nombreBeneficio ?? "tu premio"} en tu próxima visita.`
+              ? `¡Completaste la tarjeta! Mostrá tu QR en la caja y canjeá ${nombreBeneficio ?? "tu premio"}.`
               : `${sellos.faltan === 1 ? "Te falta 1 sello" : `Te faltan ${sellos.faltan} sellos`}${nombreBeneficio ? ` para ${nombreBeneficio}` : ""}.`}
           </p>
         </>

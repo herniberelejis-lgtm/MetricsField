@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { calcularSellos, colorMarcaValido, colorSobre, iconoSelloValido, normalizarIconoSello, trazoDeIcono, ICONOS_SELLO } from "@/lib/loyalty-sellos";
+import { COLOR_MARCA_DEFAULT, COLOR_PREMIO_LISTO, calcularSellos, colorDeTarjeta, colorMarcaValido, colorSobre, iconoSelloValido, normalizarIconoSello, trazoDeIcono, ICONOS_SELLO } from "@/lib/loyalty-sellos";
 
 describe("calcularSellos", () => {
   it("8 visitas = beneficio de 8 puntos: 3 puntos son 3 sellos de 8", () => {
@@ -50,3 +50,51 @@ describe("validadores de personalización", () => {
     expect(colorSobre("#ffffff")).toBe("#111827");
   });
 });
+
+describe("colorDeTarjeta: la tarjeta se pone verde al ganar", () => {
+  it("sin premio listo conserva el color del local", () => {
+    expect(colorDeTarjeta("#0f766e", false)).toBe("#0f766e");
+    expect(colorDeTarjeta("#F3D9C4", false)).toBe("#f3d9c4");
+  });
+
+  it("con el premio listo es siempre el mismo verde, sea cual sea el color del local", () => {
+    for (const marca of ["#0f766e", "#10131a", "#f3d9c4", "#ffffff", "#c8d9ee", "#b91c1c", "no es un color", null, undefined]) {
+      expect(colorDeTarjeta(marca, true)).toBe(COLOR_PREMIO_LISTO);
+    }
+  });
+
+  it("un color inválido (sin premio listo) cae al color por defecto, no a algo roto", () => {
+    expect(colorDeTarjeta('"><script>', false)).toBe(COLOR_MARCA_DEFAULT);
+    expect(colorDeTarjeta(undefined, false)).toBe(COLOR_MARCA_DEFAULT);
+  });
+
+  it("el verde es un color válido, se lee con letra blanca y su contraste cumple AA (5:1)", () => {
+    expect(colorMarcaValido(COLOR_PREMIO_LISTO)).toBe(COLOR_PREMIO_LISTO);
+    expect(colorSobre(COLOR_PREMIO_LISTO)).toBe("#ffffff");
+    const canal = (i: number) => {
+      const c = parseInt(COLOR_PREMIO_LISTO.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    const luz = 0.2126 * canal(0) + 0.7152 * canal(1) + 0.0722 * canal(2);
+    expect(1.05 / (luz + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("se dispara justo cuando la tarjeta se completa y se apaga al gastar el premio", () => {
+    const e = (saldo: number) => calcularSellos({ saldo, puntosPorVisita: 1, costoMasBarato: 8 });
+    expect(colorDeTarjeta("#0f766e", e(7).completa)).toBe("#0f766e");
+    expect(colorDeTarjeta("#0f766e", e(8).completa)).toBe(COLOR_PREMIO_LISTO);
+    expect(colorDeTarjeta("#0f766e", e(12).completa)).toBe(COLOR_PREMIO_LISTO); // le sobra: puede cobrar y queda en verde
+    expect(colorDeTarjeta("#0f766e", e(12 - 8).completa)).toBe("#0f766e"); // después de cobrar vuelve a su color
+  });
+
+  it("también en tarjetas por puntos (premio caro, sin casilleros)", () => {
+    const e = (saldo: number) => calcularSellos({ saldo, puntosPorVisita: 1, costoMasBarato: 500 });
+    expect(colorDeTarjeta("#0f766e", e(499).completa)).toBe("#0f766e");
+    expect(colorDeTarjeta("#0f766e", e(500).completa)).toBe(COLOR_PREMIO_LISTO);
+  });
+
+  it("sin ningún premio cargado nunca se pone verde", () => {
+    expect(colorDeTarjeta("#0f766e", calcularSellos({ saldo: 999, puntosPorVisita: 1, costoMasBarato: null }).completa)).toBe("#0f766e");
+  });
+});
+

@@ -490,3 +490,19 @@ una sola vez, concurrencia, aislamiento entre locales, topes, inmutabilidad) y c
 Lo que no cubre: deshacer un premio entregado por error. Hoy no se puede; si hace falta, lo corrige el equipo
 de MetricsField con un ajuste manual que deje constancia.
 
+## La tarjeta se pone verde al ganar (diciembre 2026)
+
+Cuando el socio completa la tarjeta (le alcanza para el premio) la tarjeta pasa a un verde fijo
+(`COLOR_PREMIO_LISTO`, `#15803d`, 5:1 de contraste con texto blanco), sea cual sea el color del local. Al
+entregar el premio el saldo baja y vuelve sola al color de la marca.
+
+- **Tarjeta web** y **vista previa del constructor** (llevando el control "Probar con" hasta el final).
+- **Pase de Apple:** el fondo, las letras y los casilleros cambian de color con el mismo pase que se
+  actualiza solo al sumar un sello o entregar un premio.
+- **Google Wallet: no cambia.** En Google el color se define en la clase de la tarjeta (una por local) y no
+  se puede cambiar por tarjeta. Para señalarlo ahí habría que usar una imagen o un texto propio de cada
+  tarjeta; no está hecho porque no se puede probar sin una cuenta de prueba de Google.
+
+La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
+repitas la condición en otro lado.
+
