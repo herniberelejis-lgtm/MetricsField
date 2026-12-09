@@ -1,7 +1,8 @@
 import { portalSoloLectura } from "@/lib/portal-demo";
 import { NextResponse, type NextRequest } from "next/server";
 import { canjearCodigo, decodificarIdToken, origenCanonico, dominioCookieOauth } from "@/lib/google-oauth";
-import { getClientePorCodigo, getCliente, guardarTokenGoogleComercio, esEmailAutorizadoPortal } from "@/lib/db";
+import { getClientePorCodigo, getCliente, guardarTokenGoogleComercio, getRolUsuarioPortal } from "@/lib/db";
+import { puedeConectarGoogle } from "@/lib/portal-roles";
 import { crearCookieSesionPortal, portalRequiereLoginGoogle, COOKIE_PORTAL_GOOGLE, SESION_MAX_MS } from "@/lib/portal-auth";
 
 // Callback del login + conexión de Google Business Profile por CLIENTE:
@@ -62,11 +63,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   if (requiereLogin) {
     const datos = idToken ? decodificarIdToken(idToken) : null;
     if (!datos) return volver("google");
-    if (!(await esEmailAutorizadoPortal(cliente.id, datos.email))) {
-      return volver("no-autorizado");
-    }
-    await guardarTokenGoogleComercio(comercioId, refreshToken);
-    const res = volver("conectado");
+    const rol = await getRolUsuarioPortal(cliente.id, datos.email);
+    if (!rol) return volver("no-autorizado");
+    // El login es el mismo para todos, pero la ficha de Google del local la conecta solo la
+    // dueña o el dueño: un empleado que entra no puede pisarla con su propia cuenta.
+    const conecta = puedeConectarGoogle(rol);
+    if (conecta) await guardarTokenGoogleComercio(comercioId, refreshToken);
+    const res = volver(conecta ? "conectado" : "sesion");
     res.cookies.set(COOKIE_PORTAL_GOOGLE, await crearCookieSesionPortal(datos.email, datos.nombre), {
       httpOnly: true,
       sameSite: "lax",

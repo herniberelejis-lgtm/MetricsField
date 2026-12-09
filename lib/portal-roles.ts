@@ -33,3 +33,10 @@ export function panelesVisibles(rol: RolPortal | null, todos: string[]): string[
   if (rol === "empleado") return todos.filter((id) => PANELES_EMPLEADO.includes(id));
   return todos;
 }
+
+/** Solo la dueña o el dueño conecta la ficha de Google (Business Profile) del local.
+ * El login por Google es el mismo para todos, pero el permiso que se guarda en el
+ * comercio es de quien lo conecta: un empleado que inicia sesión no lo pisa. */
+export function puedeConectarGoogle(rol: RolPortal | null | undefined): boolean {
+  return rolAlcanza(rol, "dueno");
+}
