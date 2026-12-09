@@ -558,6 +558,27 @@ registrar("empleado de A", "abrir el portal", "ve la Caja; no recibe teléfonos 
   `HTTP ${r.status}, Caja: ${cuerpo.includes("Caja")}, teléfonos: ${cuerpo.includes("3510000001") || cuerpo.includes("3510000003")}, tamaño ${cuerpo.length} vs ${cuerpoDuena.length}`,
   r.status === 200 && cuerpo.includes("Caja") && !cuerpo.includes("3510000001") && !cuerpo.includes("3510000003") && cuerpo.length < cuerpoDuena.length / 2);
 
+// ---------- Servicios por comercio: reseñas, club o los dos ----------
+// Quien contrató solo el club no recibe los paneles de reseñas (ni el menú ni lo que se manda
+// al navegador); con las reseñas, el portal sigue igual que siempre.
+const htmlPortalA = async (cookie) => (await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { cookie } })).text();
+await sql`UPDATE comercios SET tiene_resenas = true WHERE id = 'barberia-guemes'`;
+const conResenas = await htmlPortalA(cookieDuenaA);
+registrar("dueña de A con reseñas y club", "ve los paneles de reseñas (control positivo)", "los recibe",
+  `calificación = ${conResenas.includes("Calificación en Google")}`, conResenas.includes("Calificación en Google"));
+await sql`UPDATE comercios SET tiene_resenas = false WHERE id = 'barberia-guemes'`;
+const soloClub = await htmlPortalA(cookieDuenaA);
+registrar("dueña de A con solo el club", "recibir los paneles de reseñas", "no se envían",
+  `calificación = ${soloClub.includes("Calificación en Google")}, competidores = ${soloClub.includes("Competidores")}`,
+  !soloClub.includes("Calificación en Google") && !soloClub.includes("Competidores"));
+registrar("dueña de A con solo el club", "ver el club (control positivo)", "lo recibe",
+  `club = ${soloClub.includes("Club de clientes")}`, soloClub.includes("Club de clientes"));
+const empleadoSoloClub = await htmlPortalA(cookieEmpleadoA);
+registrar("empleado de A con solo el club", "recibir algo más que la Caja", "solo la Caja",
+  `seguimiento = ${empleadoSoloClub.includes("Seguimiento")}, ofertas = ${empleadoSoloClub.includes("Ofertas")}`,
+  !empleadoSoloClub.includes("Seguimiento") && !empleadoSoloClub.includes("Ofertas"));
+await sql`UPDATE comercios SET tiene_resenas = true WHERE id = 'barberia-guemes'`;
+
 // ---------- Lote de regresiones del audit run-2 ----------
 // Código publicado en el repo (el propio de db/seed.sql, sin el prefijo
 // e2e-): en producción, solo lectura.
@@ -789,6 +810,12 @@ for (const pagina of ["/portal/x", "/login", "/admin/clientes"]) {
 await accionForm("accionAgregarAdmin", { email: "atacante@ejemplo.test" });
 let [{ n: adminsAtacante }] = await sql`SELECT count(*)::int AS n FROM admins WHERE email = 'atacante@ejemplo.test'`;
 registrar("anónimo", "agregarse como admin", "denegado", `filas = ${adminsAtacante}`, adminsAtacante === 0);
+
+// Los servicios que ve un cliente solo los cambia el equipo con sesión.
+await accionForm("accionGuardarServicios", { id: "taller-alberdi", plan: "club" });
+const servTaller = await uno(sql`SELECT tiene_resenas, tiene_loyalty FROM comercios WHERE id = 'taller-alberdi'`);
+registrar("anónimo", "cambiar los servicios de un cliente", "denegado",
+  `reseñas = ${servTaller.tiene_resenas}, club = ${servTaller.tiene_loyalty}`, servTaller.tiene_resenas === true && servTaller.tiene_loyalty === false);
 
 await accionForm("accionEliminarCliente", { id: "taller-alberdi" }, {
   pagina: "/admin/clientes", cookie: "admin_session=123.falsa; admin_google_session=x.y",

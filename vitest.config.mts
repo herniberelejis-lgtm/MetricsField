@@ -6,6 +6,8 @@ import path from "node:path";
 // Fuera de Next ese import explota, así que acá lo apuntamos a un archivo
 // vacío — es exactamente lo que hace Next del lado del servidor.
 export default defineConfig({
+  // Los tests del menú del portal importan un .tsx: tsconfig deja el JSX "preserve" para Next.
+  oxc: { jsx: { runtime: "automatic" } },
   resolve: {
     alias: {
       "server-only": path.resolve(import.meta.dirname, "test/stubs/server-only.ts"),

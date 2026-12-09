@@ -428,3 +428,18 @@ locales, inmutabilidad) y se activa con `TEST_DATABASE_URL`; en el CI común se 
 **Límites conocidos:** con un único código de portal no se sabe qué persona opera (se resuelve con el
 ingreso de Google del equipo); no hay roles todavía (un cajero ve lo mismo que el dueño); el texto legal
 de `/privacy#loyalty` sigue sin revisión legal.
+
+## Actualización 09/12/2026 — panel unificado: servicios por comercio
+
+Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se adapta.
+
+- **Dónde se elige:** `/admin/clientes/<id>` → "Servicios contratados" (tres opciones). Solo en la cuenta, no en una sucursal. Queda en la auditoría (`guardar_servicios`).
+- **Migración 022 (a mano en Neon):** `db/migrations/022_servicios_por_comercio.sql` agrega `comercios.tiene_resenas` (DEFAULT TRUE). Es aditiva y se puede correr dos veces. Todo cliente existente queda con las reseñas, así que su portal no cambia. Sin la 022 el portal sigue andando igual y el panel del equipo avisa que falta correrla al intentar guardar.
+- **Qué ve cada plan:**
+  - *Solo reseñas:* el portal de siempre.
+  - *Reseñas y club:* "Inicio" (cómo viene cada servicio y qué hacer hoy), el grupo "Club de clientes" (Caja, Clientes, Ofertas, Tarjeta del club, Seguimiento) y el grupo "Reseñas y Google" (resumen, reseñas, conclusiones, calificación, competidores, mes, dispositivos, escaneos).
+  - *Solo club:* Inicio con el club, el grupo del club y "Carteles y chips". Los paneles de reseñas no se envían al navegador, ni el botón "Conectar con Google".
+- **Red de seguridad:** si el club no está disponible en ese momento (módulo apagado, programa pausado), un comercio "solo club" ve las reseñas: el portal nunca queda vacío.
+- **Equipo:** la dueña carga empleados desde "Equipo" del portal, y el equipo de MetricsField desde la misma pantalla del cliente. Un empleado ve solo la Caja, en cualquier plan.
+- **Un cliente nuevo con club** arranca con 1 visita = 1 sello y sin sellos de regalo al registrarse (la decisión de la bienvenida sigue abierta).
+- **Pruebas:** `test/servicios.test.ts`, `test/portal-nav.test.ts` y casos nuevos en `scripts/prueba-permisos.mjs` (solo club no recibe paneles de reseñas; sin sesión nadie cambia los servicios).

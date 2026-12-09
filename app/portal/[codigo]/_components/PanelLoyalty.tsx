@@ -32,6 +32,7 @@ export default function PanelLoyalty({
   socios,
   canjes,
   beneficios,
+  vista = "todo",
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -41,7 +42,11 @@ export default function PanelLoyalty({
   socios: SocioLoyalty[];
   canjes: CanjeReciente[];
   beneficios: BeneficioLoyalty[];
+  /** "clientes": socios y canjes; "ofertas": premios y link; "todo": las dos (lo de siempre). */
+  vista?: "todo" | "clientes" | "ofertas";
 }) {
+  const verClientes = vista !== "ofertas";
+  const verOfertas = vista !== "clientes";
   const retorno =
     metricas.retorno30d.base > 0 ? `${Math.round((metricas.retorno30d.volvieron / metricas.retorno30d.base) * 100)}%` : "—";
   const aWallet =
@@ -49,10 +54,14 @@ export default function PanelLoyalty({
 
   return (
     <div className="space-y-4">
-      <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">
-        Para entregar premios y sumar compras en el mostrador, usá la pestaña <b className="font-semibold">Caja</b>.
-      </p>
+      {vista === "todo" && (
+        <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">
+          Para entregar premios y sumar compras en el mostrador, usá la pestaña <b className="font-semibold">Caja</b>.
+        </p>
+      )}
 
+      {verClientes && (
+        <>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Dato valor={String(metricas.tarjetas)} etiqueta="Socios" detalle={`+${metricas.nuevas30d} en 30 días`} />
         <Dato valor={String(metricas.visitas30d)} etiqueta="Visitas" detalle="últimos 30 días" />
@@ -68,6 +77,11 @@ export default function PanelLoyalty({
         registraron en 30 días tocaron &ldquo;Guardar en Google Wallet&rdquo;.
       </p>
 
+        </>
+      )}
+
+      {verOfertas && (
+        <>
       <Card variant="glass">
         <p className="text-sm font-semibold text-slate-900">Beneficios</p>
         <p className="mt-0.5 text-xs text-slate-500">
@@ -83,6 +97,11 @@ export default function PanelLoyalty({
         <p className="mt-2 break-all rounded-xl bg-white px-3 py-2 font-mono text-xs text-slate-700">{linkLanding}</p>
       </Card>
 
+        </>
+      )}
+
+      {verClientes && (
+        <>
       <Card variant="glass" className="overflow-x-auto">
         <p className="text-sm font-semibold text-slate-900">Socios</p>
         {socios.length === 0 ? (
@@ -133,6 +152,8 @@ export default function PanelLoyalty({
             ))}
           </ul>
         </Card>
+      )}
+        </>
       )}
     </div>
   );

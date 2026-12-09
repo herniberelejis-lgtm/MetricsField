@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS comercios (
   resenas_sync_en          TIMESTAMPTZ,                -- última sincronización de reseñas vía Google Reviews API
   email_notificaciones     TEXT NOT NULL DEFAULT '',   -- a dónde mandar la alerta de reseña mala y el resumen mensual; vacío = no se manda nada
   tiene_loyalty            BOOLEAN NOT NULL DEFAULT FALSE, -- entitlement del módulo Loyalty — un comercio puede ser Reviews-only, Loyalty-only o pack
+  tiene_resenas            BOOLEAN NOT NULL DEFAULT TRUE,  -- servicio de reseñas (migración 022): con tiene_loyalty define si es solo reseñas, solo club o los dos
   lat                      NUMERIC,                    -- para el control de geolocalización blanda de Loyalty (ver eventos_loyalty)
   lng                      NUMERIC,
   -- Multi-sucursal: NULL = esta fila es una cuenta (comportamiento de
