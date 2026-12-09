@@ -29,8 +29,9 @@ teléfono).
 2. Cae en `/l/<comercio>`. La primera vez se registra con nombre, celular y
    aceptando el uso de sus datos. Recibe puntos de bienvenida.
 3. Se le crea la tarjeta de Google y ve el botón **Guardar en Google Wallet**.
-4. Cada vez que vuelve a tocar el cartel suma puntos (máximo una visita cada
-   20 horas).
+4. En cada visita, el local le suma el sello desde la Caja (un empleado con su
+   cuenta de Google escanea la tarjeta del socio). Tocar el cartel solo abre la
+   tarjeta: no suma nada, porque ese link lo puede abrir cualquiera desde su casa.
 5. Puede ganar más puntos con misiones: opinar en Google, seguir al local en
    redes, o invitar a un amigo nuevo (tope de 20 invitaciones).
 6. Cuando le alcanza, pide un canje: se genera un código de 6 letras que vence
@@ -401,6 +402,18 @@ Lo que protege la caja:
 **Migración 018 (hay que correrla a mano en Neon antes de usar la caja):**
 `db/migrations/018_loyalty_caja.sql`. Sin ella, sumar sellos y deshacer devuelven un mensaje claro y la
 pantalla avisa; validar canjes sigue andando.
+
+**Roles del portal y login obligatorio (migración 021, también a mano en Neon):**
+`db/migrations/021_loyalty_roles_portal.sql` agrega `portal_usuarios.rol` (`dueno` o `empleado`).
+- La Caja (sumar sellos, validar canjes, deshacer) **no se opera solo con el código del portal**: hace falta
+  una cuenta de Google cargada en `portal_usuarios`. Un local sin cuentas cargadas ve el aviso y no puede operar.
+- **Dueña/dueño** ve todo (reseñas, Google, carteles, base de clientes, premios, tarjeta y Caja).
+- **Empleado** solo ve la Caja. No recibe la base de clientes ni los teléfonos, no cambia carteles ni premios,
+  y solo deshace lo que cargó él.
+- Hoy las cuentas y su rol las carga el equipo desde `/admin/clientes/<id>` (sección del login de Google del
+  portal). Que la dueña administre a su propio equipo queda para la próxima etapa.
+- Sin la 021 el portal sigue andando: todos los que ya estaban en la lista son dueños, y cargar un empleado
+  avisa que falta correr la migración.
 
 Prueba: `test/caja.db.test.ts` corre contra un Postgres real (carreras, topes, aislamiento entre
 locales, inmutabilidad) y se activa con `TEST_DATABASE_URL`; en el CI común se salta.

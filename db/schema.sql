@@ -68,6 +68,8 @@ CREATE TABLE IF NOT EXISTS portal_usuarios (
   email        TEXT NOT NULL,
   nombre       TEXT NOT NULL DEFAULT '',
   creado_en    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- 'dueno' ve todo; 'empleado' solo opera la Caja (migración 021).
+  rol          TEXT NOT NULL DEFAULT 'dueno' CHECK (rol IN ('dueno', 'empleado')),
   PRIMARY KEY (comercio_id, email)
 );
 

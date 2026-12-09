@@ -83,6 +83,7 @@ jobs:
       CRON_SECRET: secreto-solo-para-el-ci
       LOYALTY_ENABLED: "true"
       LOYALTY_PII_KEY: clave-loyalty-solo-para-el-ci
+      GOOGLE_OAUTH_CLIENT_SECRET: secreto-oauth-solo-para-el-ci
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

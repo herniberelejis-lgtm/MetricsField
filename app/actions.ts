@@ -313,8 +313,9 @@ export async function accionAgregarUsuarioPortal(fd: FormData): Promise<void> {
   const id = str(fd, "id");
   const email = str(fd, "email");
   const nombre = str(fd, "nombre");
-  await db.agregarUsuarioPortal(id, email, nombre);
-  await auditar("agregar_usuario_portal", `${id}: ${email}`);
+  const rol = db.rolPortalValido(str(fd, "rol"));
+  await db.agregarUsuarioPortal(id, email, nombre, rol);
+  await auditar("agregar_usuario_portal", `${id}: ${email} (${rol})`);
   revalidatePath("/", "layout");
   redirect(`/admin/clientes/${id}`);
 }
