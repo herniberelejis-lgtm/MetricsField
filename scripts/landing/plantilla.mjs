@@ -58,10 +58,11 @@ export const ORGANIZACION = {
 };
 
 const NAV = [
-  ["/reputacion", "Reviews"],
+  ["/reputacion", "Reseñas"],
+  ["/loyalty", "Club"],
+  ["/#carta", "Carta y links"],
   ["/retail", "Retail"],
-  ["/loyalty", "Loyalty"],
-  ["/herramientas", "Intel"],
+  ["/herramientas", "Herramientas"],
   ["/guias", "Guías"],
 ];
 
@@ -152,10 +153,10 @@ ${pie()}
 <div class="backdrop" data-backdrop></div>
 <aside class="drawer" aria-label="Tu pedido" aria-hidden="true" data-drawer>
   <div class="drawer-head"><b>Tu pedido</b><button class="btn" type="button" data-cart-close>Cerrar</button></div>
-  <div class="drawer-items" data-cart-items><p class="muted">Todavía no agregaste nada. Sumá piezas desde la tienda o el software que quieras probar.</p></div>
+  <div class="drawer-items" data-cart-items><p class="muted">Todavía no agregaste nada. Sumá piezas y el servicio desde la tienda.</p></div>
   <div class="cart-total">
     <div style="display:flex;justify-content:space-between"><b>Total piezas</b><b data-cart-total>$ 0</b></div>
-    <p class="muted" style="font-size:.76rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El software se coordina aparte.</p>
+    <p class="muted" style="font-size:.76rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El servicio mensual se coordina aparte.</p>
     <div class="pedido-datos">
       <label>Tu nombre<input data-pedido="nombre" autocomplete="name" maxlength="80"></label>
       <label>Comercio<input data-pedido="comercio" autocomplete="organization" maxlength="80"></label>
@@ -179,9 +180,9 @@ function pie() {
     <div class="footer-grid">
       <div>
         <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal-blanco.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}"></a>
-        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Software para comercios y vendedores de Argentina, hecho en Córdoba.</p>
+        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Para que te elijan y para que vuelvan. Software para comercios de Argentina, hecho en Córdoba.</p>
       </div>
-      <div><h2>Productos</h2><a href="/reputacion">Reviews · reseñas en Google</a><a href="/retail">Retail · Mercado Libre</a><a href="/loyalty">Loyalty · fidelización</a><a href="/herramientas">Intel · calculadoras</a><a href="/#tienda">Tienda de piezas NFC</a></div>
+      <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Carta y links</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a><a href="/retail">Retail · Mercado Libre</a></div>
       <div><h2>Guías</h2><a href="/guias/como-conseguir-resenas-en-google">Reseñas en Google</a><a href="/guias/posicionamiento-en-google-maps">Google Maps</a><a href="/guias/seo-local-posicionamiento-web">SEO local</a><a href="/guias/geo-aparecer-en-respuestas-de-ia">GEO e IA</a><a href="/guias">Todas las guías</a></div>
       <div><h2>Más guías</h2><a href="/guias/rentabilidad-real-mercado-libre">Rentabilidad en Mercado Libre</a><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
       <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 519-1716</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
@@ -191,7 +192,7 @@ function pie() {
 </footer>`;
 }
 
-/** Calculadoras de Intel: el mismo bloque en la home, en /herramientas y
+/** Calculadoras (Herramientas): el mismo bloque en la home, en /herramientas y
  * en las guías que las usan. Funcionan con sitio.js; sin JavaScript se ve
  * el formulario y la explicación de la cuenta. */
 export const CALCS = {
