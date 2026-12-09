@@ -1,5 +1,6 @@
 "use client";
 
+import { pedirEscaneo, TRAZO_ESCANEAR } from "./escanear";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChat } from "@/components/ui";
 import BrandMark from "@/components/BrandMark";
@@ -235,6 +236,13 @@ export default function PortalShell({
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "auto" });
   }
 
+  // Con la Caja disponible, escanear la tarjeta de un socio está siempre a un toque.
+  const puedeEscanear = availableIds.has("caja");
+  function escanear() {
+    pedirEscaneo();
+    goTo("caja");
+  }
+
   const activeLeaf = leaves.find((l) => l.id === active) ?? leaves[0];
   const currentPanel = panels[active] ?? panels[defaultPanel];
 
@@ -391,6 +399,18 @@ export default function PortalShell({
             {activeLeaf?.label ?? "Resumen"}
           </h1>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
+            {puedeEscanear && (
+              <button
+                type="button"
+                onClick={escanear}
+                className="hidden min-h-[40px] items-center gap-2 rounded-full bg-[#1F4E80] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#183F68] md:inline-flex"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={TRAZO_ESCANEAR} />
+            </svg>
+                Escanear
+              </button>
+            )}
             {google &&
               (google.conectado ? (
                 <button
@@ -442,6 +462,19 @@ export default function PortalShell({
       </div>
 
       <FloatingBottomNav items={floatingItems} tono="portal" />
+      {puedeEscanear && active !== "caja" && (
+        <button
+          type="button"
+          onClick={escanear}
+          aria-label="Escanear la tarjeta de un socio"
+          className="fixed bottom-[4.75rem] right-4 z-30 inline-flex min-h-[56px] items-center gap-2 rounded-full bg-[#1F4E80] px-5 text-base font-semibold text-white shadow-lg transition hover:bg-[#183F68] md:hidden"
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={TRAZO_ESCANEAR} />
+            </svg>
+          Escanear
+        </button>
+      )}
     </div>
   );
 }

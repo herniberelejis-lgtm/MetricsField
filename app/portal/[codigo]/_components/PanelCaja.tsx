@@ -53,7 +53,7 @@ export default function PanelCaja({
     <div className="space-y-6">
       <div>
         <h2 className="text-[15px] font-bold text-slate-900">Caja</h2>
-        <p className="mt-0.5 text-[13px] text-slate-600">Entregá premios y sumá compras. Todo queda registrado con la hora y quién lo hizo.</p>
+        <p className="mt-0.5 text-[13px] text-slate-600">Escaneá la tarjeta del socio para sumar su compra, o entregá un premio. Todo queda registrado con la hora y quién lo hizo.</p>
       </div>
 
       {migracionPendiente && (
@@ -69,18 +69,18 @@ export default function PanelCaja({
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card variant="glass">
-          <h3 className="text-sm font-semibold text-slate-900">Entregar un premio</h3>
-          <p className="mb-4 mt-0.5 text-xs text-slate-600">El cliente te muestra un código de 6 letras y números. Vale 15 minutos y se usa una sola vez.</p>
-          <CajaCanje codigo={codigoAcceso} comercioId={comercioId} />
-        </Card>
-
-        <Card variant="glass">
           <h3 className="text-sm font-semibold text-slate-900">Sumar sellos por una compra</h3>
           <p className="mb-4 mt-0.5 text-xs text-slate-600">
             Escaneá la tarjeta del socio (o buscalo por nombre) y sumale de 1 a 3 sellos. Máximo {MAX_SELLOS_SOCIO_DIA} por socio por día.
           </p>
           <CajaSellos codigo={codigoAcceso} comercioId={comercioId} />
         </Card>
+        <Card variant="glass">
+          <h3 className="text-sm font-semibold text-slate-900">Entregar un premio</h3>
+          <p className="mb-4 mt-0.5 text-xs text-slate-600">El cliente te muestra un código de 6 letras y números. Vale 15 minutos y se usa una sola vez.</p>
+          <CajaCanje codigo={codigoAcceso} comercioId={comercioId} />
+        </Card>
+
       </div>
 
       <Card variant="glass">

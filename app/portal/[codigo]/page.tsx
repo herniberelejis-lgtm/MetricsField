@@ -64,10 +64,11 @@ import PanelSeguimiento from "./_components/PanelSeguimiento";
 import PanelCaja from "./_components/PanelCaja";
 import PanelInicio, { type ResumenClubInicio } from "./_components/PanelInicio";
 import { getServicios } from "@/lib/db/servicios";
+import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
-import { contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -831,6 +832,7 @@ export default async function PortalPage({
     ]);
     const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
     const segmentosClub = clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita });
+    const comparativa = await getComparativaClub(activo.id).catch(() => null);
     resumenClub = {
       socios: metricasLoyalty.tarjetas,
       nuevos30d: metricasLoyalty.nuevas30d,
@@ -847,6 +849,12 @@ export default async function PortalPage({
       cercaDelPremio: segmentosClub.find((x) => x.id === "cerca")?.socios.length ?? 0,
       enRiesgo: segmentosClub.find((x) => x.id === "riesgo")?.socios.length ?? 0,
       conCartel: cartelesPrueba.length > 0,
+      hoy: comparativa?.hoy ?? { visitas: 0, canjes: 0, nuevos: 0 },
+      cambios: {
+        visitas: comparativa ? cambioDeConteo(comparativa.visitas.actual, comparativa.visitas.anterior, "los 30 días anteriores") : null,
+        nuevos: comparativa ? cambioDeConteo(comparativa.nuevos.actual, comparativa.nuevos.anterior, "los 30 días anteriores") : null,
+        canjes: comparativa ? cambioDeConteo(comparativa.canjes.actual, comparativa.canjes.anterior, "los 30 días anteriores") : null,
+      },
     };
     panels.seguimiento = (
       <PanelSeguimiento
@@ -932,10 +940,14 @@ export default async function PortalPage({
           conResenas
             ? {
                 calificacion: hero.rating,
+                // Contra el mes anterior; en la vista combinada de varios locales no hay una sola calificación.
+                cambioCalificacion: !modoTodos && m && prev ? cambioDeCalificacion(m.ratingPromedio, prev.ratingPromedio, "el mes anterior") : null,
                 totalResenas: hero.totalResenas,
                 nuevasMes: resenasNuevasMesTotal,
+                nuevasMesPasado: !modoTodos && prev ? prev.resenasNuevas : null,
                 pendientes: resenasPendientesCombinadas.length,
                 toquesMes: tapsMes,
+                hoy: resenasHoy,
               }
             : null
         }

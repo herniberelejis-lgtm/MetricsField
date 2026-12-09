@@ -796,6 +796,49 @@ export async function getMetricasLoyalty(comercioId: string): Promise<MetricasLo
   };
 }
 
+// ---------- Comparativa y "hoy" para el Inicio del portal ----------
+
+export interface ComparativaClub {
+  /** Lo de hoy (día de Córdoba). */
+  hoy: { visitas: number; canjes: number; nuevos: number };
+  /** Los últimos 30 días contra los 30 anteriores. */
+  visitas: { actual: number; anterior: number };
+  nuevos: { actual: number; anterior: number };
+  canjes: { actual: number; anterior: number };
+}
+
+export async function getComparativaClub(comercioId: string): Promise<ComparativaClub> {
+  const inicioHoy = sql`(date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})`;
+  const [visitas, canjes, nuevos] = await Promise.all([
+    sql`
+      SELECT COUNT(*) FILTER (WHERE mp.creado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE mp.creado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE mp.creado_en <= now() - interval '30 days')::int AS anterior
+      FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+      WHERE m.comercio_id = ${comercioId} AND mp.creado_en > now() - interval '60 days' AND ${esVisita()}
+    `,
+    sql`
+      SELECT COUNT(*) FILTER (WHERE validado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE validado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE validado_en <= now() - interval '30 days')::int AS anterior
+      FROM canjes
+      WHERE comercio_id = ${comercioId} AND validado AND validado_en > now() - interval '60 days'
+    `,
+    sql`
+      SELECT COUNT(*) FILTER (WHERE creado_en >= ${inicioHoy})::int AS hoy,
+             COUNT(*) FILTER (WHERE creado_en > now() - interval '30 days')::int AS actual,
+             COUNT(*) FILTER (WHERE creado_en <= now() - interval '30 days')::int AS anterior
+      FROM membresias WHERE comercio_id = ${comercioId} AND creado_en > now() - interval '60 days'
+    `,
+  ]);
+  return {
+    hoy: { visitas: Number(visitas[0].hoy), canjes: Number(canjes[0].hoy), nuevos: Number(nuevos[0].hoy) },
+    visitas: { actual: Number(visitas[0].actual), anterior: Number(visitas[0].anterior) },
+    canjes: { actual: Number(canjes[0].actual), anterior: Number(canjes[0].anterior) },
+    nuevos: { actual: Number(nuevos[0].actual), anterior: Number(nuevos[0].anterior) },
+  };
+}
+
 export interface SocioLoyalty {
   membresiaId: string;
   nombre: string;
