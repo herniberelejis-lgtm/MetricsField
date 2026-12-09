@@ -326,20 +326,6 @@ export default async function LoyaltyLandingPage({
         </Tarjeta>
       )}
 
-      <footer className="space-y-2 pt-4 text-center text-xs text-slate-400">
-        <p>
-          <a href="/privacy#loyalty" className="underline underline-offset-2">
-            Privacidad
-          </a>
-        </p>
-        <form action={accionDarseDeBaja}>
-          <input type="hidden" name="comercioId" value={comercio.id} />
-          <button type="submit" className="underline underline-offset-2">
-            Borrar mi tarjeta y mis datos de este local
-          </button>
-        </form>
-      </footer>
-
       {historial.length > 0 && (
         <Tarjeta>
           <h2 className="text-sm font-semibold text-slate-900">Tu historial</h2>
@@ -360,6 +346,20 @@ export default async function LoyaltyLandingPage({
           </ul>
         </Tarjeta>
       )}
+
+      <footer className="space-y-2 pt-4 text-center text-xs text-slate-400">
+        <p>
+          <a href="/privacy#loyalty" className="underline underline-offset-2">
+            Privacidad
+          </a>
+        </p>
+        <form action={accionDarseDeBaja}>
+          <input type="hidden" name="comercioId" value={comercio.id} />
+          <button type="submit" className="underline underline-offset-2">
+            Borrar mi tarjeta y mis datos de este local
+          </button>
+        </form>
+      </footer>
     </Pantalla>
   );
 }

@@ -457,3 +457,36 @@ Cada comercio tiene contratados **reseñas, club o los dos**, y el portal se ada
   varios sellos el mismo día. El tope cuenta solo los sellos por compra de la Caja: lo que dan las
   misiones y los referidos no entra en esa cuenta. La constante es `MAX_SELLOS_SOCIO_DIA` en
   `lib/loyalty-caja.ts`.
+
+## Canje con el QR del socio, registro de premios e historial (diciembre 2026)
+
+Antes, para cobrar un premio el cliente tenía que generar un código de 6 letras. Ahora alcanza con el QR de
+su tarjeta (el mismo del pase de Apple y de Google): el cajero lo escanea, ve quién es y entrega el premio.
+
+- **Entrega con el QR:** en la Caja, al escanear o buscar a un socio al que ya le alcanza para un premio,
+  aparece "Tiene un premio para entregar". El cajero elige el premio, ve qué se descuenta, confirma, y el
+  pase del socio se actualiza solo (Apple y Google). Queda a nombre del cajero. El código de 6 letras sigue
+  funcionando como segunda vía.
+- **Una sola vez, y la tarjeta vuelve a 0:** el premio se descuenta del saldo adentro de la transacción,
+  con el candado del local y el del socio. Con saldo para un premio, diez cajeros a la vez entregan uno.
+  Cada operación lleva su identificador: un doble toque o un reintento no descuenta dos veces. Entregar con
+  el QR anula los códigos que el cliente tuviera pendientes, así no se cobra por los dos caminos. Si el
+  socio tenía de más, lo que sobra queda para el próximo premio.
+- **Controles contra trampa:** tope de 2 premios por socio por día y 100 por local (`MAX_CANJES_SOCIO_DIA`
+  y `MAX_CANJES_LOCAL_DIA` en `lib/loyalty-caja.ts`), premio y socio siempre del mismo local, premio activo.
+- **Aviso al cajero antes de entregar** (`lib/loyalty-canje.ts`): si es el primer premio del socio, cuántos
+  canjeó y cuándo fue el último. Pide una casilla de verificación extra si ya se le entregó uno hoy, si el
+  último fue hace menos de un día o si la cuenta se registró hace menos de 24 horas.
+- **Registro aparte:** "Premios entregados" en la Caja (qué, a quién, cuándo, quién lo entregó y si fue con
+  QR o con código). "Compras de hoy" ya no lo mezcla. Un premio no se puede deshacer.
+- **Historial por socio** (`lib/loyalty-historial.ts`): cada movimiento con su motivo (compra, misión,
+  referido, premio, bienvenida, corrección). El personal lo ve con quién lo cargó ("Ver historial" en la
+  Caja); el cliente lo ve en su tarjeta sin datos del personal.
+
+Pruebas: `test/loyalty-canje.test.ts`, `test/loyalty-historial.test.ts`, `test/canje-qr.db.test.ts` (base real:
+una sola vez, concurrencia, aislamiento entre locales, topes, inmutabilidad) y casos nuevos en
+`scripts/prueba-permisos.mjs`. Sin migraciones.
+
+Lo que no cubre: deshacer un premio entregado por error. Hoy no se puede; si hace falta, lo corrige el equipo
+de MetricsField con un ajuste manual que deje constancia.
+
