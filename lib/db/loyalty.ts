@@ -4,6 +4,7 @@ import { sql } from "../sql";
 import type postgres from "postgres";
 import type { BeneficioLoyalty, MisionLoyalty, ProgramaLoyalty, TipoMisionLoyalty } from "../types";
 import type { TipoEventoLoyalty } from "../loyalty-antifraude";
+import type { SocioSeguimiento } from "../loyalty-seguimiento";
 import { COLOR_MARCA_DEFAULT, ICONO_SELLO_DEFAULT, colorMarcaValido, normalizarIconoSello } from "../loyalty-sellos";
 
 // Capa de datos del módulo Loyalty. Vive en lib/db/ (no en lib/db.ts) porque
@@ -881,4 +882,83 @@ export async function contarTarjetasConError(comercioId: string): Promise<number
     SELECT COUNT(*)::int AS n FROM membresias WHERE comercio_id = ${comercioId} AND estado_google = 'error'
   `;
   return Number(rows[0].n);
+}
+
+
+// ---------- Seguimiento del club (portal del dueño) ----------
+// Solo lectura. Toda consulta filtra por comercio_id: el aislamiento entre
+// comercios lo hace el código, no la base (ver docs/LOYALTY-PARA-AGENTES.md §2.1).
+
+const TZ_SEGUIMIENTO = "America/Argentina/Cordoba";
+
+/** Una fila por socio con lo necesario para armar los segmentos: saldo (suma del
+ * ledger), cantidad de visitas reales, última visita y si aceptó promociones. */
+export async function getSeguimientoSocios(comercioId: string, limite = 2000): Promise<SocioSeguimiento[]> {
+  const rows = await sql`
+    SELECT m.id AS membresia_id, cf.nombre, cf.telefono, m.creado_en AS alta,
+           COALESCE(SUM(mp.delta), 0) AS saldo,
+           COUNT(*) FILTER (WHERE mp.motivo = 'visita') AS visitas,
+           MAX(mp.creado_en) FILTER (WHERE mp.motivo IN ('visita', 'bienvenida')) AS ultima_visita,
+           COALESCE((SELECT co.marketing FROM consentimientos co
+             WHERE co.cliente_final_id = cf.id AND co.comercio_id = m.comercio_id
+             ORDER BY co.creado_en DESC LIMIT 1), FALSE) AS marketing
+    FROM membresias m
+    JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+    LEFT JOIN movimientos_puntos mp ON mp.membresia_id = m.id
+    WHERE m.comercio_id = ${comercioId}
+    GROUP BY m.id, cf.id, cf.nombre, cf.telefono, m.creado_en
+    LIMIT ${limite}
+  `;
+  return rows.map((r) => ({
+    membresiaId: r.membresia_id as string,
+    nombre: r.nombre as string,
+    telefono: r.telefono as string,
+    alta: new Date(r.alta as string).toISOString(),
+    saldo: Number(r.saldo),
+    visitas: Number(r.visitas),
+    ultimaVisita: r.ultima_visita ? new Date(r.ultima_visita as string).toISOString() : null,
+    aceptaPromos: Boolean(r.marketing),
+  }));
+}
+
+/** Toques a las piezas de ESTE local que llevan al club, en los últimos `dias`. */
+export async function getToquesClub(comercioId: string, dias = 30): Promise<number> {
+  const rows = await sql`
+    SELECT COUNT(*)::int AS n
+    FROM taps t JOIN links_nfc l ON l.id = t.link_id
+    WHERE l.comercio_id = ${comercioId} AND l.destino = 'loyalty'
+      AND t.creado_en > now() - (${dias}::text || ' days')::interval
+  `;
+  return Number(rows[0].n);
+}
+
+/** Visitas por día de la semana (lunes primero), hora de Córdoba. */
+export async function getVisitasPorDiaSemana(comercioId: string, dias = 90): Promise<number[]> {
+  const rows = await sql`
+    SELECT EXTRACT(ISODOW FROM (creado_en AT TIME ZONE ${TZ_SEGUIMIENTO}))::int AS dia, COUNT(*)::int AS n
+    FROM eventos_loyalty
+    WHERE comercio_id = ${comercioId} AND tipo = 'tap'
+      AND creado_en > now() - (${dias}::text || ' days')::interval
+    GROUP BY 1
+  `;
+  const out = [0, 0, 0, 0, 0, 0, 0];
+  for (const r of rows) {
+    const i = Number(r.dia) - 1;
+    if (i >= 0 && i < 7) out[i] = Number(r.n);
+  }
+  return out;
+}
+
+/** Los premios que más se canjearon (canjes validados) en los últimos `dias`. */
+export async function getPremiosMasCanjeados(comercioId: string, dias = 30, limite = 5): Promise<{ nombre: string; canjes: number }[]> {
+  const rows = await sql`
+    SELECT b.nombre, COUNT(*)::int AS n
+    FROM canjes c JOIN beneficios b ON b.id = c.beneficio_id
+    WHERE c.comercio_id = ${comercioId} AND c.validado
+      AND c.validado_en > now() - (${dias}::text || ' days')::interval
+    GROUP BY b.nombre
+    ORDER BY n DESC, b.nombre
+    LIMIT ${limite}
+  `;
+  return rows.map((r) => ({ nombre: r.nombre as string, canjes: Number(r.n) }));
 }
