@@ -42,8 +42,8 @@ export interface DatosPaseApple {
     modo: "sellos" | "puntos";
     conseguidos: number;
     meta: number;
-    /** "Te faltan 5 sellos" / "¡Tarjeta completa!" — ya redactado. */
-    mensaje: string;
+    /** Cómo viene el progreso, ya redactado en dos partes cortas: "TE FALTAN" / "5 sellos". */
+    progreso: { etiqueta: string; valor: string };
     /** Nombre del premio que se está juntando, si hay uno. */
     premio?: string;
   };
@@ -120,11 +120,13 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
     datos.tira && e
       ? {
           headerFields: [campoPrincipal],
+          // En una tarjeta con tira, estos campos comparten UNA sola fila: tres, cortos y
+          // alineados (nombre a la izquierda, progreso al centro, premio a la derecha).
           secondaryFields: [
-            { key: "cliente", label: "MIEMBRO", value: datos.nombreCliente },
-            ...(e.premio ? [{ key: "premio", label: "PREMIO", value: e.premio, textAlignment: "PKTextAlignmentRight" }] : []),
+            { key: "cliente", label: "MIEMBRO", value: datos.nombreCliente, textAlignment: "PKTextAlignmentLeft" },
+            { key: "faltan", label: e.progreso.etiqueta, value: e.progreso.valor, textAlignment: "PKTextAlignmentCenter" },
           ],
-          auxiliaryFields: [{ key: "faltan", label: "TU PROGRESO", value: e.mensaje }],
+          ...(e.premio ? { auxiliaryFields: [{ key: "premio", label: "PREMIO", value: e.premio, textAlignment: "PKTextAlignmentRight" }] } : {}),
           backFields: dorso,
         }
       : {

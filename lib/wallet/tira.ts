@@ -6,9 +6,14 @@ import { colorMarcaValido, colorSobre, trazoDeIcono, COLOR_MARCA_DEFAULT } from 
 // valores que ya validamos (el color se normaliza a #rrggbb y el ícono es de
 // una lista cerrada), así que no entra texto libre al SVG.
 
-/** Tamaño de la tira de un storeCard en puntos de Apple (se pide @1x y @2x). */
+/** Tamaño de la tira de un storeCard en puntos de Apple (se pide @1x, @2x y @3x). Apple la muestra
+ * con esta proporción: si se dibuja más baja, el iPhone la agranda y recorta los costados. */
 export const TIRA_ANCHO = 375;
-export const TIRA_ALTO = 98;
+export const TIRA_ALTO = 144;
+/** Aire alrededor de los casilleros: así un recorte chico de los costados no corta ninguno. */
+const MARGEN = 24;
+/** Diámetro máximo de un casillero (en puntos): con pocos sellos no se ponen enormes. */
+const DIAMETRO_MAX = 62;
 
 export interface DatosTira {
   conseguidos: number;
@@ -27,10 +32,10 @@ export function svgTira({ conseguidos, meta, color, icono }: DatosTira, escala =
   const llenos = Math.max(0, Math.min(n, Math.floor(conseguidos)));
   const filas = n <= 6 ? 1 : 2;
   const columnas = Math.ceil(n / filas);
-  const margen = 12 * escala;
+  const margen = MARGEN * escala;
   const celdaW = (w - margen * 2) / columnas;
   const celdaH = (h - margen * 2) / filas;
-  const diametro = Math.min(celdaW, celdaH) * 0.82;
+  const diametro = Math.min(Math.min(celdaW, celdaH) * 0.8, DIAMETRO_MAX * escala);
   const r = diametro / 2;
   const trazo = trazoDeIcono(icono);
   const k = (diametro * 0.56) / 24;
@@ -65,9 +70,9 @@ export function svgBarra(progreso: number, color: string, escala = 1): string {
   const fondo = colorMarcaValido(color) ?? COLOR_MARCA_DEFAULT;
   const frente = colorSobre(fondo);
   const p = Number.isFinite(progreso) ? Math.max(0, Math.min(1, progreso)) : 0;
-  const margen = 28 * escala;
+  const margen = 40 * escala;
   const largo = w - margen * 2;
-  const alto = 18 * escala;
+  const alto = 22 * escala;
   const y = (h - alto) / 2;
   const radio = alto / 2;
   const lleno = Math.max(p > 0 ? alto : 0, largo * p);

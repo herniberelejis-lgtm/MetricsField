@@ -67,6 +67,33 @@ describe("svgTira", () => {
   });
 });
 
+describe("proporción de Apple", () => {
+  it("la tira es de 375 x 144 puntos (así la muestra el iPhone, sin ampliarla ni recortarla)", () => {
+    expect([TIRA_ANCHO, TIRA_ALTO]).toEqual([375, 144]);
+  });
+
+  it("deja aire a los costados: ningún casillero toca el borde, ni con 4 columnas ni con 6", () => {
+    for (const meta of [4, 8, 12]) {
+      const svg = svgTira({ ...base, meta, conseguidos: 0 });
+      for (const m of svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"/g)) {
+        const [cx, r] = [Number(m[1]), Number(m[3])];
+        expect(cx - r).toBeGreaterThanOrEqual(16);
+        expect(TIRA_ANCHO - (cx + r)).toBeGreaterThanOrEqual(16);
+      }
+    }
+  });
+
+  it("con pocos sellos los casilleros no se ponen enormes", () => {
+    const radios = [...svgTira({ ...base, meta: 3, conseguidos: 0 }).matchAll(/ r="([\d.]+)"/g)].map((m) => Number(m[1]));
+    for (const r of radios) expect(r * 2).toBeLessThanOrEqual(64);
+  });
+
+  it("se pide también triple resolución (iPhone nuevos)", async () => {
+    const tres = await sharp(await tiraPng(base, 3)).metadata();
+    expect([tres.width, tres.height]).toEqual([1125, 432]);
+  });
+});
+
 describe("tiraPng", () => {
   it("devuelve un PNG con transparencia del tamaño que pide Apple, a 1x y 2x", async () => {
     const uno = await sharp(await tiraPng(base, 1)).metadata();
