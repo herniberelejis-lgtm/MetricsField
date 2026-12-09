@@ -591,7 +591,7 @@ export async function accionGuardarTarjetaPortal(
     if (walletGoogleConfigurado()) {
       try {
         const local = await getComercioLoyalty(comercio.id);
-        if (local) await sincronizarClaseGoogle(local);
+        if (local) await sincronizarClaseGoogle(local, color);
         google = "ok";
       } catch (e) {
         google = "error";
