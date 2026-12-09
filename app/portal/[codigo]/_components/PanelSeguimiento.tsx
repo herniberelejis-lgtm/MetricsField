@@ -69,7 +69,7 @@ export default function PanelSeguimiento({
         etiqueta="Resumen del club"
         celdas={[
           { etiqueta: "Socios", valor: String(metricas.tarjetas), detalle: `${metricas.nuevas30d} nuevos en 30 días` },
-          { etiqueta: "Visitas", valor: String(metricas.visitas30d), detalle: "toques que sumaron" },
+          { etiqueta: "Visitas", valor: String(metricas.visitas30d), detalle: "compras con sello cargado" },
           { etiqueta: "Volvieron", valor: retorno, detalle: metricas.retorno30d.base > 0 ? `${metricas.retorno30d.volvieron} de ${metricas.retorno30d.base} socios` : "con 30 días de antigüedad" },
           { etiqueta: "Canjes", valor: String(metricas.canjes30d), detalle: "premios entregados" },
         ]}

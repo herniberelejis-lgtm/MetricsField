@@ -169,7 +169,12 @@ export default async function LoyaltyLandingPage({
   // suma nada (cualquiera puede abrir ese link, esté o no en el local).
   let aviso: { texto: string; tono: "ok" | "info" } | null = null;
   if (sp.bienvenida) {
-    aviso = { texto: "¡Listo! Ya tenés tu tarjeta. Guardala en Google Wallet para tenerla siempre a mano.", tono: "ok" };
+    aviso = {
+      texto: walletGoogleConfigurado()
+        ? "¡Listo! Ya tenés tu tarjeta. Guardala en Google Wallet para tenerla siempre a mano."
+        : "¡Listo! Ya tenés tu tarjeta.",
+      tono: "ok",
+    };
   }
   if (sp.wallet === "error") {
     aviso = { texto: "Google Wallet no respondió. Probá de nuevo en un rato: tus puntos están a salvo.", tono: "info" };
@@ -218,7 +223,7 @@ export default async function LoyaltyLandingPage({
         nombreBeneficio={beneficioMeta?.nombre ?? null}
       />
       <p className="-mt-3 text-center text-xs text-slate-500">
-        Mostrá esta tarjeta en la caja: el local escanea tu código y te suma el sello
+        Pedí tu sello en la caja: decí tu nombre o tu celular y el local te lo suma
       </p>
 
       {walletGoogleConfigurado() && !esIphone && (

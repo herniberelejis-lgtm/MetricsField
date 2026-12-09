@@ -100,7 +100,13 @@ async function comercioAutorizado(
 ): Promise<Cliente> {
   limpiarVencidos();
   const ip = ipDelRequest(await headers());
-  if (!(await permitir(`portal-accion:${ip}`, 60, 10 * 60_000))) {
+  // Con sesión de Google, el límite es por cuenta y más amplio: una Caja ocupada hace
+  // decenas de acciones en pocos minutos, y varios del local comparten la misma IP.
+  const emailSesion = await emailSesionPortal();
+  const dentroDelLimite = emailSesion
+    ? await permitir(`portal-accion-sesion:${emailSesion}`, 400, 10 * 60_000)
+    : await permitir(`portal-accion:${ip}`, 60, 10 * 60_000);
+  if (!dentroDelLimite) {
     throw new Error("Demasiados intentos. Probá de nuevo en un rato.");
   }
   const cuenta = await getClientePorCodigo(codigo);
@@ -474,7 +480,10 @@ async function autorizarClub(codigo: string, comercioId: string, limite: string,
     "escritura",
     caja ? { rol: "empleado", identificado: true } : { rol: "dueno", identificado: true },
   );
-  if (!(await permitir(`${limite}:${comercio.id}`, 60, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+  // La Caja busca y suma en cada venta: tiene más margen que los cambios de premios o tarjeta.
+  // Los topes de negocio (3 por socio y 300 por local por día) son los que frenan el abuso.
+  const maximo = caja ? 300 : 60;
+  if (!(await permitir(`${limite}:${comercio.id}`, maximo, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
   if (!(await comercioConLoyalty(comercio.id))) throw new Error("Este local no tiene el club de beneficios activo.");
   return comercio;
 }

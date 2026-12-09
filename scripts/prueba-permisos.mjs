@@ -457,6 +457,19 @@ await accionForm("accionActualizarUrlLinkPortal", {
 u = await urlLink("barberia-guemes-mostrador");
 registrar("dueña de A", "cambiar el destino del cartel (control positivo)", "permitido", `url de A = '${u}'`, u === "https://duena.example");
 
+// Hora pico: cada sello de la Caja refresca la página dos veces. Con sesión de Google el
+// límite es por cuenta y amplio, así que una Caja ocupada (o varios del local detrás de la
+// misma IP) no se queda con una página 404. Sin sesión sigue el límite estricto (se prueba abajo).
+const ipLocal = ipNueva();
+let cortadas = 0;
+for (let i = 0; i < 45; i++) {
+  const rr = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipLocal, cookie: cookieEmpleadoA } });
+  if (rr.status !== 200) cortadas++;
+  await rr.text();
+}
+registrar("empleado de A", "45 visitas seguidas al portal desde la misma IP (hora pico)", "ninguna cortada",
+  `cortadas = ${cortadas}`, cortadas === 0);
+
 // Lo que ve cada uno: el empleado no recibe la base de clientes.
 r = await fetch(`${BASE}/portal/e2e-bg7k2m4p`, { headers: { "x-real-ip": ipNueva(), cookie: cookieDuenaA } });
 const cuerpoDuena = await r.text();

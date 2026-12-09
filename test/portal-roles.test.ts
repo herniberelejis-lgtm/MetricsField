@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PANELES_EMPLEADO, panelesVisibles, rolAlcanza, rolPortalValido } from "@/lib/portal-roles";
+import { PANELES_EMPLEADO, panelesVisibles, puedeConectarGoogle, rolAlcanza, rolPortalValido } from "@/lib/portal-roles";
 
 describe("rolAlcanza", () => {
   it("la dueña o el dueño puede todo", () => {
@@ -36,5 +36,13 @@ describe("rolPortalValido", () => {
     expect(rolPortalValido("dueno")).toBe("dueno");
     expect(rolPortalValido(undefined)).toBe("dueno");
     expect(rolPortalValido("admin")).toBe("dueno");
+  });
+});
+
+describe("puedeConectarGoogle", () => {
+  it("solo la dueña o el dueño conecta la ficha de Google del local", () => {
+    expect(puedeConectarGoogle("dueno")).toBe(true);
+    expect(puedeConectarGoogle("empleado")).toBe(false);
+    expect(puedeConectarGoogle(null)).toBe(false);
   });
 });

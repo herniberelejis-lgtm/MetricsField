@@ -92,7 +92,16 @@ export default async function PortalPage({
   // código inválido, para no confirmarle a quien enumera si pegó cerca.
   limpiarVencidos();
   const ip = ipDelRequest(await headers());
-  if (!(await permitir(`portal-codigo:${ip}`, 20, 10 * 60_000))) notFound();
+  // Quien ya tiene una sesión de Google firmada (solo la verificación de la firma, sin base)
+  // no es quien enumera códigos: va con un presupuesto propio y amplio por cuenta. Si no,
+  // cada sello de la Caja (que refresca la página dos veces) agotaba los 20 por IP y el
+  // cajero, o varios que comparten el wifi del local, quedaban con una página 404 en plena
+  // hora pico. Sin sesión sigue valiendo el límite estricto por IP.
+  const emailSesion = await emailSesionPortal();
+  const dentroDelLimite = emailSesion
+    ? await permitir(`portal-sesion:${emailSesion}`, 600, 10 * 60_000)
+    : await permitir(`portal-codigo:${ip}`, 20, 10 * 60_000);
+  if (!dentroDelLimite) notFound();
 
   const crudo = await getClientePorCodigo(codigo);
   if (!crudo || crudo.estado === "baja") notFound();
@@ -904,11 +913,16 @@ export default async function PortalPage({
         // API de Business Profile todavía no esté aprobada: la conexión queda
         // hecha y las visitas/llamadas aparecen solas el día que se prenda
         // GOOGLE_BUSINESS_PROFILE_HABILITADO.
-        google={{
-          conectado: gbpConectado,
-          conectarHref: `/api/portal/google/oauth/start?codigo=${c.codigoAcceso}&comercioId=${activo.id}`,
-          perfilPanelId: "rating",
-        }}
+        // Un empleado no ve el botón: conectar la ficha de Google es cosa de la dueña o el dueño.
+        google={
+          esEmpleado
+            ? undefined
+            : {
+                conectado: gbpConectado,
+                conectarHref: `/api/portal/google/oauth/start?codigo=${c.codigoAcceso}&comercioId=${activo.id}`,
+                perfilPanelId: "rating",
+              }
+        }
         whatsappHref={AGENCIA_WHATSAPP ? waUrl(AGENCIA_WHATSAPP, `Hola! Te escribo por mi panel de ${c.nombre}`) : null}
         prioridades={esEmpleado ? [] : prioridades}
         nav={esEmpleado ? nav.flatMap((e) => (e.type === "group" ? e.items : [e])).filter((l) => idsVisibles.has(l.id)) : nav}
