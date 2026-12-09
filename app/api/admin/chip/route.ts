@@ -34,5 +34,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
 
   await registrarAuditoria(await emailAdminActual(), "chip_credenciales", `uid=${uid} tipo=${cuerpo.tipo}`).catch(() => {});
-  return NextResponse.json({ uid, tipo: cuerpo.tipo, plan }, { headers: sinCache });
+  // `credenciales` es lo que consume protegerChip (lib/chip-protocolo.ts), que comprueba el modelo del chip y conserva
+  // los bits de configuración. `plan` queda solo como referencia de qué se escribe: no hay que volcarlo a ciegas.
+  return NextResponse.json({ uid, tipo: cuerpo.tipo, credenciales: credencialesDeChip(uid), plan }, { headers: sinCache });
 }

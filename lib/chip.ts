@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { PAGINA_CONFIG, type TipoChip } from "./chip-protocolo";
 
 // Blindaje de escritura de los chips NFC (NTAG213/215/216).
 //
@@ -15,15 +16,9 @@ import crypto from "node:crypto";
 // no sirve para ningún otro. Las lecturas siguen libres (el teléfono del
 // cliente final tiene que poder leer el link sin contraseña).
 
-export type TipoChip = "ntag213" | "ntag215" | "ntag216";
-
-/** Primera página de configuración (AUTH0) de cada NTAG. En las 4 páginas
- * siguientes están: ACCESS, PWD y PACK (datasheet NXP NTAG213/215/216). */
-const PAGINA_CONFIG: Record<TipoChip, number> = {
-  ntag213: 0x29,
-  ntag215: 0x83,
-  ntag216: 0xe3,
-};
+// El modelo y las páginas de configuración de cada NTAG viven en lib/chip-protocolo.ts (puro, para
+// poder copiarlo a la app y probarlo contra un chip simulado). Acá solo se derivan las contraseñas.
+export type { TipoChip };
 
 export function tipoChipValido(t: unknown): t is TipoChip {
   return t === "ntag213" || t === "ntag215" || t === "ntag216";
@@ -64,6 +59,10 @@ export function credencialesDeChip(uid: string): CredencialesChip {
 }
 
 /** Qué páginas hay que escribir para dejar el chip con escritura protegida.
+ * ORIENTATIVO: lo que se escribe y en qué orden. La app NO tiene que volcar estas páginas a ciegas
+ * sino usar protegerChip (lib/chip-protocolo.ts), que además comprueba el modelo del chip y conserva los
+ * bits de configuración que no le corresponden (este volcado pisa el byte MIRROR, que en el 215/216
+ * trae de fábrica el bit de modulación fuerte).
  * Orden importa: primero PWD y PACK, después ACCESS y por último AUTH0, que es
  * la que activa la protección (si se activara antes, el resto de las
  * escrituras se rechazarían). Cada página son 4 bytes en hex.
