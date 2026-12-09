@@ -24,6 +24,7 @@ import {
   accionGuardarServicios,
 } from "@/app/actions";
 import { getServicios } from "@/lib/db/servicios";
+import { getTienePagina } from "@/lib/db/pagina";
 import { PLANES, planDe } from "@/lib/servicios";
 import {
   metricaActual,
@@ -98,6 +99,7 @@ export default async function ClienteDetallePage({
 
   // Servicios contratados (reseñas, club o los dos): viven en la cuenta raíz.
   const planActual = c.comercioPadreId ? null : planDe(await getServicios(c.id).catch(() => ({ resenas: true, club: false })));
+  const conPaginaActual = c.comercioPadreId ? false : await getTienePagina(c.id).catch(() => false);
 
   // Resumen del lunes: el mismo que llega por mail, listo para WhatsApp.
   const [resumenSemanal, linkPortalAbsoluto, emailAdmin] = await Promise.all([
@@ -243,6 +245,8 @@ export default async function ClienteDetallePage({
                 ? "Guardado: el portal del cliente ya muestra los servicios elegidos."
                 : msgServicios === "falta-022"
                   ? "Falta correr la migración 022 en la base (db/migrations/022_servicios_por_comercio.sql)."
+                  : msgServicios === "falta-023"
+                    ? "Los servicios se guardaron, pero falta correr la migración 023 para Menú y links (db/migrations/023_pagina_menu_links.sql)."
                   : msgServicios === "sucursal"
                     ? "Los servicios se eligen en la cuenta, no en una sucursal."
                     : "Elegí una de las tres opciones."}
@@ -259,6 +263,13 @@ export default async function ClienteDetallePage({
                 </span>
               </label>
             ))}
+            <label className="flex items-start gap-2 rounded-lg border border-[#EEF0F3] px-3 py-2 text-sm text-slate-800">
+              <input type="checkbox" name="pagina" defaultChecked={conPaginaActual} className="mt-1" />
+              <span>
+                <span className="font-medium">Menú y links</span>
+                <span className="block text-xs text-slate-600">Página pública con botones y carta editable, con sus métricas. Se suma a cualquiera de los planes.</span>
+              </span>
+            </label>
             <button
               type="submit"
               className="inline-flex min-h-[36px] items-center rounded-full bg-[#1F4E80] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#183F68]"

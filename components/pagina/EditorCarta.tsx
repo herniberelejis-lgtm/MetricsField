@@ -1,0 +1,199 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { accionGuardarCartaPortal } from "@/app/portal/actions";
+import { btnPortal, btnPortalSec } from "@/components/ui";
+import { MAX_ITEMS_POR_SECCION, MAX_ITEMS_TOTAL, MAX_SECCIONES } from "@/lib/pagina";
+
+// Editor de la carta: secciones y platos. El dueño cambia un precio o marca un plato como agotado
+// sin reimprimir nada: la página y el QR siguen siendo los mismos.
+
+type Item = { key: string; id: string; nombre: string; descripcion: string; precio: string; disponible: boolean };
+type Seccion = { key: string; id: string; nombre: string; activa: boolean; items: Item[] };
+
+const campo =
+  "w-full rounded-xl border border-[#D6D9DE] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4F7AA8] focus:ring-2 focus:ring-[#A9C5E6]";
+
+export default function EditorCarta({
+  codigo,
+  comercioId,
+  inicial,
+}: {
+  codigo: string;
+  comercioId: string;
+  inicial: { id: string; nombre: string; activa: boolean; items: { id: string; nombre: string; descripcion: string; precio: number | null; disponible: boolean }[] }[];
+}) {
+  const router = useRouter();
+  const [ocupado, start] = useTransition();
+  const [secciones, setSecciones] = useState<Seccion[]>(
+    inicial.map((s) => ({
+      key: s.id,
+      id: s.id,
+      nombre: s.nombre,
+      activa: s.activa,
+      items: s.items.map((i) => ({ key: i.id, id: i.id, nombre: i.nombre, descripcion: i.descripcion, precio: i.precio === null ? "" : String(i.precio), disponible: i.disponible })),
+    })),
+  );
+  const [sucio, setSucio] = useState(false);
+  const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
+  const total = secciones.reduce((n, s) => n + s.items.length, 0);
+
+  function cambiarSeccion(i: number, parche: Partial<Seccion>) {
+    setSecciones((ss) => ss.map((s, j) => (j === i ? { ...s, ...parche } : s)));
+    setSucio(true);
+  }
+  function cambiarItem(i: number, k: number, parche: Partial<Item>) {
+    setSecciones((ss) => ss.map((s, j) => (j === i ? { ...s, items: s.items.map((it, m) => (m === k ? { ...it, ...parche } : it)) } : s)));
+    setSucio(true);
+  }
+  function moverItem(i: number, k: number, d: number) {
+    setSecciones((ss) =>
+      ss.map((s, j) => {
+        if (j !== i) return s;
+        const sig = [...s.items];
+        const [x] = sig.splice(k, 1);
+        sig.splice(k + d, 0, x);
+        return { ...s, items: sig };
+      }),
+    );
+    setSucio(true);
+  }
+  function moverSeccion(i: number, d: number) {
+    setSecciones((ss) => {
+      const sig = [...ss];
+      const [x] = sig.splice(i, 1);
+      sig.splice(i + d, 0, x);
+      return sig;
+    });
+    setSucio(true);
+  }
+
+  function guardar() {
+    setAviso(null);
+    start(async () => {
+      const r = await accionGuardarCartaPortal(
+        codigo,
+        comercioId,
+        secciones.map((s) => ({ id: s.id, nombre: s.nombre, activa: s.activa, items: s.items.map((i) => ({ id: i.id, nombre: i.nombre, descripcion: i.descripcion, precio: i.precio, disponible: i.disponible })) })),
+      );
+      setAviso({ ok: r.ok, texto: r.ok ? r.mensaje : r.error });
+      if (r.ok) {
+        setSucio(false);
+        router.refresh();
+      }
+    });
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">Carta</h2>
+        <p className="mt-1 text-sm text-slate-600">
+          Armala una vez y cambiala cuando quieras: un plato nuevo, un precio que subió, algo que se agotó. Se actualiza en tu página sin reimprimir nada.
+        </p>
+      </div>
+
+      {aviso && (
+        <p role="status" className={`rounded-xl px-4 py-3 text-sm ${aviso.ok ? "bg-[#EAF7F0] text-[#0B5E40]" : "bg-[#FFF4E8] text-[#8A3F00]"}`}>
+          {aviso.texto}
+        </p>
+      )}
+
+      {secciones.length === 0 && <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">Todavía no hay secciones. Empezá por una, por ejemplo &ldquo;Cafés&rdquo; o &ldquo;Minutas&rdquo;.</p>}
+
+      {secciones.map((s, i) => (
+        <section key={s.key} className="rounded-2xl border border-[#E4E6EA] bg-white p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <input aria-label="Nombre de la sección" className={`${campo} min-w-[10rem] flex-1 font-semibold`} value={s.nombre} maxLength={45} onChange={(e) => cambiarSeccion(i, { nombre: e.target.value })} />
+            <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={s.activa} onChange={(e) => cambiarSeccion(i, { activa: e.target.checked })} />
+              Visible
+            </label>
+            <button type="button" className={btnPortalSec} disabled={i === 0} aria-label={`Subir la sección ${s.nombre}`} onClick={() => moverSeccion(i, -1)}>
+              ↑
+            </button>
+            <button type="button" className={btnPortalSec} disabled={i === secciones.length - 1} aria-label={`Bajar la sección ${s.nombre}`} onClick={() => moverSeccion(i, 1)}>
+              ↓
+            </button>
+            <button
+              type="button"
+              className={btnPortalSec}
+              onClick={() => {
+                if (confirm(`¿Quitar la sección «${s.nombre}» con sus ${s.items.length} platos?`)) {
+                  setSecciones((ss) => ss.filter((_, j) => j !== i));
+                  setSucio(true);
+                }
+              }}
+            >
+              Quitar
+            </button>
+          </div>
+
+          <ul className="mt-3 space-y-3">
+            {s.items.map((it, k) => (
+              <li key={it.key} className="rounded-xl border border-[#EEF0F3] p-3">
+                <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_130px]">
+                  <input aria-label="Nombre del plato" className={campo} value={it.nombre} maxLength={60} placeholder="Nombre del plato" onChange={(e) => cambiarItem(i, k, { nombre: e.target.value })} />
+                  <input aria-label="Precio en pesos" inputMode="numeric" className={`${campo} tabular-nums`} value={it.precio} placeholder="Precio $" onChange={(e) => cambiarItem(i, k, { precio: e.target.value })} />
+                </div>
+                <input aria-label="Descripción" className={`${campo} mt-2`} value={it.descripcion} maxLength={180} placeholder="Qué lleva (opcional)" onChange={(e) => cambiarItem(i, k, { descripcion: e.target.value })} />
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <label className="mr-auto flex min-h-[44px] items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={it.disponible} onChange={(e) => cambiarItem(i, k, { disponible: e.target.checked })} />
+                    Disponible
+                  </label>
+                  <button type="button" className={btnPortalSec} disabled={k === 0} aria-label={`Subir ${it.nombre}`} onClick={() => moverItem(i, k, -1)}>
+                    ↑
+                  </button>
+                  <button type="button" className={btnPortalSec} disabled={k === s.items.length - 1} aria-label={`Bajar ${it.nombre}`} onClick={() => moverItem(i, k, 1)}>
+                    ↓
+                  </button>
+                  <button
+                    type="button"
+                    className={btnPortalSec}
+                    onClick={() => {
+                      setSecciones((ss) => ss.map((x, j) => (j === i ? { ...x, items: x.items.filter((_, m) => m !== k) } : x)));
+                      setSucio(true);
+                    }}
+                  >
+                    Quitar
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className={`${btnPortalSec} mt-3`}
+            disabled={s.items.length >= MAX_ITEMS_POR_SECCION || total >= MAX_ITEMS_TOTAL}
+            onClick={() => {
+              cambiarSeccion(i, { items: [...s.items, { key: crypto.randomUUID(), id: "", nombre: "", descripcion: "", precio: "", disponible: true }] });
+            }}
+          >
+            + Agregar un plato
+          </button>
+        </section>
+      ))}
+
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={btnPortalSec}
+          disabled={secciones.length >= MAX_SECCIONES}
+          onClick={() => {
+            setSecciones((ss) => [...ss, { key: crypto.randomUUID(), id: "", nombre: "Nueva sección", activa: true, items: [] }]);
+            setSucio(true);
+          }}
+        >
+          + Agregar una sección
+        </button>
+        <button type="button" className={btnPortal} disabled={ocupado || !sucio} onClick={guardar}>
+          {ocupado ? "Guardando…" : "Guardar la carta"}
+        </button>
+        {sucio && <span className="text-xs text-[#8A3F00]">Hay cambios sin guardar.</span>}
+        <span className="ml-auto text-xs text-slate-600">{total} platos</span>
+      </div>
+    </div>
+  );
+}

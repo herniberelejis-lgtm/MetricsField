@@ -29,6 +29,7 @@ import { searchGooglePlace, SESGO_CORDOBA } from "@/lib/places";
 import { MAX_COMPETIDORES_PORTAL } from "@/lib/competencia-portal";
 import type { Cliente } from "@/lib/types";
 import { urlSegura } from "@/lib/url";
+import { getContenidoPagina, getTienePagina, guardarCarta, guardarPaginaYLinks, setPaginaPublicada, type LinkEntrada, type SeccionEntrada } from "@/lib/db/pagina";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
 import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
@@ -870,6 +871,71 @@ export async function accionQuitarMiembroPortal(codigo: string, comercioId: stri
     await registrarAuditoria(actor, "portal_equipo_quitar", `${cuentaId}: ${mail}`);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: `${mail} ya no puede entrar al portal.` };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+
+// ---------- Menú y links ----------
+// La página pública del local (botones y carta). Solo la dueña o el dueño la edita; cada cambio se
+// guarda entero en una transacción y se valida en el servidor, sin confiar en lo que mande el navegador.
+
+async function autorizarPagina(codigo: string, comercioId: string): Promise<Cliente> {
+  const comercio = await comercioAutorizado(String(codigo), String(comercioId), "escritura", { rol: "dueno" });
+  if (!(await permitir(`portal-pagina:${comercio.id}`, 60, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
+  // El servicio se contrata en la cuenta: una sucursal usa el de su cuenta raíz.
+  if (!(await getTienePagina(comercio.comercioPadreId ?? comercio.id))) throw new Error("Este local no tiene Menú y links contratado.");
+  return comercio;
+}
+
+export async function accionGuardarPaginaPortal(
+  codigo: string,
+  comercioId: string,
+  datos: { titulo?: unknown; subtitulo?: unknown; descripcion?: unknown; tema?: unknown; color?: unknown },
+  links: LinkEntrada[],
+): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarPagina(codigo, comercioId);
+    const r = await guardarPaginaYLinks(
+      comercio.id,
+      { titulo: String(datos?.titulo ?? ""), subtitulo: String(datos?.subtitulo ?? ""), descripcion: String(datos?.descripcion ?? ""), tema: datos?.tema, color: datos?.color },
+      Array.isArray(links) ? links : [],
+    );
+    if (!r.ok) return r;
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
+    return { ok: true, mensaje: "Cambios guardados." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionGuardarCartaPortal(codigo: string, comercioId: string, secciones: SeccionEntrada[]): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarPagina(codigo, comercioId);
+    const r = await guardarCarta(comercio.id, Array.isArray(secciones) ? secciones : []);
+    if (!r.ok) return r;
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
+    return { ok: true, mensaje: "Carta guardada." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionPublicarPaginaPortal(codigo: string, comercioId: string, publicar: boolean): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarPagina(codigo, comercioId);
+    if (publicar) {
+      const c = await getContenidoPagina(comercio.id, comercio.nombre);
+      const hayAlgo = Boolean(c && (c.links.some((l) => l.activo) || c.carta.some((s) => s.activa && s.items.length > 0)));
+      if (!hayAlgo) return { ok: false, error: "Agregá al menos un botón o un plato antes de publicar." };
+    }
+    await setPaginaPublicada(comercio.id, Boolean(publicar), comercio.nombre);
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
+    return { ok: true, mensaje: publicar ? "Tu página ya está publicada." : "Tu página quedó como borrador: ya no se ve en público." };
   } catch (e) {
     return errorPanel(e);
   }

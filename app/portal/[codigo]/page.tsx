@@ -62,12 +62,16 @@ import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogle
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
 import PanelCaja from "./_components/PanelCaja";
-import PanelInicio, { type ResumenClubInicio } from "./_components/PanelInicio";
+import PanelInicio, { type ResumenClubInicio, type ResumenPaginaInicio } from "./_components/PanelInicio";
+import EditorPagina from "@/components/pagina/EditorPagina";
+import EditorCarta from "@/components/pagina/EditorCarta";
+import { getContenidoPagina, getEstadisticasPagina, getTienePagina } from "@/lib/db/pagina";
+import { ETIQUETAS_ORIGEN } from "@/lib/pagina";
 import { getServicios } from "@/lib/db/servicios";
 import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
-import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
+import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
 import { getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
@@ -599,11 +603,14 @@ export default async function PortalPage({
   // reseñas: el portal nunca queda vacío.
   const servicios = await getServicios(c.id).catch(() => ({ resenas: true, club: false }));
   const conResenas = servicios.resenas || !loyalty;
+  // Menú y links: el servicio se contrata en la cuenta. Si algo falla (migración 023 sin correr), el portal sigue sin la sección.
+  const conPagina = await getTienePagina(c.id).catch(() => false);
 
   const nav: PortalNavEntry[] = construirNav({
     resenasPendientes: resenasPendientesCombinadas.length,
     conLoyalty: Boolean(loyalty),
     conResenas,
+    conPagina,
   });
 
   const panels: Record<string, ReactNode> = {};
@@ -929,9 +936,65 @@ export default async function PortalPage({
     />
   );
 
-  // Inicio (solo con club): cómo vienen las reseñas y el club, juntos. Quien tiene solo reseñas
+  // Menú y links: editor de la página, carta y sus métricas.
+  let resumenPagina: ResumenPaginaInicio | null = null;
+  if (conPagina) {
+    const [contenido, stats] = await Promise.all([getContenidoPagina(activo.id, activo.nombre), getEstadisticasPagina(activo.id)]);
+    const origenPagina = await origenLoyalty();
+    const linkPagina = urlPublicaDePagina(activo.id, origenPagina);
+    if (!contenido) {
+      panels.pagina = (
+        <div className="mx-auto max-w-2xl rounded-2xl border border-[#E4E6EA] bg-white p-5 text-sm text-slate-700">
+          <p className="font-semibold text-slate-900">Menú y links todavía no está listo en esta cuenta.</p>
+          <p className="mt-2">Falta una actualización de la base de datos (migración 023). Avisale al equipo de MetricsField.</p>
+        </div>
+      );
+    } else {
+      const png = await generarQrPng(`${linkPagina}?src=qr`).catch(() => null);
+      const versionLogoPagina = await getLogoActualizadoEn(activo.id).catch(() => null);
+      panels.pagina = (
+        <div className="mx-auto max-w-5xl">
+          <EditorPagina
+            codigo={c.codigoAcceso}
+            comercioId={activo.id}
+            nombreLocal={activo.nombre}
+            inicial={{ ...contenido.pagina, links: contenido.links }}
+            publicada={Boolean(contenido.pagina.publicadaEn)}
+            linkPublico={linkPagina}
+            qr={png ? `data:image/png;base64,${png.toString("base64")}` : null}
+            logoSrc={versionLogoPagina ? `/p/${encodeURIComponent(activo.id)}/logo?v=${versionLogoPagina}` : null}
+            hayCarta={contenido.carta.some((x) => x.items.length > 0)}
+          />
+        </div>
+      );
+      panels.carta = (
+        <div className="mx-auto max-w-3xl">
+          <EditorCarta codigo={c.codigoAcceso} comercioId={activo.id} inicial={contenido.carta} />
+        </div>
+      );
+      const pct = (a: number, b: number) => (b > 0 ? `${Math.round((a / b) * 100)}%` : "—");
+      resumenPagina = {
+        publicada: Boolean(contenido.pagina.publicadaEn),
+        visitasHoy: stats?.hoy.vistas ?? 0,
+        visitas30d: stats?.vistas.actual ?? 0,
+        clics30d: stats?.clics.actual ?? 0,
+        conClic: stats ? pct(stats.vistasConClic30d, stats.vistas.actual) : "—",
+        cambios: {
+          visitas: stats ? cambioDeConteo(stats.vistas.actual, stats.vistas.anterior, "los 30 días anteriores") : null,
+          clics: stats ? cambioDeConteo(stats.clics.actual, stats.clics.anterior, "los 30 días anteriores") : null,
+        },
+        botonTop: stats?.porLink[0] ? { etiqueta: stats.porLink[0].etiqueta ?? "Botón eliminado", n: stats.porLink[0].n } : null,
+        origenes: (stats?.porOrigen ?? [])
+          .slice(0, 3)
+          .map((o) => `${ETIQUETAS_ORIGEN[o.origen] ?? o.origen} ${o.n}`)
+          .join(" · "),
+      };
+    }
+  }
+
+  // Inicio (con club o con menú y links): cómo viene cada servicio, junto. Quien tiene solo reseñas
   // conserva el Resumen de siempre.
-  if (loyalty && resumenClub) {
+  if ((loyalty && resumenClub) || resumenPagina) {
     const hero = heroDeCalificacion(activo);
     panels.inicio = (
       <PanelInicio
@@ -951,7 +1014,8 @@ export default async function PortalPage({
               }
             : null
         }
-        club={resumenClub}
+        club={loyalty ? resumenClub : null}
+        pagina={resumenPagina}
       />
     );
   }

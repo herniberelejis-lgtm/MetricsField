@@ -579,6 +579,87 @@ registrar("empleado de A con solo el club", "recibir algo más que la Caja", "so
   !empleadoSoloClub.includes("Seguimiento") && !empleadoSoloClub.includes("Ofertas"));
 await sql`UPDATE comercios SET tiene_resenas = true WHERE id = 'barberia-guemes'`;
 
+// ---------- Menú y links: quién edita la página y qué ve el público ----------
+// La página se edita solo con sesión de dueña/o, solo del local propio y solo si está contratada.
+// Lo público solo existe para una página publicada, y un botón solo manda a SU destino guardado.
+const tituloDe = async (id) => (await uno(sql`SELECT titulo FROM paginas WHERE comercio_id = ${id}`)).titulo ?? null;
+const linksDe = async (id) => (await uno(sql`SELECT count(*)::int AS n FROM pagina_links WHERE comercio_id = ${id}`)).n;
+const boton = (url) => [{ etiqueta: "Pedí por WhatsApp", categoria: "whatsapp", url, activo: true }];
+const datosPag = (titulo) => ({ titulo, subtitulo: "", descripcion: "", tema: "claro", color: "#1F4E80" });
+await sql`DELETE FROM eventos_pagina WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+await sql`DELETE FROM pagina_links WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+await sql`DELETE FROM carta_secciones WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+await sql`DELETE FROM paginas WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+await sql`UPDATE comercios SET tiene_pagina = false WHERE id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Sin contratar"), boton("https://wa.me/5493510000000")], { cookie: cookieDuenaA });
+registrar("dueña de A sin Menú y links contratado", "guardar su página", "denegado",
+  `título = ${await tituloDe("barberia-guemes")}, botones = ${await linksDe("barberia-guemes")}`,
+  (await tituloDe("barberia-guemes")) === null && (await linksDe("barberia-guemes")) === 0);
+
+await sql`UPDATE comercios SET tiene_pagina = true WHERE id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Intruso"), boton("https://wa.me/5493510000000")]);
+registrar("anónimo (solo el código)", "guardar la página de A", "denegado",
+  `título = ${await tituloDe("barberia-guemes")}`, (await tituloDe("barberia-guemes")) === null);
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Empleado"), boton("https://wa.me/5493510000000")], { cookie: cookieEmpleadoA });
+registrar("empleado de A", "guardar la página (es de la dueña)", "denegado",
+  `título = ${await tituloDe("barberia-guemes")}`, (await tituloDe("barberia-guemes")) === null);
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "resto-nueva-cordoba", datosPag("De A a B"), boton("https://wa.me/5493510000000")], { cookie: cookieDuenaA });
+registrar("dueña de A", "guardar la página de B con el código de A", "denegado",
+  `título B = ${await tituloDe("resto-nueva-cordoba")}, botones B = ${await linksDe("resto-nueva-cordoba")}`,
+  (await tituloDe("resto-nueva-cordoba")) === null && (await linksDe("resto-nueva-cordoba")) === 0);
+await accionArgs("accionGuardarCartaPortal", ["e2e-bg7k2m4p", "resto-nueva-cordoba", [{ nombre: "Pizzas", items: [{ nombre: "Muzza", precio: 1000 }] }]], { cookie: cookieDuenaA });
+registrar("dueña de A", "guardar la carta de B con el código de A", "denegado",
+  `secciones B = ${(await uno(sql`SELECT count(*)::int AS n FROM carta_secciones WHERE comercio_id = 'resto-nueva-cordoba'`)).n}`,
+  (await uno(sql`SELECT count(*)::int AS n FROM carta_secciones WHERE comercio_id = 'resto-nueva-cordoba'`)).n === 0);
+await accionArgs("accionPublicarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", true]);
+registrar("anónimo (solo el código)", "publicar la página de A", "denegado",
+  `publicada = ${(await uno(sql`SELECT publicada_en FROM paginas WHERE comercio_id = 'barberia-guemes'`)).publicada_en ?? "no"}`,
+  !(await uno(sql`SELECT publicada_en FROM paginas WHERE comercio_id = 'barberia-guemes'`)).publicada_en);
+
+// Controles positivos: la dueña de A sí puede, y solo sobre lo suyo.
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Barbería Güemes"), boton("https://wa.me/5493510000000")], { cookie: cookieDuenaA });
+registrar("dueña de A", "guardar su propia página (control positivo)", "permitido",
+  `título = ${await tituloDe("barberia-guemes")}, botones = ${await linksDe("barberia-guemes")}`,
+  (await tituloDe("barberia-guemes")) === "Barbería Güemes" && (await linksDe("barberia-guemes")) === 1);
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Mala"), boton("http://wa.me/5493510000000")], { cookie: cookieDuenaA });
+registrar("dueña de A", "guardar un link http:// (sin cifrar)", "rechazado, no cambia nada",
+  `título = ${await tituloDe("barberia-guemes")}`, (await tituloDe("barberia-guemes")) === "Barbería Güemes");
+await accionArgs("accionGuardarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", datosPag("Mala"), boton("javascript:alert(1)")], { cookie: cookieDuenaA });
+registrar("dueña de A", "guardar un link javascript:", "rechazado, no cambia nada",
+  `título = ${await tituloDe("barberia-guemes")}, botones = ${await linksDe("barberia-guemes")}`,
+  (await tituloDe("barberia-guemes")) === "Barbería Güemes" && (await linksDe("barberia-guemes")) === 1);
+
+// Lo público: borrador no se ve, publicada sí, y un botón solo manda a su destino guardado.
+const pagina = async (id) => (await fetch(`${BASE}/p/${id}`, { headers: { "x-real-ip": ipNueva() } })).status;
+registrar("público", "ver una página en borrador", "no existe (404)", `HTTP ${await pagina("barberia-guemes")}`, (await pagina("barberia-guemes")) === 404);
+const linkA = (await uno(sql`SELECT id FROM pagina_links WHERE comercio_id = 'barberia-guemes'`)).id;
+const clicBorrador = await fetch(`${BASE}/p/barberia-guemes/r/${linkA}`, { redirect: "manual", headers: { "x-real-ip": ipNueva() } });
+registrar("público", "tocar un botón de una página en borrador", "no registra ningún clic",
+  `clics = ${(await uno(sql`SELECT count(*)::int AS n FROM eventos_pagina WHERE comercio_id = 'barberia-guemes'`)).n}`,
+  clicBorrador.status < 400 && (await uno(sql`SELECT count(*)::int AS n FROM eventos_pagina WHERE comercio_id = 'barberia-guemes'`)).n === 0);
+await accionArgs("accionPublicarPaginaPortal", ["e2e-bg7k2m4p", "barberia-guemes", true], { cookie: cookieDuenaA });
+registrar("público", "ver una página publicada (control positivo)", "200", `HTTP ${await pagina("barberia-guemes")}`, (await pagina("barberia-guemes")) === 200);
+const visita = (id) => fetch(`${BASE}/api/pagina/visita`, { method: "POST", headers: { "content-type": "application/json", "x-real-ip": ipNueva() }, body: JSON.stringify({ c: id, s: "qr" }) });
+await visita("resto-nueva-cordoba");
+registrar("público", "registrar una visita a una página sin publicar (B)", "no cuenta",
+  `visitas B = ${(await uno(sql`SELECT count(*)::int AS n FROM eventos_pagina WHERE comercio_id = 'resto-nueva-cordoba'`)).n}`,
+  (await uno(sql`SELECT count(*)::int AS n FROM eventos_pagina WHERE comercio_id = 'resto-nueva-cordoba'`)).n === 0);
+const destinoClic = await fetch(`${BASE}/p/barberia-guemes/r/${linkA}?u=https://malo.example&url=https://malo.example`, { redirect: "manual", headers: { "x-real-ip": ipNueva() } });
+registrar("público", "pasar un destino ajeno por parámetro en el clic", "va solo al destino guardado",
+  `location = ${destinoClic.headers.get("location")}`, destinoClic.headers.get("location") === "https://wa.me/5493510000000");
+const clicCruzado = await fetch(`${BASE}/p/resto-nueva-cordoba/r/${linkA}`, { redirect: "manual", headers: { "x-real-ip": ipNueva() } });
+registrar("público", "usar el botón de A con la ruta de B", "no redirige al destino de A",
+  `location = ${clicCruzado.headers.get("location")}`, !(clicCruzado.headers.get("location") ?? "").includes("wa.me"));
+await sql`UPDATE comercios SET tiene_pagina = false WHERE id = 'barberia-guemes'`;
+registrar("público", "ver una página cuyo servicio se dio de baja", "no existe (404)", `HTTP ${await pagina("barberia-guemes")}`, (await pagina("barberia-guemes")) === 404);
+await sql`UPDATE comercios SET tiene_pagina = true WHERE id = 'barberia-guemes'`;
+// Los servicios solo los cambia el equipo con sesión.
+await sql`UPDATE comercios SET tiene_pagina = false WHERE id = 'taller-alberdi'`;
+await accionForm("accionGuardarServicios", { id: "taller-alberdi", plan: "resenas_club", pagina: "on" });
+const pagTaller = (await uno(sql`SELECT tiene_pagina FROM comercios WHERE id = 'taller-alberdi'`)).tiene_pagina;
+registrar("anónimo", "activar el Menú y links a un cliente", "denegado", `tiene_pagina = ${pagTaller}`, pagTaller === false);
+
 // ---------- Lote de regresiones del audit run-2 ----------
 // Código publicado en el repo (el propio de db/seed.sql, sin el prefijo
 // e2e-): en producción, solo lectura.

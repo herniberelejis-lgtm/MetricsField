@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { getDatosTap, getLogoActualizadoEn, registrarTap } from "@/lib/db";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { urlSegura } from "@/lib/url";
+import { paginaEsPublica } from "@/lib/db/pagina";
 import { comercioConLoyalty } from "@/lib/loyalty";
 import ActivarCartel from "@/components/tap/ActivarCartel";
 import RedireccionSuave from "@/components/tap/RedireccionSuave";
@@ -200,6 +201,12 @@ export default async function TapPage({
   // activo, cuenta no pausada ni en baja).
   if (link.destino === "loyalty" && comercio.tieneLoyalty && (await comercioConLoyalty(comercio.id))) {
     return <RedireccionSuave url={`/l/${comercio.id}`} />;
+  }
+
+  // Menú y links: la pieza lleva a la página del local (botones y carta), con el origen "pieza" para
+  // las métricas. Si la página no está publicada, cae al comportamiento de siempre.
+  if (link.destino === "pagina" && (await paginaEsPublica(comercio.id))) {
+    return <RedireccionSuave url={`/p/${encodeURIComponent(comercio.id)}?src=pieza`} />;
   }
 
   // Sin URL propia cargada: todo cartel va derecho a la reseña pública de
