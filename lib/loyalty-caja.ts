@@ -32,7 +32,6 @@ export type Consulta = { tipo: "telefono"; valor: string } | { tipo: "nombre"; v
  *   de LIKE (% y _), para que nadie pueda armar un patrón que recorra la lista. */
 export function normalizarConsulta(crudo: unknown): Consulta | null {
   if (typeof crudo !== "string") return null;
-  // eslint-disable-next-line no-control-regex
   const limpio = crudo.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_BUSQUEDA);
   const digitos = limpio.replace(/\D/g, "");
   const letras = limpio.replace(/[^\p{L}]/gu, "");

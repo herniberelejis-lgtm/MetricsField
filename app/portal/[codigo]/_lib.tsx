@@ -111,6 +111,7 @@ export function construirNav({
   const loyalty: PortalNavEntry[] = conLoyalty
     ? [
         { type: "leaf", id: "loyalty", label: "Club de beneficios", icon: <IconUsers size={18} /> },
+        { type: "leaf", id: "caja", label: "Caja", icon: <IconGrid size={18} /> },
         { type: "leaf", id: "seguimiento", label: "Seguimiento del club", icon: <IconActivity size={18} /> },
         { type: "leaf", id: "tarjeta", label: "Tarjeta del club", icon: <IconDevice size={18} /> },
       ]

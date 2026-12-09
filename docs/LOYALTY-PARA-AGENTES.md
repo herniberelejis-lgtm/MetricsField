@@ -322,6 +322,7 @@ creer que pasó.
 | Liberar un teléfono | `accionLiberarTelefonoLoyalty` en `app/actions.ts` |
 | Validar canjes y ver socios y métricas (comercio) | `app/portal/[codigo]/_components/PanelLoyalty.tsx` + `app/portal/actions.ts` |
 | Que el dueño arme su tarjeta (color, sello, premio, meta, logo) y la pruebe | `app/portal/[codigo]/_components/PanelTarjeta.tsx`, `components/portal/ConstructorTarjeta.tsx` y las acciones `accionGuardarTarjetaPortal` / `accionSubirLogoPortal` en `app/portal/actions.ts`. Reglas puras en `lib/loyalty-panel.ts` y `lib/loyalty-sellos.ts` |
+| La Caja (sumar sellos, entregar premios, deshacer) | `app/portal/[codigo]/_components/PanelCaja.tsx`, `components/portal/Caja*.tsx`, acciones `*Portal` de caja en `app/portal/actions.ts`; reglas y topes en `lib/loyalty-caja.ts`; consultas al final de `lib/db/loyalty.ts`. Migración `018`. **No agregues una vía que sume puntos sin topes ni actor.** |
 | El seguimiento del club (métricas, embudo, frecuencia, segmentos) en el portal | `app/portal/[codigo]/_components/PanelSeguimiento.tsx`, `components/portal/SegmentosClub.tsx`; reglas puras en `lib/loyalty-seguimiento.ts`; consultas `getSeguimientoSocios` y compañía al final de `lib/db/loyalty.ts` |
 | Diagnosticar Google Wallet | `app/admin/wallet-prueba/` |
 | Agregar una tabla o columna | Un `.sql` nuevo en `db/migrations/` **y** `db/schema.sql` |

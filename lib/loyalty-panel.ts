@@ -5,8 +5,6 @@
 export const MAX_BENEFICIOS = 20;
 export const MAX_NOMBRE_BENEFICIO = 80;
 export const MAX_COSTO_BENEFICIO = 100_000;
-/** Puntos que se pueden sumar de una sola vez a un socio (un ticket grande, no un regalo infinito). */
-export const MAX_PUNTOS_MANUAL = 500;
 
 export function nombreBeneficioValido(v: unknown): string | null {
   if (typeof v !== "string") return null;
@@ -20,12 +18,6 @@ function enteroEnRango(v: unknown, min: number, max: number): number | null {
 }
 
 export const costoBeneficioValido = (v: unknown) => enteroEnRango(v, 1, MAX_COSTO_BENEFICIO);
-export const puntosManualValido = (v: unknown) => enteroEnRango(v, 1, MAX_PUNTOS_MANUAL);
-
-/** Identificador de una operación (lo genera el formulario): hace que un doble toque no sume dos veces. */
-export function nonceValido(v: unknown): string | null {
-  return typeof v === "string" && /^[A-Za-z0-9-]{8,64}$/.test(v) ? v : null;
-}
 
 // ---------- Constructor de tarjeta ----------
 

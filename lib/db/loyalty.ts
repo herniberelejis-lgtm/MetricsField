@@ -1007,11 +1007,14 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
   const inicioDelDia = Number(inicio[0].ms);
   try {
     const rows = await sql`
-      SELECT mp.id, mp.motivo, mp.delta, mp.creado_en, mp.actor, cf.nombre,
+      SELECT mp.id, mp.motivo, mp.delta, mp.creado_en, cf.nombre,
+             -- En un canje, quién lo entregó está en el propio canje (no se toca el flujo de validación).
+             COALESCE(NULLIF(mp.actor, ''), cj.admin_email, '') AS actor,
              EXISTS (SELECT 1 FROM movimientos_puntos r WHERE r.idem_clave = 'deshacer:' || mp.id::text) AS deshecho
       FROM movimientos_puntos mp
       JOIN membresias m ON m.id = mp.membresia_id
       JOIN clientes_finales cf ON cf.id = m.cliente_final_id
+      LEFT JOIN canjes cj ON mp.motivo = 'canje' AND mp.idem_clave = 'canje:' || cj.id
       WHERE m.comercio_id = ${comercioId}
         AND mp.motivo IN ('compra', 'canje', 'ajuste_manual')
         AND mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})

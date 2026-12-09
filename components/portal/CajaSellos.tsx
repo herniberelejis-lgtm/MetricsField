@@ -1,0 +1,140 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { accionBuscarSociosPortal, accionSumarSellosPortal, type ResultadoSumaCajaVista, type SocioCajaVista } from "@/app/portal/actions";
+import { MAX_SELLOS_POR_OPERACION } from "@/lib/loyalty-caja";
+import { btnPortal, btnPortalSec } from "@/components/ui";
+
+// Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 a 3)
+// y se CONFIRMA. Cada operación lleva un identificador propio: un doble toque o un
+// reintento de red no suma dos veces. Los topes los pone el servidor, no esta pantalla.
+
+const campo =
+  "w-full rounded-xl border border-[#D6D9DE] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4F7AA8] focus:ring-2 focus:ring-[#A9C5E6]";
+
+export default function CajaSellos({ codigo, comercioId }: { codigo: string; comercioId: string }) {
+  const router = useRouter();
+  const [texto, setTexto] = useState("");
+  const [socios, setSocios] = useState<SocioCajaVista[] | null>(null);
+  const [meta, setMeta] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmando, setConfirmando] = useState<{ socio: SocioCajaVista; sellos: number; operacion: string } | null>(null);
+  const [resultado, setResultado] = useState<ResultadoSumaCajaVista | null>(null);
+  const [ocupado, start] = useTransition();
+
+  function buscar() {
+    setError(null);
+    setResultado(null);
+    setConfirmando(null);
+    start(async () => {
+      const r = await accionBuscarSociosPortal(codigo, comercioId, texto);
+      if (!r.ok) {
+        setSocios(null);
+        return setError(r.error);
+      }
+      setSocios(r.socios);
+      setMeta(r.meta);
+    });
+  }
+
+  return (
+    <div>
+      <form
+        className="flex flex-col gap-2 sm:flex-row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          buscar();
+        }}
+      >
+        <input value={texto} onChange={(e) => setTexto(e.target.value.slice(0, 40))} placeholder="Nombre o últimos números del celular" aria-label="Buscar socio" autoComplete="off" className={`${campo} sm:max-w-sm`} />
+        <button type="submit" disabled={texto.trim().length < 3 || ocupado} className={btnPortalSec}>
+          {ocupado && !confirmando ? "Buscando…" : "Buscar"}
+        </button>
+      </form>
+
+      <div aria-live="polite" className="mt-3 space-y-3">
+        {error && <p className="rounded-xl bg-[#FFF4E8] px-4 py-3 text-sm text-[#8A3F00]">{error}</p>}
+
+        {resultado?.ok && (
+          <p className="rounded-xl bg-[#EAF7F0] px-4 py-3 text-sm text-[#0B5E40]">
+            {resultado.repetido ? "Esa operación ya estaba registrada. " : ""}
+            {resultado.nombre} tiene {resultado.sellosTotales}{meta > 0 ? ` de ${meta}` : ""} sellos.
+          </p>
+        )}
+        {resultado && !resultado.ok && <p className="rounded-xl bg-[#FFF4E8] px-4 py-3 text-sm text-[#8A3F00]">{resultado.error}</p>}
+
+        {socios && socios.length === 0 && <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">No encontramos a nadie con eso en tu club.</p>}
+
+        {socios && socios.length > 0 && (
+          <ul className="divide-y divide-[#EEF0F3] rounded-xl border border-[#E4E6EA] bg-white">
+            {socios.map((s) => {
+              const abierto = confirmando?.socio.membresiaId === s.membresiaId;
+              return (
+                <li key={s.membresiaId} className="px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-slate-900">{s.nombre}</p>
+                      <p className="text-xs text-slate-600 tabular-nums">
+                        Celular {s.telefono}
+                        {meta > 0 ? ` · ${s.sellos} de ${meta} sellos` : ""}
+                      </p>
+                    </div>
+                    {!abierto && (
+                      <div className="flex gap-2">
+                        {Array.from({ length: MAX_SELLOS_POR_OPERACION }, (_, i) => i + 1).map((n) => (
+                          <button
+                            key={n}
+                            type="button"
+                            className={btnPortalSec}
+                            aria-label={`Sumar ${n} ${n === 1 ? "sello" : "sellos"} a ${s.nombre}`}
+                            onClick={() => {
+                              setResultado(null);
+                              setConfirmando({ socio: s, sellos: n, operacion: crypto.randomUUID() });
+                            }}
+                          >
+                            +{n}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {abierto && confirmando && (
+                    <div className="mt-3 rounded-lg bg-[#F4F7FB] p-3">
+                      <p className="text-sm text-slate-800">
+                        ¿Sumar <b className="font-semibold">{confirmando.sellos} {confirmando.sellos === 1 ? "sello" : "sellos"}</b> a {s.nombre} por una compra? Queda registrado con tu nombre.
+                      </p>
+                      <div className="mt-3 flex gap-2">
+                        <button
+                          type="button"
+                          disabled={ocupado}
+                          className={btnPortal}
+                          onClick={() =>
+                            start(async () => {
+                              const r = await accionSumarSellosPortal(codigo, comercioId, confirmando.socio.membresiaId, String(confirmando.sellos), confirmando.operacion);
+                              setResultado(r);
+                              setConfirmando(null);
+                              if (r.ok) {
+                                setSocios((prev) => prev?.map((x) => (x.membresiaId === s.membresiaId ? { ...x, sellos: r.sellosTotales } : x)) ?? prev);
+                                router.refresh();
+                              }
+                            })
+                          }
+                        >
+                          {ocupado ? "Sumando…" : "Confirmar"}
+                        </button>
+                        <button type="button" disabled={ocupado} className={btnPortalSec} onClick={() => setConfirmando(null)}>
+                          Cancelar
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
