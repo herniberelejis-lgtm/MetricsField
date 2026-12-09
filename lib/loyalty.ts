@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { origenCanonico } from "./google-oauth";
 import { claveLoyalty, crearCodigoSocio, crearTokenTarjeta } from "./loyalty-firma";
 import {
+  getBeneficios,
   getComercioLoyalty,
   getObjetosGoogleDeCuenta,
   liberarTelefono,
@@ -12,7 +13,18 @@ import {
   type ComercioLoyalty,
   type Membresia,
 } from "./db/loyalty";
-import { actualizarPuntos, crearClase, crearOActualizarObjeto, desactivarObjeto, urlLogoTarjeta } from "./wallet/google";
+import {
+  actualizarPuntos,
+  actualizarTarjeta,
+  crearClase,
+  crearOActualizarObjeto,
+  desactivarObjeto,
+  enviarAvisoConNotificacion,
+  tarjetaGoogleRicaActiva,
+  urlLogoTarjeta,
+} from "./wallet/google";
+import { avisoPremioListo, camposTarjetaGoogle, fraseDelPase, ubicacionValida } from "./wallet/vista-tarjeta";
+import { calcularSellos } from "./loyalty-sellos";
 import { avisarSaldoAApple } from "./wallet/apple-aviso";
 import type { ProgramaLoyalty } from "./types";
 
@@ -123,6 +135,13 @@ export async function emitirTarjetaGoogle(datos: {
       codigoSocio: crearCodigoSocio(datos.membresia.id),
     });
     await marcarEstadoGoogle(datos.membresia.id, "emitido", objectId);
+    // Los campos nuevos van DESPUÉS de crear la tarjeta de siempre: si Google los rechaza, la tarjeta
+    // se guarda igual (solo se ve sin sellos ni ubicación) y no se marca error.
+    if (tarjetaGoogleRicaActiva()) {
+      await camposRicosGoogle(datos.comercio, datos.programa, datos.saldo)
+        .then(({ campos }) => actualizarTarjeta(objectId, campos))
+        .catch((e) => console.error("Loyalty: Google no aceptó los sellos en la tarjeta nueva:", e instanceof Error ? e.message : e));
+    }
     return { classId, objectId };
   } catch (e) {
     console.error("Loyalty: no se pudo emitir la tarjeta de Google:", e instanceof Error ? e.message : e);
@@ -133,19 +152,56 @@ export async function emitirTarjetaGoogle(datos: {
 
 /** Refleja el saldo nuevo en la tarjeta que el cliente ya tiene en su
  * Wallet. Si falla, la marca para re-emitir (la base ya tiene los puntos). */
-export async function reflejarSaldoEnWallet(membresia: Membresia, saldo: number): Promise<void> {
+export async function reflejarSaldoEnWallet(membresia: Membresia, saldo: number, opciones: { saldoAntes?: number } = {}): Promise<void> {
   // Apple primero y sin esperar a Google: cada wallet falla por su lado y
   // ninguna frena a la otra (los dos avisos son best-effort, nunca tiran).
   const apple = avisarSaldoAApple(membresia.id);
   try {
-    await reflejarEnGoogle(membresia, saldo);
+    await reflejarEnGoogle(membresia, saldo, opciones.saldoAntes);
   } finally {
     await apple;
   }
 }
 
-async function reflejarEnGoogle(membresia: Membresia, saldo: number): Promise<void> {
+/** Lo que Google muestra de la tarjeta además del saldo: sellos, premio, ubicación del local. */
+async function camposRicosGoogle(comercio: ComercioLoyalty, programa: ProgramaLoyalty, saldo: number) {
+  const beneficios = await getBeneficios(comercio.id, true);
+  const premio = beneficios[0] ?? null;
+  const estado = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
+  const vista = {
+    estado,
+    saldo,
+    premio: premio?.nombre ?? null,
+    frase: fraseDelPase(estado, saldo, premio?.costoPuntos ?? null),
+    ubicacion: ubicacionValida(comercio.lat, comercio.lng),
+  };
+  return { vista, campos: camposTarjetaGoogle(vista), costoPremio: premio?.costoPuntos ?? null };
+}
+
+/** La actualización completa (solo con la variable prendida). Devuelve false si Google la rechazó, para que
+ * el que llama vuelva a la actualización de siempre: lo nuevo nunca puede romper lo que ya anda. */
+async function intentarTarjetaRica(membresia: Membresia, saldo: number, saldoAntes: number | undefined): Promise<boolean> {
+  try {
+    const ctx = await comercioConLoyalty(membresia.comercioId);
+    if (!ctx) return false;
+    const { vista, campos, costoPremio } = await camposRicosGoogle(ctx.comercio, ctx.programa, saldo);
+    await actualizarTarjeta(membresia.googleObjectId, campos);
+    // Aviso con notificación UNA vez, justo cuando la tarjeta se completa (no en cada actualización).
+    if (saldoAntes !== undefined && vista.estado.completa && costoPremio !== null && saldoAntes < costoPremio) {
+      await enviarAvisoConNotificacion(membresia.googleObjectId, avisoPremioListo(ctx.comercio.nombre, vista.premio)).catch((e) =>
+        console.error("Loyalty: no se pudo avisar el premio listo en Google:", e instanceof Error ? e.message : e),
+      );
+    }
+    return true;
+  } catch (e) {
+    console.error("Loyalty: Google rechazó la tarjeta con sellos; sigo con la actualización de siempre:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+async function reflejarEnGoogle(membresia: Membresia, saldo: number, saldoAntes?: number): Promise<void> {
   if (!walletGoogleConfigurado() || membresia.estadoGoogle !== "emitido" || !membresia.googleObjectId) return;
+  if (tarjetaGoogleRicaActiva() && (await intentarTarjetaRica(membresia, saldo, saldoAntes))) return;
   try {
     await actualizarPuntos(membresia.googleObjectId, saldo);
   } catch (e) {

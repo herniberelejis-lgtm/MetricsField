@@ -805,7 +805,7 @@ export async function accionConfirmarMisionPortal(codigo: string, comercioId: st
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
       try {
         const membresia = await getMembresiaPorId(String(membresiaId));
-        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo, { saldoAntes: r.saldo - r.puntos });
         revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
       } catch (e) {
         console.error("Misión confirmada, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);
@@ -892,7 +892,7 @@ export async function accionSumarSellosPortal(
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
       try {
         const membresia = await getMembresiaPorId(String(membresiaId));
-        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo, { saldoAntes: r.saldo - r.sellos * pv });
         revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
       } catch (e) {
         console.error("Sellos sumados, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);

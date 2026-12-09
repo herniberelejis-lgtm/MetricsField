@@ -12,6 +12,9 @@ import { generarPkpass } from "@/lib/wallet/apple";
 import { tokenPaseApple, urlServicioApple } from "@/lib/wallet/apple-servicio";
 import { barraPng, tiraPng, ZONA_BAJO_TEXTO } from "@/lib/wallet/tira";
 import { componerTira, textoTiraPng } from "@/lib/wallet/texto-tira";
+import { fraseDelPase, textoDeCercania, ubicacionValida } from "@/lib/wallet/vista-tarjeta";
+
+export { fraseDelPase };
 
 // Arma el pase de Apple de una tarjeta con el estado de HOY. Lo usan dos
 // caminos: el botón "Agregar a Apple Wallet" y el servicio que le devuelve al
@@ -48,17 +51,6 @@ export function progresoDelPase(estado: EstadoSellos, saldo: number, costoPremio
   return { etiqueta: "PUNTOS", valor: "Sumás en cada visita" };
 }
 
-/** La frase de progreso que se dibuja en la imagen del pase, con la tipografía de la marca. */
-export function fraseDelPase(estado: EstadoSellos, saldo: number, costoPremio: number | null): string {
-  if (estado.modo === "sellos") {
-    if (estado.completa) return "¡Tarjeta completa! Canjeala en caja";
-    return estado.faltan === 1 ? "Te falta 1 sello" : `Te faltan ${estado.faltan} sellos`;
-  }
-  if (costoPremio && saldo >= costoPremio) return "¡Ya podés canjear tu premio!";
-  if (costoPremio) return `Te faltan ${costoPremio - saldo} puntos`;
-  return "Sumás puntos en cada visita";
-}
-
 export interface PaseApple {
   pkpass: Buffer;
   /** Última modificación del pase en milisegundos, o null si la base todavía no tiene la migración 025. */
@@ -84,6 +76,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   // Al completar la tarjeta el pase se pone verde, sea cual sea el color del local. Al entregar el premio
   // el saldo baja y vuelve solo al color de la marca (cada cambio de saldo actualiza el pase).
   const colorPase = colorDeTarjeta(ctx.programa.colorMarca, estado.completa);
+  const ubicacion = ubicacionValida(ctx.comercio.lat, ctx.comercio.lng);
 
   // Con casilleros (premio de hasta 12 sellos) o con una barra hacia el premio. Sin
   // premio no hay meta que dibujar. Si no se puede dibujar, el pase sale igual,
@@ -133,6 +126,8 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       tira: conTira,
       // Si el local subió su logo, ya trae el nombre: repetirlo al lado se corta ("La…").
       sinTextoLogo: imagenes.conLogo,
+      // El iPhone muestra el pase en la pantalla bloqueada al pasar cerca del local (lo detecta el propio celular).
+      ...(ubicacion ? { ubicacion: { ...ubicacion, texto: textoDeCercania(ctx.comercio.nombre, estado, fraseDelPase(estado, saldo, premio?.costoPuntos ?? null)) } } : {}),
     },
     archivos,
   );
