@@ -41,36 +41,6 @@ const ESCENAS = {
 <svg viewBox="0 0 320 110" class="linea" preserveAspectRatio="none"><path class="linea-area" d="M0 96 L53 90 L107 84 L160 70 L213 52 L267 40 L320 22 L320 110 L0 110Z"/><path class="linea-trazo" d="M0 96 L53 90 L107 84 L160 70 L213 52 L267 40 L320 22"/></svg>
 <div class="linea-ejes"><span>Mes 1</span><span>Mes 6</span></div></div>`,
 
-  // ---------------------------------------------------------------- retail
-  "ret-problema": `<div class="aviso-venta"><span class="av-icono">$</span><div><small>Nueva venta</small><b>Auriculares inalámbricos</b><span>1 unidad · <strong>$45.000</strong></span></div></div>
-<div class="pregunta-grande"><span>¿Cuánto te quedó?</span><b class="signo">?</b></div>`,
-  "ret-cascada": `<div class="cascada-grande">${[
-    ["Precio de venta", "$45.000", 0, 100, "dato"],
-    ["Comisión", "−$6.300", 86, 14, "menos"],
-    ["Envío", "−$3.800", 77.6, 8.4, "menos"],
-    ["Publicidad", "−$1.500", 74.3, 3.3, "menos"],
-    ["Impuestos", "−$1.800", 70.3, 4, "menos"],
-    ["Costo del producto", "−$21.000", 23.6, 46.7, "menos"],
-    ["Ganancia real", "$10.600", 0, 23.6, "mas"],
-  ]
-    .map(
-      ([t, v, x, w, c]) =>
-        `<div class="cg-fila ${c}"><span class="cg-t">${t}</span><span class="cg-pista"><i style="left:${x}%;width:${w}%"></i></span><b class="cg-v">${v}</b></div>`,
-    )
-    .join("")}</div>`,
-  "ret-productos": ventana(
-    "Retail · Productos",
-    `<table class="d-tabla"><thead><tr><th>Producto</th><th>Margen real</th><th></th></tr></thead><tbody>
-<tr><td>Funda de silicona</td><td>31%</td><td><span class="barrita" style="--w:31%"></span></td></tr>
-<tr><td>Auriculares inalámbricos</td><td>23,6%</td><td><span class="barrita" style="--w:23.6%"></span></td></tr>
-<tr><td>Cargador rápido</td><td>12%</td><td><span class="barrita" style="--w:12%"></span></td></tr>
-<tr class="pierde"><td>Soporte para celular <span class="pill-mal">Vende a pérdida</span></td><td>−4%</td><td><span class="barrita mal" style="--w:4%"></span></td></tr>
-</tbody></table>`,
-  ),
-  "ret-gana": `<div class="barras-mes"><small>Ganancia real por mes</small>
-<div class="bm">${[38, 41, 40, 52, 61, 68].map((h, i) => `<div class="bm-col${i >= 3 ? " despues" : ""}"><i style="height:${h}%"></i><span>Mes ${i + 1}</span></div>`).join("")}
-<span class="bm-marca">Subiste el precio del soporte y pausaste su publicidad</span></div></div>`,
-
   // ---------------------------------------------------------------- loyalty
   "loy-problema": `<div class="gente">${Array.from({ length: 10 }, (_, i) => `<span class="persona${[1, 4, 8].includes(i) ? " vuelve" : ""}"></span>`).join("")}</div>
 <div class="pregunta-grande"><span>¿Quiénes volvieron?</span><b class="signo">?</b></div>`,
@@ -117,16 +87,6 @@ export const DEMOS = {
       ["Cómo funciona", "dato", "Un toque al cartel y se abre tu reseña", "Al cobrar, el cliente acerca el celular al cartel (o escanea el QR) y se abre la ventana para calificar tu local en Google. Sin app, sin buscar el nombre y el mismo camino para todos.", "rep-toque"],
       ["Cómo funciona", "dato", "Tu panel junta todo lo que pasa", "Ves cuántas veces se usó cada cartel, qué reseñas llegaron y una respuesta sugerida para cada una, así contestar todas lleva minutos.", "rep-panel"],
       ["Qué ganás", "bien", "Más reseñas recientes, más gente que te encuentra", "Las reseñas cuentan para que Google te muestre cuando te buscan cerca. Con el pedido como hábito, la calificación sube y más personas ven tu ficha.", "rep-gana"],
-    ],
-  },
-  retail: {
-    titulo: "De “vendí” a “gané”, venta por venta.",
-    bajada: "Así es como Retail convierte cada venta de Mercado Libre en la plata que de verdad te queda.",
-    pasos: [
-      ["El problema", "mejorar", "Ves lo que facturás, no lo que te queda", "Mercado Libre te avisa que vendiste $45.000. Entre comisión, envío, publicidad, impuestos y lo que te costó el producto, nadie te dice cuánto ganaste.", "ret-problema"],
-      ["Cómo funciona", "dato", "Cada venta, desarmada", "Retail se conecta a tu cuenta y descuenta todo lo que se va en cada operación. Lo que queda al final es tu ganancia real, no una estimación.", "ret-cascada"],
-      ["Cómo funciona", "dato", "Producto por producto", "Ordena tus productos por margen real y marca los que venden a pérdida: los que más se mueven no siempre son los que más te dejan.", "ret-productos"],
-      ["Qué ganás", "bien", "Decisiones con el número de verdad", "Subís el precio de lo que perdía, pausás la publicidad que no rinde y ves el efecto en tu ganancia del mes siguiente.", "ret-gana"],
     ],
   },
   loyalty: {
