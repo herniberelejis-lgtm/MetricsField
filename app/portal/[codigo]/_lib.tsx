@@ -199,6 +199,7 @@ export function construirNav({
       tabs: [
         { id: "tarjeta", label: "Tarjeta" },
         { id: "ofertas", label: "Premios" },
+        { id: "misiones", label: "Misiones" },
       ],
     },
     {

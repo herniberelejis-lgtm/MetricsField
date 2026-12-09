@@ -306,8 +306,6 @@ export default async function LoyaltyLandingPage({
                 <li key={m.id} className="flex items-center justify-between gap-3">
                   <p className="text-sm text-slate-700">{DESCRIPCION_MISION[m.tipo]}</p>
                   <BotonMision
-                    comercioId={comercio.id}
-                    misionId={m.id}
                     url={url}
                     texto={TEXTO_MISION[m.tipo]}
                     puntos={m.puntos}

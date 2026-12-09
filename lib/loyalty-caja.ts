@@ -11,10 +11,10 @@
 //     de tocar la base, y la base solo recibe parámetros (nunca texto armado).
 //  4. Exponer datos personales de más: la búsqueda devuelve el celular enmascarado.
 
-/** Sellos que puede sumar una sola operación de caja. Una compra, un sello; hasta 3 para un ticket grande. */
-export const MAX_SELLOS_POR_OPERACION = 3;
+/** Sellos que puede sumar una sola operación de caja. Una compra, un sello; hasta 2 para un ticket grande. */
+export const MAX_SELLOS_POR_OPERACION = 2;
 /** Sellos por compra que puede recibir UN socio en el día (hora de Córdoba). */
-export const MAX_SELLOS_SOCIO_DIA = 3;
+export const MAX_SELLOS_SOCIO_DIA = 2;
 /** Sellos por compra que puede sumar un LOCAL en el día. Tope de daño si el acceso se filtra. */
 export const MAX_SELLOS_LOCAL_DIA = 300;
 /** Largo mínimo de lo que se busca: con menos se podría recorrer la lista de socios letra por letra. */

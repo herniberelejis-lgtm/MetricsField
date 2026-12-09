@@ -45,7 +45,7 @@ import { fmtMes } from "@/lib/format";
 import { recomendacionDelMes } from "@/lib/recomendacion";
 import { ritmoMensual, sanearHistorico } from "@/lib/historico";
 import { waUrl } from "@/lib/whatsapp";
-import { PlanBadge } from "@/components/ui";
+import { Card, PlanBadge } from "@/components/ui";
 import { terminosFrecuentes } from "@/lib/keywords";
 import { metricasPorEmpleado } from "@/lib/empleados";
 import { type DetalleMes } from "@/components/EvolucionMensual";
@@ -60,6 +60,8 @@ import EquipoPortal from "@/components/portal/EquipoPortal";
 import { getUsuariosPortal } from "@/lib/db";
 import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
+import MisionesPanel, { type MisionVista } from "@/components/portal/MisionesPanel";
+import { etiquetaMision, confirmaElCajero } from "@/lib/loyalty-misiones";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
 import PanelCaja from "./_components/PanelCaja";
 import PanelInicio, { type ResumenClubInicio, type ResumenPaginaInicio } from "./_components/PanelInicio";
@@ -73,7 +75,7 @@ import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
-import { getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -910,6 +912,23 @@ export default async function PortalPage({
         beneficios={beneficiosLoyalty}
         vista="clientes"
       />
+    );
+
+    const [misionesClub, cumplimientosMisiones] = await Promise.all([getMisiones(activo.id), contarCumplimientosPorMision(activo.id)]);
+    const misionesVista: MisionVista[] = misionesClub.map((m) => ({
+      id: m.id,
+      tipo: m.tipo,
+      etiqueta: etiquetaMision(m),
+      puntos: m.puntos,
+      activa: m.activa,
+      cumplidas: cumplimientosMisiones.get(m.id) ?? 0,
+      sola: !confirmaElCajero(m.tipo),
+    }));
+    panels.misiones = (
+      <Card variant="glass">
+        <p className="text-sm font-semibold text-slate-900">Misiones</p>
+        <MisionesPanel codigo={c.codigoAcceso} comercioId={activo.id} misiones={misionesVista} />
+      </Card>
     );
 
     panels.ofertas = (

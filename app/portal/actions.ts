@@ -34,10 +34,20 @@ import { FOTO_ENTRADA_MAXIMA, procesarFotoPlato } from "@/lib/foto-plato";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
 import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
 import { avisarDisenoAApple } from "@/lib/wallet/apple-aviso";
+import {
+  MAX_CONFIRMACIONES_LOCAL_DIA,
+  MAX_MISIONES,
+  MAX_PUNTOS_MISION,
+  etiquetaMision,
+  puntosMisionValidos,
+  tipoMisionValido,
+  validarUrlRed,
+} from "@/lib/loyalty-misiones";
 import { colorMarcaValido, normalizarIconoSello } from "@/lib/loyalty-sellos";
 import { componerMiniaturaLogo } from "@/lib/imagenLogo";
 import { MENSAJE_SOLO_LECTURA, portalSoloLectura } from "@/lib/portal-demo";
 import {
+  acreditarMisionCaja,
   acreditarSellosCaja,
   actualizarBeneficio,
   buscarSociosCaja,
@@ -47,6 +57,10 @@ import {
   contarRechazosCanje,
   deshacerCompraCaja,
   crearBeneficio,
+  crearMision,
+  getMisiones,
+  getMisionesPendientesPorSocio,
+  setMisionActiva,
   getBeneficio,
   getBeneficios,
   getComercioLoyalty,
@@ -491,7 +505,7 @@ async function autorizarClub(codigo: string, comercioId: string, limite: string,
     caja ? { rol: "empleado", identificado: true } : { rol: "dueno", identificado: true },
   );
   // La Caja busca y suma en cada venta: tiene más margen que los cambios de premios o tarjeta.
-  // Los topes de negocio (3 por socio y 300 por local por día) son los que frenan el abuso.
+  // Los topes de negocio (2 por socio y 300 por local por día) son los que frenan el abuso.
   const maximo = caja ? 300 : 60;
   if (!(await permitir(`${limite}:${comercio.id}`, maximo, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
   if (!(await comercioConLoyalty(comercio.id))) throw new Error("Este local no tiene el club de beneficios activo.");
@@ -666,7 +680,8 @@ export async function accionQuitarLogoPortal(codigo: string, comercioId: string)
 /** Después de esta cantidad de códigos inválidos en una hora, el canje se frena un rato. */
 const RECHAZOS_BLOQUEO_HORA = Math.max(RECHAZOS_ALERTA_HORA * 4, 20);
 
-export type SocioCajaVista = { membresiaId: string; nombre: string; telefono: string; sellos: number; saldo: number };
+export type MisionPendienteVista = { id: string; etiqueta: string; puntos: number };
+export type SocioCajaVista = { membresiaId: string; nombre: string; telefono: string; sellos: number; saldo: number; misiones: MisionPendienteVista[] };
 export type ResultadoBusquedaCaja =
   | { ok: true; socios: SocioCajaVista[]; meta: number }
   | { ok: false; error: string };
@@ -688,6 +703,7 @@ export async function accionBuscarSociosPortal(codigo: string, comercioId: strin
     const consulta = normalizarConsulta(texto);
     if (!consulta) return { ok: false, error: "Escribí al menos 3 letras del nombre o 4 números del celular." };
     const [encontrados, { meta, pv }] = await Promise.all([buscarSociosCaja(comercio.id, consulta, MAX_RESULTADOS_BUSQUEDA), metaDelClub(comercio.id)]);
+    const pendientes = await getMisionesPendientesPorSocio(comercio.id, encontrados.map((s) => s.membresiaId));
     return {
       ok: true,
       meta,
@@ -697,6 +713,7 @@ export async function accionBuscarSociosPortal(codigo: string, comercioId: strin
         telefono: enmascararTelefono(s.telefono),
         saldo: s.saldo,
         sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
+        misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
       })),
     };
   } catch (e) {
@@ -722,6 +739,7 @@ export async function accionEscanearSocioPortal(codigo: string, comercioId: stri
       await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "escaneo_rechazado", detalle: "otro_local" }).catch(() => {});
       return rechazo;
     }
+    const pendientes = await getMisionesPendientesPorSocio(comercio.id, [socio.membresiaId]);
     return {
       ok: true,
       meta,
@@ -732,9 +750,93 @@ export async function accionEscanearSocioPortal(codigo: string, comercioId: stri
           telefono: enmascararTelefono(socio.telefono),
           saldo: socio.saldo,
           sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, socio.saldo) / pv)) : 0,
+          misiones: (pendientes.get(socio.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
         },
       ],
     };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+// ---------- Misiones ----------
+
+export type ResultadoConfirmaMision = { ok: true; mensaje: string; repetido: boolean; saldo: number } | { ok: false; error: string };
+
+/** El cajero confirma una misión que no se comprueba sola (seguir en redes, opinar en Google):
+ * una vez por socio, a su nombre, con tope diario por local. Reflejada también en la wallet. */
+export async function accionConfirmarMisionPortal(codigo: string, comercioId: string, membresiaId: string, misionId: string): Promise<ResultadoConfirmaMision> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    if (!(await permitir(`portal-mision-dia:${comercio.id}`, MAX_CONFIRMACIONES_LOCAL_DIA, 24 * 60 * 60_000))) {
+      return { ok: false, error: "Llegaste al máximo de misiones confirmadas por hoy. Mañana se renueva." };
+    }
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await acreditarMisionCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), misionId: String(misionId), actor });
+    if (!r.ok) return r;
+    if (!r.repetido) {
+      // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
+      try {
+        const membresia = await getMembresiaPorId(String(membresiaId));
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+      } catch (e) {
+        console.error("Misión confirmada, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);
+      }
+    }
+    return {
+      ok: true,
+      repetido: r.repetido,
+      saldo: r.saldo,
+      mensaje: r.repetido ? `${r.nombre} ya tenía esa misión.` : `Sumaste ${r.puntos} ${r.puntos === 1 ? "punto" : "puntos"} a ${r.nombre}.`,
+    };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** La dueña o el dueño arma una misión. La de reseñas nace pausada: se activa aparte, leyendo el aviso. */
+export async function accionCrearMisionPortal(codigo: string, comercioId: string, tipo: string, puntos: string, url: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-mision");
+    if (!tipoMisionValido(tipo)) return { ok: false, error: "Elegí qué tipo de misión querés crear." };
+    const pts = puntosMisionValidos(puntos);
+    if (!pts) return { ok: false, error: `Los puntos tienen que ser un número entero entre 1 y ${MAX_PUNTOS_MISION}.` };
+    const existentes = await getMisiones(comercio.id);
+    if (existentes.length >= MAX_MISIONES) return { ok: false, error: `Ya tenés ${MAX_MISIONES} misiones. Pausá o cambiá alguna en vez de sumar otra.` };
+    let urlFinal = "";
+    if (tipo === "seguir_redes") {
+      const v = validarUrlRed(url);
+      if (!v.ok) return { ok: false, error: v.error };
+      urlFinal = v.url;
+      if (existentes.some((m) => m.tipo === "seguir_redes" && m.url === urlFinal)) return { ok: false, error: "Ya tenés una misión con ese link." };
+    } else if (existentes.some((m) => m.tipo === tipo)) {
+      return { ok: false, error: "Ya tenés una misión de ese tipo." };
+    }
+    await crearMision(comercio.id, { tipo, puntos: pts, url: urlFinal, activa: tipo !== "resena_google" });
+    await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "mision_creada", detalle: tipo }).catch(() => {});
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: tipo === "resena_google" ? "Misión creada y pausada. Leé el aviso antes de activarla." : "Misión creada." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** Activa o pausa una misión. Activar la de reseñas exige haber leído el aviso de Google, y queda anotado quién lo hizo. */
+export async function accionActivarMisionPortal(codigo: string, comercioId: string, misionId: string, activa: boolean, entiendeElRiesgo = false): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-mision");
+    const mision = (await getMisiones(comercio.id)).find((m) => m.id === String(misionId));
+    if (!mision) return { ok: false, error: "Esa misión no es de este local." };
+    const prender = activa === true;
+    if (prender && mision.tipo === "resena_google" && entiendeElRiesgo !== true) {
+      return { ok: false, error: "Para activar la misión de reseñas tenés que confirmar que leíste el aviso de Google." };
+    }
+    await setMisionActiva(comercio.id, mision.id, prender);
+    const quien = actorDeOperacion(await emailSesionPortal());
+    await registrarEventoLoyalty({ comercioId: comercio.id, tipo: prender ? "mision_activada" : "mision_pausada", detalle: `${mision.tipo}:${quien}` }).catch(() => {});
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: prender ? "Misión activada." : "Misión pausada." };
   } catch (e) {
     return errorPanel(e);
   }
@@ -753,7 +855,7 @@ export async function accionSumarSellosPortal(
     const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
     const n = sellosOperacionValidos(sellos);
     const clave = operacionValida(operacion);
-    if (!n) return { ok: false, error: "Se pueden sumar de 1 a 3 sellos por operación." };
+    if (!n) return { ok: false, error: "Se pueden sumar 1 o 2 sellos por operación." };
     if (!clave) return { ok: false, error: "Recargá la página y probá de nuevo." };
     const { meta, pv } = await metaDelClub(comercio.id);
     const actor = actorDeOperacion(await emailSesionPortal());

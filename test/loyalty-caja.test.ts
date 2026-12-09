@@ -16,11 +16,11 @@ import {
 // pone rojo, el cambio está mal, no el test.
 
 describe("sellos por operación", () => {
-  it("de 1 a 3, enteros", () => {
-    for (const ok of [1, 2, 3, "2"]) expect(sellosOperacionValidos(ok)).not.toBeNull();
+  it("de 1 a 2, enteros", () => {
+    for (const ok of [1, 2, "2"]) expect(sellosOperacionValidos(ok)).not.toBeNull();
   });
   it("rechaza 0, 4, 500, negativos, decimales y cualquier cosa rara (el hueco de los 500 puntos)", () => {
-    for (const x of [0, 4, 500, -1, 1.5, "1e2", "abc", "", null, undefined, NaN, Infinity, {}, [], "2; DROP TABLE"]) {
+    for (const x of [0, 3, 4, 500, -1, 1.5, "1e2", "abc", "", null, undefined, NaN, Infinity, {}, [], "2; DROP TABLE"]) {
       expect(sellosOperacionValidos(x)).toBeNull();
     }
   });
@@ -34,9 +34,9 @@ describe("topes diarios", () => {
     if (!r.ok) expect(r.error).toMatch(/máximo por día/);
   });
   it("si se pasa por poco, dice cuántos quedan", () => {
-    const r = verificarTopes({ sellos: 3, sellosSocioHoy: 1, sellosLocalHoy: 0 });
+    const r = verificarTopes({ sellos: 2, sellosSocioHoy: 1, sellosLocalHoy: 0 });
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/2 sellos más/);
+    if (!r.ok) expect(r.error).toMatch(/1 sello más/);
   });
   it("tope del local por día", () => {
     expect(verificarTopes({ sellos: 1, sellosSocioHoy: 0, sellosLocalHoy: MAX_SELLOS_LOCAL_DIA - 1 }).ok).toBe(true);

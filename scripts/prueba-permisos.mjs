@@ -357,18 +357,6 @@ r = await fetch(`${BASE}/l/barberia-guemes/entrar?tarjeta=${tokenTarjetaX}`, { r
 registrar("X", "link de su tarjeta en A (control positivo)", "recupera la sesión", `set-cookie: ${Boolean(r.headers.get("set-cookie"))}`,
   (r.headers.get("set-cookie") ?? "").includes("loyalty_cliente=cf-prueba-x."));
 
-await accionForm("accionReclamarMision", { comercioId: "barberia-guemes", misionId: "mis-b" }, {
-  pagina: "/l/barberia-guemes", cookie: cookieCliente("cf-prueba-x"),
-});
-registrar("X", "cobrar en A una misión de B", "denegado", `saldo X = ${await saldoDe("mem-x-a")}`, (await saldoDe("mem-x-a")) === 50);
-for (let i = 0; i < 2; i++) {
-  await accionForm("accionReclamarMision", { comercioId: "barberia-guemes", misionId: "mis-a" }, {
-    pagina: "/l/barberia-guemes", cookie: cookieCliente("cf-prueba-x"),
-  });
-}
-registrar("X", "cobrar dos veces la misión de A", "suma una sola (+20)", `saldo X = ${await saldoDe("mem-x-a")}`,
-  (await saldoDe("mem-x-a")) === 70);
-
 await accionForm("accionDarseDeBaja", { comercioId: "resto-nueva-cordoba" }, {
   pagina: "/l/resto-nueva-cordoba", cookie: cookieCliente("cf-prueba-x"),
 });
@@ -427,6 +415,96 @@ await accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", 
 const movDuena = await uno(sql`SELECT id, actor FROM movimientos_puntos WHERE membresia_id = 'mem-z-a' AND motivo = 'compra' ORDER BY id DESC LIMIT 1`);
 registrar("dueña de A", "sumar un sello (control positivo)", "+10 a su nombre",
   `saldo Z = ${await saldoDe("mem-z-a")}, actor = ${movDuena.actor}`, (await saldoDe("mem-z-a")) === 70 && movDuena.actor === DUENA_A);
+
+// ---------- Misiones: las arma la dueña y las confirma el cajero ----------
+// El cliente ya no se las cobra solo (tocar un botón no suma nada): las confirma quien atiende,
+// con su cuenta, una vez por socio y solo del local donde trabaja.
+await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-prueba-m', '3510000091', 'Eme')`;
+await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-m-a', 'cf-prueba-m', 'barberia-guemes')`;
+const confirmarMision = (mem, mision, cookie) =>
+  accionArgs("accionConfirmarMisionPortal", ["e2e-bg7k2m4p", "barberia-guemes", mem, mision], cookie ? { cookie } : {});
+const movMision = async (mem, mision) => Number((await sql`SELECT count(*)::int AS n FROM movimientos_puntos WHERE membresia_id = ${mem} AND mision_id = ${mision}`)[0].n);
+
+await confirmarMision("mem-m-a", "mis-a");
+registrar("A con cuentas, sin sesión", "confirmar una misión con solo el código", "denegado", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 0);
+
+await confirmarMision("mem-m-a", "mis-a", cookiePortal("intruso@ejemplo.test"));
+registrar("intruso (Google, no es de A)", "confirmar una misión en A", "denegado", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 0);
+
+await confirmarMision("mem-m-a", "mis-a", cookieEmpleadoA);
+const movMis = await uno(sql`SELECT actor, delta FROM movimientos_puntos WHERE membresia_id = 'mem-m-a' AND mision_id = 'mis-a'`);
+registrar("empleado de A", "confirmar una misión (control positivo)", "+20 a su nombre", `saldo M = ${await saldoDe("mem-m-a")}, actor = ${movMis?.actor}`,
+  (await saldoDe("mem-m-a")) === 20 && movMis?.actor === EMPLEADO_A);
+
+await confirmarMision("mem-m-a", "mis-a", cookieDuenaA);
+registrar("dueña de A", "confirmar la misma misión otra vez", "suma una sola vez", `saldo M = ${await saldoDe("mem-m-a")}, movimientos = ${await movMision("mem-m-a", "mis-a")}`,
+  (await saldoDe("mem-m-a")) === 20 && (await movMision("mem-m-a", "mis-a")) === 1);
+
+await confirmarMision("mem-m-a", "mis-b", cookieEmpleadoA);
+registrar("empleado de A", "confirmar una misión de B", "denegado", `movimientos = ${await movMision("mem-m-a", "mis-b")}`, (await movMision("mem-m-a", "mis-b")) === 0);
+
+await accionArgs("accionConfirmarMisionPortal", ["e2e-rn9x3c5v", "resto-nueva-cordoba", "mem-m-a", "mis-b"]);
+registrar("anónimo", "confirmar una misión de B a un socio de A", "denegado", `movimientos = ${await movMision("mem-m-a", "mis-b")}`, (await movMision("mem-m-a", "mis-b")) === 0);
+
+// Armar y pausar misiones: solo la dueña.
+const cuentaMisiones = async () => Number((await sql`SELECT count(*)::int AS n FROM misiones WHERE comercio_id = 'barberia-guemes'`)[0].n);
+const crearMision = (args, cookie) => accionArgs("accionCrearMisionPortal", ["e2e-bg7k2m4p", "barberia-guemes", ...args], cookie ? { cookie } : {});
+const antesMisiones = await cuentaMisiones();
+
+await crearMision(["seguir_redes", "10", "https://www.instagram.com/barberia"], cookieEmpleadoA);
+registrar("empleado de A", "armar una misión", "denegado", `misiones = ${await cuentaMisiones()}`, (await cuentaMisiones()) === antesMisiones);
+
+await crearMision(["seguir_redes", "10", "https://www.instagram.com/barberia"]);
+registrar("A con cuentas, sin sesión", "armar una misión con solo el código", "denegado", `misiones = ${await cuentaMisiones()}`, (await cuentaMisiones()) === antesMisiones);
+
+for (const [intento, args] of [
+  ["con un link a otro sitio", ["seguir_redes", "10", "https://sitio-malo.example/instagram.com"]],
+  ["con http", ["seguir_redes", "10", "http://instagram.com/barberia"]],
+  ["con javascript:", ["seguir_redes", "10", "javascript:alert(1)"]],
+  ["con 100000 puntos", ["seguir_redes", "100000", "https://www.instagram.com/barberia"]],
+  ["con 0 puntos", ["seguir_redes", "0", "https://www.instagram.com/barberia"]],
+  ["con un tipo inventado", ["compra", "10", ""]],
+]) {
+  await crearMision(args, cookieDuenaA);
+  registrar("dueña de A", `armar una misión ${intento}`, "rechazado", `misiones = ${await cuentaMisiones()}`, (await cuentaMisiones()) === antesMisiones);
+}
+
+await crearMision(["seguir_redes", "10", "https://www.instagram.com/barberia"], cookieDuenaA);
+const nuevaRedes = await uno(sql`SELECT id, url, activa, verificacion FROM misiones WHERE comercio_id = 'barberia-guemes' AND tipo = 'seguir_redes'`);
+registrar("dueña de A", "armar una misión de seguir en redes (control positivo)", "creada, activa, la confirma el cajero", `misiones = ${await cuentaMisiones()}, ${nuevaRedes?.verificacion}`,
+  (await cuentaMisiones()) === antesMisiones + 1 && nuevaRedes?.activa === true && nuevaRedes?.verificacion === "autodeclarada");
+
+await crearMision(["seguir_redes", "10", "https://www.instagram.com/barberia"], cookieDuenaA);
+registrar("dueña de A", "armar dos veces la misma misión de redes", "una sola", `misiones = ${await cuentaMisiones()}`, (await cuentaMisiones()) === antesMisiones + 1);
+
+// La de reseñas exige haber leído el aviso de Google, y solo la activa la dueña.
+const estadoMision = async (id) => (await uno(sql`SELECT activa FROM misiones WHERE id = ${id}`))?.activa;
+const activarMision = (id, activa, riesgo, cookie) =>
+  accionArgs("accionActivarMisionPortal", ["e2e-bg7k2m4p", "barberia-guemes", id, activa, riesgo], cookie ? { cookie } : {});
+
+await activarMision("mis-a", false, false, cookieEmpleadoA);
+registrar("empleado de A", "pausar una misión", "denegado", `activa = ${await estadoMision("mis-a")}`, (await estadoMision("mis-a")) === true);
+
+await activarMision("mis-a", false, false, cookieDuenaA);
+registrar("dueña de A", "pausar la misión de reseñas (control positivo)", "pausada", `activa = ${await estadoMision("mis-a")}`, (await estadoMision("mis-a")) === false);
+
+await activarMision("mis-a", true, false, cookieDuenaA);
+registrar("dueña de A", "activar la misión de reseñas sin leer el aviso", "rechazado", `activa = ${await estadoMision("mis-a")}`, (await estadoMision("mis-a")) === false);
+
+await activarMision("mis-a", true, true, cookieDuenaA);
+registrar("dueña de A", "activar la misión de reseñas leyendo el aviso (control positivo)", "activa", `activa = ${await estadoMision("mis-a")}`, (await estadoMision("mis-a")) === true);
+
+await activarMision("mis-b", false, false, cookieDuenaA);
+registrar("dueña de A", "pausar una misión de B", "denegado", `activa de B = ${await estadoMision("mis-b")}`, (await estadoMision("mis-b")) === true);
+
+// La Caja: como máximo 2 sellos por operación y 2 por socio por día.
+const sumarW = (n, cookie) => accionArgs("accionSumarSellosPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-m-a", n, idOperacion()], { cookie });
+await sumarW("3", cookieEmpleadoA);
+registrar("empleado de A", "sumar 3 sellos en una sola operación", "rechazado (máximo 2)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 20);
+await sumarW("2", cookieEmpleadoA);
+registrar("empleado de A", "sumar 2 sellos (control positivo)", "+20", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 40);
+await sumarW("1", cookieEmpleadoA);
+registrar("empleado de A", "sumar un tercer sello al mismo socio en el día", "rechazado (tope de 2 por día)", `saldo M = ${await saldoDe("mem-m-a")}`, (await saldoDe("mem-m-a")) === 40);
 
 // Escanear la tarjeta del socio (el QR): solo un empleado o la dueña, con el código firmado de un socio de SU local.
 const codigoSocio = (mem) => `MF1:${mem}.${firmaL(`socio:${mem}`)}`;

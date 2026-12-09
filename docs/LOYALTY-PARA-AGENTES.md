@@ -220,11 +220,19 @@ Está en `lib/sql.ts`. Neon corre en modo pooler (PgBouncer) y los prepared
 statements con nombre provocan el error aleatorio `cached plan must not change
 result type`. Es un bug intermitente: se ve en producción, no en tu prueba.
 
-### 2.11 Sin desvío de reseñas — nunca
+### 2.11 Sin desvío de reseñas — nunca (y el riesgo de premiar reseñas)
 
 La misión "opinar en Google" **premia opinar, nunca la calificación**, y manda a
 todos al mismo link público. No filtres, desvíes ni condiciones el premio por
 estrellas: roza el *review gating* que Google penaliza. Aplica a todo el producto.
+
+**Ojo: premiar la reseña, aunque no dependa de la nota, también es un riesgo.** La
+[política de contenido de Google](https://support.google.com/contributionpolicy/answer/7400114)
+trata como manipulación las reseñas incentivadas (descuentos o productos a cambio de
+contenido): puede borrarlas y, si se repite, restringir el perfil del local. Por decisión del
+dueño del producto la misión "Opinar en Google" existe, pero **nace pausada** y activarla exige
+leer el aviso y confirmarlo (queda anotado quién la activó). No la actives por defecto ni la
+promociones desde la landing. Pendiente: revisión legal.
 
 ### 2.12 Los textos legales
 
@@ -427,8 +435,12 @@ pedirte revertirlas, preguntá antes.
 - **Puntos por visita, no por monto.** Por monto obliga al empleado a cargar algo
   en cada venta, y eso se abandona en la segunda semana.
 - **La base es la verdad, Google es una copia** (§2.3).
-- **Las misiones sociales son autodeclaradas.** No hay OAuth nuevo de terceros
-  (Meta, Shopify, GA4 quedan fuera).
+- **Las misiones sociales las confirma el cajero.** Seguir en redes y opinar en Google no se
+  pueden comprobar sin un OAuth de terceros (Meta, etc.), que queda fuera. En vez de creerle al
+  cliente con tocar un botón, el cajero confirma la misión en la Caja, con su usuario (queda en
+  el libro con `actor`), una sola vez por socio y con tope diario por local. Solo "traer a un
+  amigo" se acredita sola (el amigo tiene que registrarse de verdad). Las arma la dueña desde
+  Mi club → Misiones: link validado (https y redes conocidas), puntos de 1 a 100, máximo 6.
 - **El club lo configura el equipo, no el comercio**, durante el piloto.
 - **Sin ORM.** SQL directo con el driver `postgres`.
 - **Sin desvío de reseñas** (§2.11).
