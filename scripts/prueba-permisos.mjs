@@ -274,7 +274,7 @@ await sql`INSERT INTO portal_usuarios (comercio_id, email, rol) VALUES
 const saldoDe = async (m) =>
   Number((await uno(sql`SELECT COALESCE(SUM(delta),0)::int AS s FROM movimientos_puntos WHERE membresia_id = ${m}`)).s);
 
-await sql`DELETE FROM clientes_finales WHERE id IN ('cf-prueba-x', 'cf-prueba-y', 'cf-prueba-z', 'cf-prueba-w', 'cf-prueba-m')`;
+await sql`DELETE FROM clientes_finales WHERE id IN ('cf-prueba-x', 'cf-prueba-y', 'cf-prueba-z', 'cf-prueba-w', 'cf-prueba-m', 'cf-prueba-q')`;
 await sql`DELETE FROM beneficios WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba', 'gym-guemes')`;
 await sql`DELETE FROM misiones WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
 await sql`UPDATE comercios SET tiene_loyalty = true WHERE id IN ('barberia-guemes', 'resto-nueva-cordoba', 'gym-guemes')`;
@@ -533,6 +533,61 @@ respEsc = await escanear(codigoSocio("mem-z-a"), cookiePortal("intruso@ejemplo.t
 registrar("cuenta de Google ajena", "escanear una tarjeta", "denegado", `nombre = ${respEsc.includes("Zeta")}`, !respEsc.includes("Zeta"));
 const rechazados = Number((await uno(sql`SELECT count(*)::int AS n FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'escaneo_rechazado'`)).n);
 registrar("A", "los escaneos rechazados quedan registrados", "al menos 2", `eventos = ${rechazados}`, rechazados >= 2);
+
+// Entregar un premio con el QR del socio: solo el personal identificado de SU local, una sola vez,
+// con el saldo descontado, a nombre de quien lo entregó, y con su propio registro.
+await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-prueba-q', '3510000095', 'Cu')`;
+await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-q-a', 'cf-prueba-q', 'barberia-guemes')`;
+await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, creado_en)
+          VALUES ('mem-q-a', 100, 'bienvenida', 'bienvenida:mem-q-a', now() - interval '2 days')`;
+const premiosDe = async (m) => Number((await uno(sql`SELECT count(*)::int AS n FROM canjes WHERE membresia_id = ${m} AND validado`)).n);
+const entregar = (comercio, codigoPortal, beneficio, operacion, cookie) =>
+  accionArgs("accionEntregarPremioPortal", [codigoPortal, comercio, "mem-q-a", beneficio, operacion], cookie ? { cookie } : {});
+
+await entregar("barberia-guemes", "e2e-bg7k2m4p", "ben-barberia-guemes", idOperacion());
+registrar("A con cuentas, sin sesión", "entregar un premio con solo el código del portal", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}, premios = ${await premiosDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 100 && (await premiosDe("mem-q-a")) === 0);
+await entregar("barberia-guemes", "e2e-bg7k2m4p", "ben-barberia-guemes", idOperacion(), cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "entregar un premio en A", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`, (await saldoDe("mem-q-a")) === 100 && (await premiosDe("mem-q-a")) === 0);
+await entregar("resto-nueva-cordoba", "e2e-rn9x3c5v", "ben-resto-nueva-cordoba", idOperacion());
+registrar("B sin cuentas de Google", "entregarle un premio a una socia de A con el código de B", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`, (await saldoDe("mem-q-a")) === 100 && (await premiosDe("mem-q-a")) === 0);
+await entregar("resto-nueva-cordoba", "e2e-rn9x3c5v", "ben-resto-nueva-cordoba", idOperacion(), cookieEmpleadoA);
+registrar("empleado de A", "entregar un premio en el local B", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`, (await saldoDe("mem-q-a")) === 100 && (await premiosDe("mem-q-a")) === 0);
+await entregar("barberia-guemes", "e2e-bg7k2m4p", "ben-resto-nueva-cordoba", idOperacion(), cookieEmpleadoA);
+registrar("empleado de A", "entregar un premio que es de otro local", "rechazado", `saldo Q = ${await saldoDe("mem-q-a")}`, (await saldoDe("mem-q-a")) === 100 && (await premiosDe("mem-q-a")) === 0);
+
+// Antes de entregar, la Caja avisa que es el primer premio.
+respEsc = await escanear(codigoSocio("mem-q-a"), cookieEmpleadoA);
+registrar("empleado de A", "al escanear a quien ya puede cobrar, ve el premio y 'es el primer premio'", "premio + aviso",
+  `premio = ${respEsc.includes("Café")}, primero = ${respEsc.includes("primer premio")}`, respEsc.includes("Café") && respEsc.includes("primer premio"));
+
+const opPremio = idOperacion();
+await entregar("barberia-guemes", "e2e-bg7k2m4p", "ben-barberia-guemes", opPremio, cookieEmpleadoA);
+const canjeQ = await uno(sql`SELECT validado, admin_email, costo_puntos FROM canjes WHERE membresia_id = 'mem-q-a' AND validado`);
+const movQ = await uno(sql`SELECT delta, actor FROM movimientos_puntos WHERE membresia_id = 'mem-q-a' AND motivo = 'canje'`);
+registrar("empleado de A", "entregar un premio con el QR (control positivo)", "-50 a su nombre",
+  `saldo Q = ${await saldoDe("mem-q-a")}, actor = ${movQ?.actor}`, (await saldoDe("mem-q-a")) === 50 && movQ?.actor === EMPLEADO_A && canjeQ?.admin_email === EMPLEADO_A && Number(canjeQ?.costo_puntos) === 50);
+await entregar("barberia-guemes", "e2e-bg7k2m4p", "ben-barberia-guemes", opPremio, cookieEmpleadoA);
+registrar("empleado de A", "repetir la misma operación de entrega (doble toque)", "no descuenta de nuevo", `saldo Q = ${await saldoDe("mem-q-a")}, premios = ${await premiosDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 50 && (await premiosDe("mem-q-a")) === 1);
+
+// Después de entregar, la Caja avisa que ya canjeó otros y pide mirar con cuidado.
+respEsc = await escanear(codigoSocio("mem-q-a"), cookieEmpleadoA);
+registrar("empleado de A", "al escanear de nuevo, avisa que ya canjeó un premio hoy", "aviso de atención",
+  `ya = ${respEsc.includes("Ya canjeó 1 premio")}, hoy = ${respEsc.includes("hoy")}`, respEsc.includes("Ya canjeó 1 premio") && respEsc.includes("hoy"));
+
+// El registro de premios es aparte y el historial explica el motivo de cada sello.
+const historial = async (cookie, comercio = "barberia-guemes", codigoPortal = "e2e-bg7k2m4p") =>
+  (await accionArgs("accionHistorialSocioPortal", [codigoPortal, comercio, "mem-q-a"], cookie ? { cookie } : {})).text();
+let hist = await historial(cookieEmpleadoA);
+registrar("empleado de A", "ver el historial de la socia (control positivo)", "explica el premio y quién lo entregó",
+  `premio = ${hist.includes("Premio entregado: Café")}, actor = ${hist.includes(EMPLEADO_A)}`, hist.includes("Premio entregado: Café") && hist.includes(EMPLEADO_A));
+hist = await historial();
+registrar("A con cuentas, sin sesión", "ver el historial de una socia con solo el código", "denegado", `premio = ${hist.includes("Premio entregado")}`, !hist.includes("Premio entregado"));
+hist = await historial(cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "ver el historial de una socia", "denegado", `premio = ${hist.includes("Premio entregado")}`, !hist.includes("Premio entregado"));
+hist = await historial(cookieEmpleadoA, "resto-nueva-cordoba", "e2e-rn9x3c5v");
+registrar("empleado de A", "pedir el historial de una socia de A desde el local B", "denegado", `premio = ${hist.includes("Premio entregado")}`, !hist.includes("Premio entregado"));
 
 // Equipo del portal: solo la dueña, identificada con Google, administra las cuentas.
 const miembrosA = async () => (await sql`SELECT email, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' ORDER BY email`).map((r) => `${r.email}:${r.rol}`);
