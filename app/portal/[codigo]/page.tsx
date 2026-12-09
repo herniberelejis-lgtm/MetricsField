@@ -51,7 +51,7 @@ import { metricasPorEmpleado } from "@/lib/empleados";
 import { type DetalleMes } from "@/components/EvolucionMensual";
 import { comparativaMensual, mesSiguiente, primerMesComparable } from "@/lib/comparativa-competencia";
 import { calcularResumenResenas } from "@/components/ResumenResenas";
-import { type Prioridad } from "@/components/portal/PrioridadesPanel";
+import { type Prioridad } from "@/components/portal/CampanaAlertas";
 import PortalShell, { type PortalNavEntry } from "@/components/portal/PortalShell";
 import AnaliticaPortal from "@/components/portal/AnaliticaPortal";
 import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRango } from "./_lib";
@@ -68,6 +68,7 @@ import EditorCarta from "@/components/pagina/EditorCarta";
 import { getContenidoPagina, getEstadisticasPagina, getTienePagina } from "@/lib/db/pagina";
 import { ETIQUETAS_ORIGEN } from "@/lib/pagina";
 import { getServicios } from "@/lib/db/servicios";
+import { getSerieDiaria } from "@/lib/db/serie";
 import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
@@ -856,6 +857,8 @@ export default async function PortalPage({
       cercaDelPremio: segmentosClub.find((x) => x.id === "cerca")?.socios.length ?? 0,
       enRiesgo: segmentosClub.find((x) => x.id === "riesgo")?.socios.length ?? 0,
       conCartel: cartelesPrueba.length > 0,
+      embudo: { toques: toquesClub, registros: metricasLoyalty.registros30d, wallet: metricasLoyalty.clicsWallet30d },
+      visitasPorDia: visitasDia,
       hoy: comparativa?.hoy ?? { visitas: 0, canjes: 0, nuevos: 0 },
       cambios: {
         visitas: comparativa ? cambioDeConteo(comparativa.visitas.actual, comparativa.visitas.anterior, "los 30 días anteriores") : null,
@@ -992,10 +995,25 @@ export default async function PortalPage({
     }
   }
 
-  // Inicio (con club o con menú y links): cómo viene cada servicio, junto. Quien tiene solo reseñas
+  // Inicio (con club o con Connect): cómo viene cada servicio, junto. Quien tiene solo reseñas
   // conserva el Resumen de siempre.
-  if ((loyalty && resumenClub) || resumenPagina) {
+  const conInicio = (loyalty && resumenClub) || resumenPagina;
+  // Avisos de la campana: lo de reseñas y Google que ya había, más lo del club y de Connect.
+  const avisos: Prioridad[] = conResenas ? [...prioridades] : [];
+  const sumarAviso = (a: Prioridad) => {
+    if (!avisos.some((x) => x.texto === a.texto)) avisos.push(a);
+  };
+  if (loyalty && resumenClub) {
+    const { enRiesgo, cercaDelPremio, conCartel } = resumenClub;
+    if (enRiesgo > 0) sumarAviso({ texto: `${enRiesgo} cliente${enRiesgo === 1 ? "" : "s"} que venían seguido no vuelven hace más de 30 días`, href: "#seguimiento", tono: "atencion" });
+    if (cercaDelPremio > 0) sumarAviso({ texto: `${cercaDelPremio} cliente${cercaDelPremio === 1 ? "" : "s"} a uno o dos sellos de su premio: buen momento para avisarles`, href: "#seguimiento", tono: "info" });
+    if (!conCartel) sumarAviso({ texto: "Todavía no hay un cartel que lleve al club: armá uno en Mi club", href: "#tarjeta", tono: "info" });
+  }
+  if (resumenPagina && !resumenPagina.publicada) sumarAviso({ texto: "Tu página de Connect todavía no está publicada", href: "#pagina", tono: "atencion" });
+
+  if (conInicio) {
     const hero = heroDeCalificacion(activo);
+    const serie = await getSerieDiaria(activo.id).catch(() => null);
     panels.inicio = (
       <PanelInicio
         nombreLocal={modoTodos ? c.nombre : activo.nombre}
@@ -1016,8 +1034,20 @@ export default async function PortalPage({
         }
         club={loyalty ? resumenClub : null}
         pagina={resumenPagina}
+        serie={serie}
       />
     );
+    // Resumen, Conclusiones y Resumen del mes se juntan en una sola pestaña "Informe".
+    if (conResenas) {
+      panels.informe = (
+        <div className="space-y-12">
+          {panels.resumen}
+          {panels.conclusiones}
+          {panels.mes}
+        </div>
+      );
+      for (const id of ["resumen", "conclusiones", "mes"]) delete panels[id];
+    }
   }
   // Quien contrató solo el club no recibe los paneles de reseñas: ni se envían al navegador.
   if (!conResenas) {
@@ -1095,7 +1125,8 @@ export default async function PortalPage({
               }
         }
         whatsappHref={AGENCIA_WHATSAPP ? waUrl(AGENCIA_WHATSAPP, `Hola! Te escribo por mi panel de ${c.nombre}`) : null}
-        prioridades={esEmpleado || !conResenas ? [] : prioridades}
+        prioridades={esEmpleado ? [] : avisos}
+        mostrarCampana={!esEmpleado}
         nav={esEmpleado ? nav.flatMap((e) => (e.type === "group" ? e.items : [e])).filter((l) => idsVisibles.has(l.id)) : nav}
         panels={panelsVisibles}
         defaultPanel={esEmpleado ? "caja" : panelsVisibles.inicio ? "inicio" : "resumen"}
