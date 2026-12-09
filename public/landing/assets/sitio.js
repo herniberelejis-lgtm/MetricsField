@@ -74,7 +74,6 @@
   // ---- demo por pestañas (datos de ejemplo, lo dice la propia demo) ----
   var demos = {
     reputacion: { barras: [32, 47, 39, 68, 82, 74, 94], k: "Reseñas y reputación en Google", t: "La opinión aparece mientras todavía importa.", x: "Toques al cartel, reseñas nuevas, qué valoran y qué hay que responder hoy.", al: "Toques al cartel", a: "148", bl: "Terminan en reseña", b: "62%" },
-    retail: { barras: [58, 44, 63, 51, 72, 66, 80], k: "Rentabilidad en Mercado Libre", t: "Facturar más no siempre es ganar más.", x: "Comisión, envío, publicidad, impuestos y costo del producto, venta por venta.", al: "Ventas del mes", a: "324", bl: "Margen real", b: "18,4%" },
     loyalty: { barras: [20, 28, 35, 41, 50, 57, 66], k: "Club de clientes · piloto", t: "Una visita puede convertirse en una relación.", x: "Tarjeta en la billetera del celular, beneficios claros y quién vuelve y cada cuánto.", al: "Clientes en el club", a: "286", bl: "Vuelven en 60 días", b: "41%" },
     intel: { barras: [70, 55, 82, 64, 90, 76, 60], k: "Herramientas · gratis", t: "Los números que conviene saber antes de decidir.", x: "Cuántas reseñas te faltan, cuánto ganás de verdad por venta y cuánto vale un cliente que vuelve.", al: "Calculadoras", a: "3", bl: "Guías", b: "10" }
   };
@@ -322,22 +321,6 @@
           ? "Con tu promedio actual Google ya muestra " + numero(obj, 1) + "★."
           : "seguidas te faltan para que Google muestre " + numero(obj, 1) + "★ (hoy: " + numero(r, 1) + "★ con " + numero(n) + " reseñas).") +
           (compensa !== null ? " Cada reseña de 1★ se compensa con unas " + numero(Math.ceil(compensa)) + " de 5★." : "")
-      };
-    },
-    // Ganancia real de una venta en Mercado Libre: lo que queda después de
-    // comisión, cargo fijo, envío, publicidad, impuestos y costo.
-    ml: function (f) {
-      var precio = leer(f, "precio"), costo = leer(f, "costo"), com = leer(f, "comision") / 100, fijo = leer(f, "fijo") || 0,
-        envio = leer(f, "envio") || 0, ads = leer(f, "ads") || 0, imp = (leer(f, "impuestos") || 0) / 100;
-      if (!(precio > 0) || !(costo >= 0) || !(com >= 0)) return null;
-      var descuentos = precio * com + fijo + envio + ads + precio * imp;
-      var ganancia = precio - costo - descuentos;
-      var margen = ganancia / precio;
-      return {
-        grande: dinero(ganancia),
-        tono: ganancia >= 0 ? "bien" : "mal",
-        texto: "de ganancia real por venta (" + numero(margen * 100, 1) + "% del precio). Mercado Libre y los impuestos se llevan " +
-          dinero(descuentos) + " antes de tu costo." + (ganancia < 0 ? " Esta venta te hace perder plata." : "")
       };
     },
     // Cuánto vale un cliente que vuelve, y cuánto suma que vuelvan algunos

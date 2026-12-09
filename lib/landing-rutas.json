@@ -3,7 +3,6 @@
   "rutas": [
     "/",
     "/reputacion",
-    "/retail",
     "/loyalty",
     "/herramientas",
     "/guias",
@@ -11,7 +10,6 @@
     "/guias/posicionamiento-en-google-maps",
     "/guias/seo-local-posicionamiento-web",
     "/guias/geo-aparecer-en-respuestas-de-ia",
-    "/guias/rentabilidad-real-mercado-libre",
     "/guias/fidelizacion-de-clientes",
     "/guias/tarjeta-de-fidelidad-google-wallet",
     "/guias/clientes-recurrentes",

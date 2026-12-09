@@ -187,7 +187,7 @@ ol.ciclo{padding:0;margin:0}
 
 /* ---- intel / herramientas ---- */
 .intel{background:#fff;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.calcs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.calcs{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
 .calc{background:var(--paper);border:1px solid var(--line);border-radius:var(--r);padding:24px;display:flex;flex-direction:column;gap:14px}
 .calc h3{margin:0;font-size:1.15rem;letter-spacing:-.02em}
 .calc p.desc{margin:0;font-size:.86rem;color:var(--muted)}

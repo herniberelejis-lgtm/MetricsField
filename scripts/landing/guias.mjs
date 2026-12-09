@@ -1,6 +1,6 @@
 // Guías del sitio público: una por cada tema que MetricsField quiere
 // explicar mejor que nadie. Reglas para escribirlas (las mismas del
-// producto): nada de cifras inventadas, citar a Google o a Mercado Libre
+// producto): nada de cifras inventadas, citar a Google
 // cuando se habla de sus reglas, "desde que" y no "gracias a", y cada guía
 // tiene que servir aunque el lector nunca nos compre nada.
 //
@@ -212,64 +212,6 @@ export const GUIAS = [
     producto: { href: "/reputacion", nombre: "Reseñas en Google · MetricsField", texto: "Un solo panel con tus reseñas, tus vistas en Google y las búsquedas con las que te encontraron." },
   },
   {
-    slug: "rentabilidad-real-mercado-libre",
-    tema: "Mercado Libre",
-    titulo: "Ganancia real de una venta en Mercado Libre: cómo calcularla",
-    h1: "Cómo calcular la ganancia real de una venta en Mercado Libre",
-    descripcion:
-      "Todo lo que se descuenta de una venta en Mercado Libre (comisión, envío, publicidad, impuestos) y cómo calcular tu margen real, con calculadora.",
-    lead: "Facturar no es ganar. Entre comisión, envío, publicidad e impuestos, una venta que parece buena puede dejar muy poco, o hacerte perder plata sin que lo notes.",
-    resumen: [
-      "Ganancia real = precio − comisión − cargo fijo − envío − publicidad − impuestos − costo.",
-      "La comisión depende de la categoría y del tipo de publicación.",
-      "La publicidad hay que repartirla entre las ventas que generó.",
-      "Mirarlo venta por venta muestra los productos que pierden plata.",
-    ],
-    secciones: [
-      {
-        h2: "Qué se descuenta de cada venta",
-        html: `<table><thead><tr><th>Concepto</th><th>De qué depende</th></tr></thead><tbody>
-<tr><td>Comisión por venta</td><td>Categoría del producto y tipo de publicación (por ejemplo, Clásica o Premium). Mercado Libre publica la tabla vigente.</td></tr>
-<tr><td>Cargo fijo</td><td>Se aplica a productos por debajo de cierto precio. El umbral y el monto cambian; revisalos en la tabla oficial.</td></tr>
-<tr><td>Envío</td><td>Lo que pagás vos del envío (por ejemplo, cuando ofrecés envío gratis) y la logística, como Full.</td></tr>
-<tr><td>Publicidad</td><td>Lo que gastaste en Product Ads, repartido entre las ventas.</td></tr>
-<tr><td>Impuestos y retenciones</td><td>Ingresos Brutos, retenciones e IVA según tu condición fiscal.</td></tr>
-<tr><td>Costo del producto</td><td>Lo que te costó la unidad, con el flete hasta tu depósito.</td></tr>
-</tbody></table>
-<p class="aviso">Los porcentajes y montos de Mercado Libre cambian. Tomá siempre los de tu cuenta o los de la tabla oficial vigente: los de esta guía y la calculadora son de ejemplo.</p>`,
-      },
-      {
-        h2: "La cuenta, paso a paso",
-        html: `<ol><li>Partí del <strong>precio de venta</strong>.</li>
-<li>Restá la <strong>comisión</strong> (precio × porcentaje) y el <strong>cargo fijo</strong> si corresponde.</li>
-<li>Restá lo que pagás de <strong>envío</strong>.</li>
-<li>Restá la <strong>publicidad</strong> asignada a esa venta.</li>
-<li>Restá <strong>impuestos y retenciones</strong>.</li>
-<li>Restá el <strong>costo</strong> del producto. Lo que queda es tu ganancia real; dividida por el precio, tu margen real.</li></ol>`,
-      },
-      {
-        h2: "Los errores más comunes",
-        html: `<ul><li>Mirar solo la facturación del mes, sin restar lo que se llevó la plataforma.</li>
-<li>No cargar el costo de algún producto: sus ventas parecen todas ganancia.</li>
-<li>Olvidar las devoluciones y las ventas canceladas.</li>
-<li>Repartir la publicidad mal: un producto puede vender mucho solo porque lo empujan los anuncios.</li>
-<li>No mirar las publicaciones dadas de baja que siguen teniendo ventas en el historial.</li></ul>`,
-      },
-      {
-        h2: "De la cuenta a la decisión",
-        html: `<p>Con el margen real por producto podés decidir qué subir de precio, qué dejar de publicitar, qué conviene mandar a Full y qué conviene dejar de vender. Esa es la diferencia entre "vendo mucho" y "gano bien".</p>`,
-      },
-    ],
-    calc: "ml",
-    faq: [
-      ["¿Cuánto cobra Mercado Libre por vender?", "Cobra una comisión que depende de la categoría y del tipo de publicación, más un cargo fijo en productos por debajo de cierto precio. Los valores cambian: consultá la tabla oficial vigente o los cargos de tu cuenta."],
-      ["¿Cómo sé si un producto me hace perder plata?", "Calculando su ganancia real venta por venta: precio menos comisión, cargo fijo, envío, publicidad, impuestos y costo. Si el resultado es negativo de forma sostenida, ese producto te cuesta plata."],
-      ["¿La publicidad de Mercado Libre conviene?", "Conviene si la ganancia de las ventas que genera supera lo que gastás. Para saberlo hay que mirar ganancia neta, no solo ventas."],
-    ],
-    relacionadas: ["clientes-recurrentes", "fidelizacion-de-clientes", "ciclo-de-vida-del-cliente"],
-    producto: { href: "/retail", nombre: "MetricsField Retail", texto: "Conecta tu cuenta de Mercado Libre y calcula sola la ganancia real de cada venta, producto por producto." },
-  },
-  {
     slug: "fidelizacion-de-clientes",
     tema: "Fidelización",
     titulo: "Fidelización de clientes para comercios: qué funciona",
@@ -393,10 +335,6 @@ export const GUIAS = [
 <li><strong>Recordatorios oportunos</strong>: cuando corresponde reponer, cuando hace mucho que no viene.</li>
 <li><strong>Responder</strong>: reseñas, consultas y reclamos rápido.</li></ul>`,
       },
-      {
-        h2: "En Mercado Libre",
-        html: `<p>En un marketplace la relación es con la plataforma, no con vos. Aun así podés trabajar la recompra con buena atención en las preguntas, envíos cumplidos, seguidores de tu tienda y promociones a quienes ya te compraron dentro de las herramientas que ofrece Mercado Libre.</p>`,
-      },
     ],
     calc: "cliente",
     faq: [
@@ -490,7 +428,7 @@ export const GUIAS = [
       ["¿Qué etapa conviene mejorar primero?", "La que más gente pierde. Medí cada etapa con su métrica y empezá por la más débil."],
       ["¿Cómo se relacionan las reseñas con la recompra?", "Un cliente que vuelve y está contento es el que más probablemente deje una reseña, y esa reseña ayuda a que nuevos clientes te encuentren y te elijan."],
     ],
-    relacionadas: ["como-conseguir-resenas-en-google", "rentabilidad-real-mercado-libre", "fidelizacion-de-clientes"],
+    relacionadas: ["como-conseguir-resenas-en-google", "fidelizacion-de-clientes"],
     producto: { href: "/", nombre: "MetricsField", texto: "Reseñas y club de clientes en un solo panel: una herramienta para cada etapa del ciclo, con los datos conectados." },
   },
 ];
