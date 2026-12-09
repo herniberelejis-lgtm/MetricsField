@@ -57,8 +57,10 @@ import { heroDeCalificacion, MENSAJE_GOOGLE, construirNav, datoVisible, hrefRang
 import PanelLoyalty from "./_components/PanelLoyalty";
 import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
+import PanelSeguimiento from "./_components/PanelSeguimiento";
+import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { generarQrPng, urlPublicaDeTap } from "@/lib/qr";
-import { contarTarjetasConError, getBeneficios, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -787,6 +789,27 @@ export default async function PortalPage({
         appleListo={walletAppleConfigurado()}
         tarjetasConError={erroresTarjeta}
         carteles={cartelesPrueba}
+      />
+    );
+
+    // Seguimiento del club: se arma con lo que ya hay en la base; solo lectura.
+    const [sociosSeg, toquesClub, premiosTop, visitasDia] = await Promise.all([
+      getSeguimientoSocios(activo.id),
+      getToquesClub(activo.id),
+      getPremiosMasCanjeados(activo.id),
+      getVisitasPorDiaSemana(activo.id),
+    ]);
+    const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
+    panels.seguimiento = (
+      <PanelSeguimiento
+        metricas={metricasLoyalty}
+        toques30d={toquesClub}
+        frecuencia={sociosSeg.map((s) => s.visitas)}
+        premios={premiosTop}
+        visitasPorDia={visitasDia}
+        segmentos={clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita })}
+        meta={metaSeg}
+        conCartel={cartelesPrueba.length > 0}
       />
     );
 

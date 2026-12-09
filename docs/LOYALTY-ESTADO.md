@@ -357,3 +357,20 @@ Sin cambios de esquema nuevos (la migración 017 ya está corrida; ahora tambié
 
 **Falta para Apple Wallet:** el Pass Type ID y los certificados (variables `APPLE_*`), probar un
 pase real en un iPhone y, después, la tira de sellos dentro del pase.
+
+
+### Seguimiento del club (portal del dueño)
+
+Pestaña **Seguimiento del club** en `/portal/<código>`, solo lectura:
+
+- Métricas del mes (socios, visitas, volvieron, canjes) y "del toque al socio" (toques al cartel,
+  registros, toques en Guardar en Wallet).
+- Frecuencia de visita, premios más canjeados y visitas por día de la semana.
+- **A quiénes contactar:** cerca del premio, en riesgo (venían y no vienen hace más de 30 días),
+  nuevos de la semana y mejores clientes (8 o más visitas), con nombre, celular, sellos y si
+  aceptaron promociones.
+
+**Decisión del dueño (09/12/2026): los avisos a los clientes los hace el dueño en persona.**
+El sistema no envía mensajes ni se va a construir un canal de envío (WhatsApp, correo o push).
+Los segmentos están para que el dueño sepa a quién hablarle; a quien dijo que no a las
+promociones se le marca "No acepta" y la pantalla recuerda no escribirle publicidad.
