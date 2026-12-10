@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
+  MAX_MISIONES_LOCAL_DIA,
+  MAX_MISIONES_SOCIO_DIA,
   MAX_SELLOS_LOCAL_DIA,
   MAX_SELLOS_SOCIO_DIA,
   actorDeOperacion,
@@ -7,8 +9,10 @@ import {
   normalizarConsulta,
   operacionValida,
   puedeDeshacer,
+  puedeDeshacerPremio,
   sellosOperacionValidos,
   verificarTopes,
+  verificarTopesMision,
 } from "@/lib/loyalty-caja";
 
 // La Caja es lo que más se puede abusar: con estos topes un acceso filtrado o un
@@ -103,5 +107,37 @@ describe("deshacer", () => {
   });
   it("tampoco uno del futuro", () => {
     expect(puedeDeshacer({ ...base, creadoEn: "2026-12-10T12:00:00Z" }, AHORA, INICIO)).toBe(false);
+  });
+});
+
+describe("tope de misiones confirmadas por la Caja", () => {
+  it("deja confirmar hasta el máximo por socio por día, y no una más", () => {
+    expect(MAX_MISIONES_SOCIO_DIA).toBe(2);
+    for (let hoy = 0; hoy < MAX_MISIONES_SOCIO_DIA; hoy++) expect(verificarTopesMision({ misionesSocioHoy: hoy, misionesLocalHoy: 0 }).ok).toBe(true);
+    const r = verificarTopesMision({ misionesSocioHoy: MAX_MISIONES_SOCIO_DIA, misionesLocalHoy: 0 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/2 misiones confirmadas hoy/);
+  });
+  it("también corta cuando el local llega a su tope diario", () => {
+    expect(verificarTopesMision({ misionesSocioHoy: 0, misionesLocalHoy: MAX_MISIONES_LOCAL_DIA - 1 }).ok).toBe(true);
+    expect(verificarTopesMision({ misionesSocioHoy: 0, misionesLocalHoy: MAX_MISIONES_LOCAL_DIA }).ok).toBe(false);
+  });
+  it("es un tope aparte del de las compras: tener los sellos por compra al máximo no lo toca", () => {
+    expect(MAX_SELLOS_SOCIO_DIA).not.toBe(MAX_MISIONES_SOCIO_DIA);
+    expect(verificarTopesMision({ misionesSocioHoy: 0, misionesLocalHoy: 0 }).ok).toBe(true);
+  });
+});
+
+describe("deshacer un premio entregado", () => {
+  const AHORA = Date.parse("2026-12-09T15:00:00Z");
+  const INICIO = Date.parse("2026-12-09T03:00:00Z");
+  const base = { entregadoEn: "2026-12-09T12:00:00Z", deshecho: false, esDuena: true, ahora: AHORA, inicioDelDia: INICIO };
+  it("la dueña puede deshacer un premio de hoy", () => expect(puedeDeshacerPremio(base)).toBe(true));
+  it("un empleado no: un premio mueve valor del local", () => expect(puedeDeshacerPremio({ ...base, esDuena: false })).toBe(false));
+  it("no uno de ayer, ni uno ya deshecho, ni uno del futuro, ni con una fecha inválida", () => {
+    expect(puedeDeshacerPremio({ ...base, entregadoEn: "2026-12-08T12:00:00Z" })).toBe(false);
+    expect(puedeDeshacerPremio({ ...base, deshecho: true })).toBe(false);
+    expect(puedeDeshacerPremio({ ...base, entregadoEn: "2026-12-10T12:00:00Z" })).toBe(false);
+    expect(puedeDeshacerPremio({ ...base, entregadoEn: "no es una fecha" })).toBe(false);
   });
 });

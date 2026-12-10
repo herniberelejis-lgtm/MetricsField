@@ -149,6 +149,55 @@ describe.skipIf(!URL)("Misiones contra base real", () => {
     expect(cuentas.has(deB)).toBe(false);
   });
 
+  describe("tope diario de misiones confirmadas por la Caja", () => {
+    it("un socio no puede tener más de 2 misiones confirmadas hoy, aunque haya más para cobrar", async () => {
+      const m = await socio(A, "tope1", `35172${Math.floor(10000 + Math.random() * 89999)}`);
+      const redes = await mision(A, { tipo: "seguir_redes", puntos: 1, url: "https://instagram.com/tope_uno" });
+      const historia = await mision(A, { tipo: "historia", puntos: 1, url: "https://instagram.com/tope_uno" });
+      const resena = await mision(A, { tipo: "resena_google", puntos: 1, url: "https://g.page/r/tope-uno/review" });
+      expect((await confirmar(A, m, redes)).ok).toBe(true);
+      expect((await confirmar(A, m, historia)).ok).toBe(true);
+      const tercera = await confirmar(A, m, resena);
+      expect(tercera.ok).toBe(false);
+      if (!tercera.ok) expect(tercera.error).toMatch(/2 misiones confirmadas hoy/);
+      expect(await saldo(m)).toBe(2);
+      expect(await movimientos(m, resena)).toBe(0);
+    });
+
+    it("repetir una misión ya cobrada no cuenta contra el tope ni da error", async () => {
+      const m = await socio(A, "tope2", `35173${Math.floor(10000 + Math.random() * 89999)}`);
+      const redes = await mision(A, { tipo: "seguir_redes", puntos: 1, url: "https://instagram.com/tope_dos" });
+      const primera = await confirmar(A, m, redes);
+      const otra = await confirmar(A, m, redes);
+      expect(primera).toMatchObject({ ok: true, repetido: false });
+      expect(otra).toMatchObject({ ok: true, repetido: true });
+    });
+
+    it("el tope es por socio: otro socio del mismo local sigue pudiendo confirmar", async () => {
+      const a = await socio(A, "tope3a", `35174${Math.floor(10000 + Math.random() * 89999)}`);
+      const b = await socio(A, "tope3b", `35175${Math.floor(10000 + Math.random() * 89999)}`);
+      const m1 = await mision(A, { tipo: "seguir_redes", puntos: 1, url: "https://instagram.com/tope_tres" });
+      const m2 = await mision(A, { tipo: "historia", puntos: 1, url: "https://instagram.com/tope_tres" });
+      const m3 = await mision(A, { tipo: "resena_google", puntos: 1, url: "https://g.page/r/tope-tres/review" });
+      await confirmar(A, a, m1);
+      await confirmar(A, a, m2);
+      expect((await confirmar(A, a, m3)).ok).toBe(false);
+      expect((await confirmar(A, b, m3)).ok).toBe(true);
+    });
+
+    it("dos cajeros a la vez no se pasan del tope", async () => {
+      const m = await socio(A, "tope4", `35176${Math.floor(10000 + Math.random() * 89999)}`);
+      const ids = [
+        await mision(A, { tipo: "seguir_redes", puntos: 1, url: "https://instagram.com/tope_cuatro" }),
+        await mision(A, { tipo: "historia", puntos: 1, url: "https://instagram.com/tope_cuatro" }),
+        await mision(A, { tipo: "resena_google", puntos: 1, url: "https://g.page/r/tope-cuatro/review" }),
+      ];
+      const rs = await Promise.all(ids.map((id, i) => confirmar(A, m, id, `cajero${i}@local.com`)));
+      expect(rs.filter((r) => r.ok)).toHaveLength(2);
+      expect(await saldo(m)).toBe(2);
+    });
+  });
+
   describe("editar una misión", () => {
     it("cambia los puntos y el link de ESA misión, y devuelve true", async () => {
       const id = await mision(A, { tipo: "seguir_redes", puntos: 4, url: "https://www.instagram.com/vieja" });

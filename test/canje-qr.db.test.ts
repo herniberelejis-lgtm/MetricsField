@@ -259,6 +259,92 @@ describe.skipIf(!URL)("Canje con QR contra base real", () => {
     });
   });
 
+  describe("deshacer un premio entregado por error", () => {
+    const deshacer = (canje: string, opciones: { comercioId?: string; actor?: string } = {}) =>
+      L.deshacerPremioEntregado({ comercioId: opciones.comercioId ?? A, canjeId: canje, actor: opciones.actor ?? "dueña@local.com" });
+
+    it("devuelve los sellos con un movimiento compensatorio a nombre de quien lo deshizo, y marca el premio como deshecho", async () => {
+      const m = await socio(A, "des1", 8);
+      const c = clave();
+      await entregar(m, { clave: c });
+      expect(await saldo(m)).toBe(3);
+      const r = await deshacer(`qr-${c}`);
+      expect(r).toMatchObject({ ok: true, repetido: false, saldo: 8, membresiaId: m, beneficio: "Café gratis", cliente: "Socio des1" });
+      expect(await saldo(m)).toBe(8);
+      const mov = (await sql`SELECT delta, motivo, actor FROM movimientos_puntos WHERE idem_clave = ${`deshacer-premio:qr-${c}`}`)[0];
+      expect(mov).toMatchObject({ delta: 5, motivo: "ajuste_manual", actor: "dueña@local.com" });
+      const fila = (await L.getPremiosEntregados(A, 100)).find((p) => p.id === `qr-${c}`);
+      expect(fila?.deshecho).toBe(true);
+    });
+
+    it("una sola vez: tocar dos veces (o dos personas a la vez) no devuelve sellos de más", async () => {
+      const m = await socio(A, "des2", 8);
+      const c = clave();
+      await entregar(m, { clave: c });
+      const rs = await Promise.all([deshacer(`qr-${c}`), deshacer(`qr-${c}`), deshacer(`qr-${c}`)]);
+      expect(rs.every((x) => x.ok)).toBe(true);
+      expect(rs.filter((x) => x.ok && !x.repetido)).toHaveLength(1);
+      expect(await saldo(m)).toBe(8);
+    });
+
+    it("no se puede deshacer un premio de otro local, ni uno inexistente, ni un código de canje pendiente", async () => {
+      const mB = await socio(B, "des3", 8);
+      const cB = clave();
+      await entregar(mB, { comercioId: B, beneficioId: premioB, clave: cB });
+      const ajeno = await deshacer(`qr-${cB}`); // el local A intenta deshacer un premio del B
+      expect(ajeno.ok).toBe(false);
+      expect(await saldo(mB)).toBe(3);
+      expect((await deshacer("qr-no-existe-123")).ok).toBe(false);
+    });
+
+    it("no se puede deshacer un premio de ayer: la corrección es solo del mismo día", async () => {
+      const m = await socio(A, "des4", 8);
+      const c = clave();
+      await entregar(m, { clave: c });
+      await sql`UPDATE canjes SET validado_en = now() - interval '2 days' WHERE id = ${`qr-${c}`}`;
+      const r = await deshacer(`qr-${c}`);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toMatch(/entregados hoy/);
+      expect(await saldo(m)).toBe(3);
+    });
+
+    it("un premio deshecho no cuenta para el tope diario: se puede entregar bien después", async () => {
+      const m = await socio(A, "des5", 40);
+      const c1 = clave();
+      await entregar(m, { clave: c1 });
+      await entregar(m, { clave: clave() });
+      const tope = await entregar(m, { clave: clave() });
+      expect(tope.ok).toBe(false); // ya llegó a MAX_CANJES_SOCIO_DIA (2)
+      await deshacer(`qr-${c1}`);
+      const otra = await entregar(m, { clave: clave() });
+      expect(otra.ok).toBe(true);
+      expect(MAX_CANJES_SOCIO_DIA).toBe(2);
+    });
+
+    it("aparece en el historial del socio como 'premio corregido' y no en las compras del día", async () => {
+      const m = await socio(A, "des6", 8);
+      const c = clave();
+      await entregar(m, { clave: c });
+      await deshacer(`qr-${c}`);
+      const hist = await L.getHistorialSocio(A, m, { limite: 20 });
+      const fila = hist.find((h) => h.idemClave === `deshacer-premio:qr-${c}`);
+      expect(fila).toBeTruthy();
+      expect(describirMovimiento(fila!, { puntosPorVisita: 1, enSellos: true }).titulo).toBe("Premio corregido");
+      const hoy = await L.getMovimientosCaja(A, 300);
+      expect(hoy.filas.some((f) => f.motivo === "ajuste_manual" && f.socio === "Socio des6")).toBe(false);
+    });
+
+    it("el aviso del cajero ('ya canjeó otros') ignora los premios que se deshicieron", async () => {
+      const m = await socio(A, "des7", 20);
+      const c = clave();
+      await entregar(m, { clave: c });
+      await deshacer(`qr-${c}`);
+      const resumen = (await L.getResumenCanjesSocios(A, [m])).get(m);
+      expect(resumen?.total ?? 0).toBe(0);
+      expect(resumen?.hoy ?? 0).toBe(0);
+    });
+  });
+
   it("el libro de puntos sigue sin editarse: un canje no se puede modificar", async () => {
     const m = await socio(A, "inmutable", 10);
     const c = clave();

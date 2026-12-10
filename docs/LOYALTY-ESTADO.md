@@ -559,3 +559,22 @@ es texto libre y no hace falta tocar la base.
 - Todo el detalle, las dudas que solo se resuelven probando y lo que falta para los avisos a un grupo:
   `docs/WALLET-UBICACION-Y-AVISOS.md`.
 
+
+## Tope aparte de misiones y deshacer un premio entregado (diciembre 2026)
+
+- **Tope de misiones confirmadas por la Caja:** 2 por socio por día y 100 por local por día
+  (`MAX_MISIONES_SOCIO_DIA`, `MAX_MISIONES_LOCAL_DIA` en `lib/loyalty-caja.ts`). Es aparte del tope de
+  sellos por compra (5 por socio por día). Con 2 el tope se nota de verdad: el panel ofrece tres misiones que
+  confirma la Caja (redes, historia y reseña), y cada una se cobra una sola vez por socio. Solo cuentan las
+  que confirmó un cajero; el referido se acredita solo y no entra. Pasa por el mismo candado de la Caja:
+  dos cajeros a la vez no se pasan. Un rechazo por tope queda en `eventos_loyalty` (`mision_rechazada`).
+- **Deshacer un premio entregado por error:** solo la dueña o el dueño, solo premios de hoy y de su local,
+  una sola vez por premio. El libro de puntos sigue siendo de solo `INSERT`: se agrega un movimiento
+  compensatorio (`ajuste_manual`, clave `deshacer-premio:<id del canje>`) que devuelve los sellos y queda a
+  nombre de quien lo deshizo. Un premio deshecho no cuenta para el tope diario de premios ni para el aviso
+  "ya canjeó otros", y el pase de Apple y la tarjeta de Google se actualizan solos. En el historial del
+  cliente aparece como "Premio corregido". No hace falta migración: la marca de "deshecho" es la
+  existencia de ese movimiento.
+- Pruebas: `test/loyalty-caja.test.ts`, `test/loyalty-historial.test.ts`, `test/canje-qr.db.test.ts`
+  (una sola vez, otro local, otro día, tope diario, historial) y `test/misiones.db.test.ts` (tope por socio,
+  repetir una ya cobrada, dos cajeros a la vez), más seis casos en `scripts/prueba-permisos.mjs`.
