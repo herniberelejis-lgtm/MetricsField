@@ -165,6 +165,7 @@ export function construirNav({
       tabs: [
         { id: "clientes", label: "Clientes" },
         { id: "seguimiento", label: "Seguimiento" },
+        { id: "avisos", label: "Avisos" },
       ],
     },
     conResenas && {

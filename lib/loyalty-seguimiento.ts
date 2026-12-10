@@ -2,9 +2,9 @@
 // conviene hablarles. Puro y sin base (se testea solo): las consultas traen los
 // datos crudos de cada socio y acá se los clasifica.
 //
-// Los segmentos son para que el DUEÑO contacte en persona: no hay envío de
-// mensajes desde el sistema. Quien dijo que no a las promociones aparece marcado
-// (`aceptaPromos: false`) y la pantalla se lo aclara al dueño.
+// Los segmentos sirven para saber a quién hablarle y son la base de los avisos del club
+// (lib/loyalty-avisos.ts). Quien dijo que no a las promociones aparece marcado
+// (`aceptaPromos: false`) y nunca recibe un aviso: la pantalla se lo aclara al dueño.
 
 export type SocioSeguimiento = {
   membresiaId: string;

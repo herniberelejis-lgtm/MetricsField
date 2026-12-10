@@ -250,6 +250,25 @@ export async function accionPedirCanje(_previo: EstadoFormulario, fd: FormData):
   return null;
 }
 
+/** El socio deja de recibir promociones de este local sin tener que borrar su tarjeta. Es un consentimiento
+ * nuevo con la casilla en "no": la tabla es append-only y siempre vale el último. Los avisos del club miran
+ * ese último consentimiento en el momento de enviar, así que desde acá no le llega ninguno más. */
+export async function accionDejarPromociones(fd: FormData): Promise<void> {
+  const comercioId = texto(fd, "comercioId", 120);
+  await limitarIp("accion", 60);
+  const membresia = await membresiaDeLaSesion(comercioId);
+  await registrarConsentimiento({
+    clienteFinalId: membresia.clienteFinalId,
+    comercioId: membresia.comercioId,
+    version: VERSION_CONSENTIMIENTO,
+    datos: true,
+    wallet: true,
+    marketing: false,
+  });
+  await registrarEventoLoyalty({ comercioId: membresia.comercioId, clienteFinalId: membresia.clienteFinalId, tipo: "promos_desactivadas" });
+  revalidatePath(`/l/${encodeURIComponent(membresia.comercioId)}`);
+}
+
 /** Derecho de supresión: el cliente borra su tarjeta y sus datos de este
  * local con un botón, sin tener que pedírselo a nadie. Funciona aunque el
  * comercio haya apagado Loyalty o esté pausado: borrarse no depende de eso. */

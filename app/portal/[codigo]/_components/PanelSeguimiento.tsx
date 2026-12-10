@@ -133,7 +133,7 @@ export default function PanelSeguimiento({
 
       <Card variant="glass">
         <h3 className="text-sm font-semibold text-slate-900">A quiénes contactar</h3>
-        <p className="mb-3 mt-0.5 text-xs text-slate-600">Grupos armados con la actividad de cada socio, para que les hables vos en persona.</p>
+        <p className="mb-3 mt-0.5 text-xs text-slate-600">Grupos armados con la actividad de cada socio. Hablales en persona o mandales un aviso desde la pestaña Avisos.</p>
         <SegmentosClub segmentos={segmentos} meta={meta} />
       </Card>
     </div>

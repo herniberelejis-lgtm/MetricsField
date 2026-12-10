@@ -72,17 +72,18 @@ de ubicación ni guardamos nada de ubicación del cliente. Quien no lo quiere lo
   tarjeta. Google permite 3 avisos con notificación por tarjeta cada 24 horas (según los resúmenes), y no los
   usamos para otra cosa.
 
-**Lo que falta para mandar avisos a un grupo (el dueño elige a quiénes y qué dice):** hace falta una tabla de
-avisos, la pantalla del dueño, topes de frecuencia y revisión legal. Reglas para no meternos en problemas:
+**Avisos a un grupo (hecho el 10/12/2026, apagado hasta la revisión legal):** el dueño elige a quiénes y qué dice
+desde Clientes → Avisos. El detalle de cómo funciona, los topes y lo que falta está en `docs/LOYALTY-ESTADO.md`
+(sección "Avisos a los socios"). Reglas con las que quedó:
 
-1. **Solo a quien aceptó recibir promociones** (el registro ya guarda esa casilla). Los avisos que no son
-   promoción (por ejemplo "completaste la tarjeta") no la necesitan.
-2. **Cada aviso queda registrado** (quién, cuándo, a cuántos) y se mide cuántos volvieron.
-3. **Topes duros:** pocos avisos por socio por mes, solo de día, y que se pueda dejar de recibir.
+1. **Solo a quien aceptó recibir promociones**, verificado por la base en el momento del envío. Los avisos que no
+   son promoción (por ejemplo "completaste la tarjeta") no la necesitan y siguen saliendo solos.
+2. **Cada aviso queda registrado** (quién, cuándo, a cuántos) en `avisos_club` y `avisos_envios`.
+3. **Topes duros** hechos por el servidor: pocos avisos por socio por mes, pocos por local por semana, solo de día.
 4. **No hay envío a mano ni masivo sin tope.** La frecuencia es parte del producto: si molesta, el cliente borra
    el pase y se pierde el canal.
-5. **Revisión legal** del texto de consentimiento y de los avisos antes de mandar el primero (Ley 25.326 de
-   protección de datos personales).
+5. **Revisión legal pendiente** del texto de consentimiento y de los avisos antes de mandar el primero (Ley 25.326).
+   Hasta entonces `LOYALTY_AVISOS_HABILITADOS` queda sin cargar.
 
 **Qué se puede automatizar sin pedirle nada más al cliente:** "te falta 1 sello" (cuando está por completar),
 "te extrañamos" (cuando hace tiempo que no viene), cumpleaños (si el cliente lo cargó). Todos con los topes de arriba.

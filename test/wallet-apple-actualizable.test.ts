@@ -50,9 +50,9 @@ describe("construirPassJson", () => {
     expect(progreso).toMatchObject({ key: "progreso", label: "SELLOS", value: "3 / 8" });
     expect(progreso.changeMessage).toContain("%@");
     // El dorso conserva la explicación y, si hay link, el acceso a la tarjeta.
-    expect(j.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "info"]);
+    expect(j.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "info", "novedades"]);
     const conLink = construirPassJson({ ...datos, ...servicio, tira: true, linkTarjeta: "https://app.metricsfield.com/l/x" }) as { storeCard: Record<string, any[]> };
-    expect(conLink.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "tarjeta", "info"]);
+    expect(conLink.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "tarjeta", "info", "novedades"]);
   });
 
   describe("ubicación del local: el iPhone muestra el pase al pasar cerca", () => {

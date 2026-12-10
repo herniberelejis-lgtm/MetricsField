@@ -524,3 +524,24 @@ CREATE TABLE IF NOT EXISTS carta_fotos (
   actualizado_en  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_carta_fotos_comercio ON carta_fotos(comercio_id);
+
+-- ---------- Avisos del club (migración 026) ----------
+CREATE TABLE IF NOT EXISTS avisos_club (
+  id             TEXT PRIMARY KEY,
+  comercio_id    TEXT NOT NULL REFERENCES comercios(id) ON DELETE CASCADE,
+  texto          TEXT NOT NULL,
+  segmento       TEXT NOT NULL,
+  creado_por     TEXT NOT NULL DEFAULT '',
+  destinatarios  INTEGER NOT NULL DEFAULT 0,
+  creado_en      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  vence_en       TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_avisos_club_comercio ON avisos_club(comercio_id, creado_en DESC);
+
+CREATE TABLE IF NOT EXISTS avisos_envios (
+  aviso_id     TEXT NOT NULL REFERENCES avisos_club(id) ON DELETE CASCADE,
+  membresia_id TEXT NOT NULL REFERENCES membresias(id) ON DELETE CASCADE,
+  creado_en    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (aviso_id, membresia_id)
+);
+CREATE INDEX IF NOT EXISTS idx_avisos_envios_membresia ON avisos_envios(membresia_id, creado_en DESC);

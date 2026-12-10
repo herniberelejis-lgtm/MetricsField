@@ -29,6 +29,9 @@ export type TipoEventoLoyalty =
   | "canje_rechazado"
   | "escaneo_rechazado"
   | "cooldown_bloqueado"
+  | "aviso_enviado"
+  | "aviso_rechazado"
+  | "promos_desactivadas"
   | "baja";
 
 /** Hash de IP para eventos_loyalty — nunca se guarda la IP en texto plano
