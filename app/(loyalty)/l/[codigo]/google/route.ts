@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
-import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal } from "@/lib/loyalty-firma";
+import { COOKIE_CLIENTE_FINAL, crearCodigoSocio, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import { hashearIp } from "@/lib/loyalty-antifraude";
 import { comercioConLoyalty, emitirTarjetaGoogle, linkTarjeta, origenLoyalty, walletGoogleConfigurado } from "@/lib/loyalty";
 import { calcularSaldo, getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
@@ -50,6 +50,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ codi
     nombreCliente: persona.nombre,
     saldo,
     linkTarjeta: linkTarjeta(origen, codigo, membresia.id),
+    // El mismo QR que lleva el objeto emitido: si Google crea la tarjeta desde este link, no puede salir sin él.
+    codigoSocio: crearCodigoSocio(membresia.id),
   });
   return NextResponse.redirect(link, 303);
 }

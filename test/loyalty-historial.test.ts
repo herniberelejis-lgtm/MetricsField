@@ -65,3 +65,19 @@ describe("describirMovimiento: a qué se debe cada sello", () => {
     expect(describirMovimiento(fila({ actor: "" }), op).actor).toBe("");
   });
 });
+
+describe("premio deshecho", () => {
+  const mov = { id: 9, motivo: "ajuste_manual", delta: 8, idemClave: "deshacer-premio:qr-abc123", creadoEn: "2026-12-09T12:00:00Z", actor: "", misionTipo: null, misionUrl: null, premio: null } as MovimientoCrudo;
+  it("se distingue de una compra deshecha y de un ajuste cualquiera", () => {
+    expect(tipoDeMovimiento(mov)).toBe("premio_deshecho");
+    expect(tipoDeMovimiento({ ...mov, idemClave: "deshacer:44" })).toBe("deshecho");
+    expect(tipoDeMovimiento({ ...mov, idemClave: "ajuste:otro" })).toBe("ajuste");
+  });
+  it("el cliente lo lee como una devolución de sellos, no como un ajuste misterioso", () => {
+    const v = describirMovimiento(mov, { puntosPorVisita: 1, enSellos: true });
+    expect(v.titulo).toBe("Premio corregido");
+    expect(v.detalle).toMatch(/devolvió los sellos/);
+    expect(v.cantidad).toBe("+8 sellos");
+    expect(v.suma).toBe(true);
+  });
+});

@@ -29,7 +29,10 @@ import {
 import { describirMovimiento } from "@/lib/loyalty-historial";
 import { botonParaCliente, descripcionParaCliente, valorDeMision } from "@/lib/loyalty-misiones";
 import { urlSegura } from "@/lib/url";
-import { accionDarseDeBaja } from "./actions";
+import { getAjustesClub } from "@/lib/db/club-ajustes";
+import { codigoCampaniaValido, sellosDeCampania } from "@/lib/loyalty-automaticos";
+import { accionDarseDeBaja, accionDejarPromociones } from "./actions";
+import { aceptaPromociones } from "@/lib/db/avisos";
 import {
   BotonCanjear,
   BotonMision,
@@ -47,6 +50,11 @@ export const metadata: Metadata = { title: "Tu tarjeta de puntos", robots: { ind
 // Qué dice cada misión y su botón: lib/loyalty-misiones.ts (descripcionParaCliente / botonParaCliente).
 // La de reseña premia el acto de opinar, nunca la calificación: mismo link público de Google para todos,
 // sin filtro por estrellas (ver CLAUDE.md, star-gate).
+
+/** "1 sello" / "8 sellos": la tarjeta habla en sellos, los beneficios también. */
+function textoSellos(n: number): string {
+  return n === 1 ? "1 sello" : `${n} sellos`;
+}
 
 function Pantalla({ children }: { children: React.ReactNode }) {
   return (
@@ -69,7 +77,7 @@ export default async function LoyaltyLandingPage({
   searchParams,
 }: {
   params: Promise<{ codigo: string }>;
-  searchParams: Promise<{ v?: string; ref?: string; bienvenida?: string; baja?: string; wallet?: string }>;
+  searchParams: Promise<{ v?: string; ref?: string; c?: string; bienvenida?: string; baja?: string; wallet?: string }>;
 }) {
   const { codigo } = await params;
   const sp = await searchParams;
@@ -77,10 +85,14 @@ export default async function LoyaltyLandingPage({
   const h = await headers();
   limpiarVencidos();
   const ip = ipDelRequest(h);
-  if (!(await permitir(`loyalty-landing:${ip}`, 60, 10 * 60_000))) notFound();
+  const clienteFinalId = leerCookieClienteFinal((await cookies()).get(COOKIE_CLIENTE_FINAL)?.value);
+  // Con sesión de socio (firmada) el límite es por persona; sin sesión, por IP. Antes era siempre por IP, y
+  // la tarjeta abierta se refresca sola cada 20 s (~30 pedidos cada 10 min): dos socios en el WiFi del local,
+  // o detrás del mismo NAT de la compañía de celular, agotaban el cupo y el tercero veía un 404.
+  const claveLimite = clienteFinalId ? `loyalty-landing:socio:${clienteFinalId}` : `loyalty-landing:${ip}`;
+  if (!(await permitir(claveLimite, 60, 10 * 60_000))) notFound();
 
   const ctx = await comercioConLoyalty(codigo);
-  const clienteFinalId = leerCookieClienteFinal((await cookies()).get(COOKIE_CLIENTE_FINAL)?.value);
   if (!ctx) {
     // Club apagado, pausado o cuenta en baja: nada de puntos ni canjes, pero
     // quien tenía tarjeta acá igual puede borrar sus datos (derecho de supresión).
@@ -131,6 +143,20 @@ export default async function LoyaltyLandingPage({
 
   // ---------- Sin tarjeta en este comercio ----------
   if (!persona || !membresia) {
+    // Link de campaña (?c=): el regalo extra se muestra solo si el código es el de la campaña activa; el
+    // servidor lo vuelve a calcular al registrar.
+    const campania = codigoCampaniaValido(sp.c) ?? "";
+    const pvAlta = Math.max(1, programa.puntosPorVisita);
+    const costoAlta = campania ? ((await getBeneficios(comercio.id, true))[0]?.costoPuntos ?? 0) : 0;
+    const extraCampania = campania
+      ? sellosDeCampania({
+          codigoPedido: campania,
+          ajustes: await getAjustesClub(comercio.id),
+          meta: costoAlta > 0 ? Math.ceil(costoAlta / pvAlta) : 0,
+          sellosBienvenida: Math.floor(programa.puntosBienvenida / pvAlta),
+        })
+      : 0;
+    const regalo = programa.puntosBienvenida + extraCampania * pvAlta;
     return (
       <Pantalla>
         {encabezado}
@@ -142,19 +168,25 @@ export default async function LoyaltyLandingPage({
         <Tarjeta>
           <p className="text-lg font-semibold text-slate-900">
             Juntá sellos en cada visita
-            {programa.puntosBienvenida > 0 && ` y arrancá con ${programa.puntosBienvenida} de regalo`}.
+            {regalo > 0 && ` y arrancá con ${regalo} de regalo`}.
           </p>
+          {extraCampania > 0 && (
+            <p className="mt-2 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+              Por venir de esta promo: {textoSellos(extraCampania)} extra
+            </p>
+          )}
           <p className="mt-1 text-sm text-slate-500">
             Tu tarjeta queda en Google Wallet: no tenés que bajar ninguna app.
           </p>
           <div className="mt-5">
             {persona ? (
-              <FormularioUnirse comercioId={comercio.id} nombreComercio={comercio.nombre} />
+              <FormularioUnirse comercioId={comercio.id} nombreComercio={comercio.nombre} campania={extraCampania > 0 ? campania : ""} />
             ) : (
               <FormularioRegistro
                 comercioId={comercio.id}
                 nombreComercio={comercio.nombre}
                 referido={(sp.ref ?? "").slice(0, 80)}
+                campania={extraCampania > 0 ? campania : ""}
               />
             )}
           </div>
@@ -181,6 +213,7 @@ export default async function LoyaltyLandingPage({
   }
 
   const saldo = await calcularSaldo(membresia.id);
+  const recibePromos = await aceptaPromociones(persona.id, comercio.id).catch(() => false);
   // Reintento barato: si Google falló al emitir, cada visita a la página lo
   // vuelve a intentar (la base ya tiene los puntos).
   if (membresia.estadoGoogle === "error" && walletGoogleConfigurado()) {
@@ -237,12 +270,12 @@ export default async function LoyaltyLandingPage({
         </p>
       </Tarjeta>
 
+      {/* El botón oficial de Google, sin tocar (la guía de marca lo exige para aprobar la publicación del
+          emisor): SVG de Google en español de Latinoamérica, 56 px de alto (mínimo 48) y 8 px de aire. */}
       {walletGoogleConfigurado() && !esIphone && (
-        <a
-          href={`/l/${encodeURIComponent(comercio.id)}/google`}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-black px-5 py-3.5 text-base font-semibold text-white"
-        >
-          Guardar en Google Wallet
+        <a href={`/l/${encodeURIComponent(comercio.id)}/google`} className="mx-auto block w-fit p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca, no se optimiza */}
+          <img src="/wallet/agregar-a-google-wallet.svg" alt="Agregar a Google Wallet" width={239} height={55} className="h-14 w-auto" />
         </a>
       )}
       {esIphone && walletAppleConfigurado() && (
@@ -278,7 +311,9 @@ export default async function LoyaltyLandingPage({
               <li key={b.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">{b.nombre}</p>
-                  <p className="text-xs text-slate-500">{b.costoPuntos} puntos</p>
+                  <p className="text-xs text-slate-500">
+                    {sellos.modo === "sellos" ? textoSellos(Math.ceil(b.costoPuntos / programa.puntosPorVisita)) : `${b.costoPuntos} puntos`}
+                  </p>
                 </div>
                 <BotonCanjear comercioId={comercio.id} beneficioId={b.id} alcanza={saldo >= b.costoPuntos} />
               </li>
@@ -349,6 +384,16 @@ export default async function LoyaltyLandingPage({
             Privacidad
           </a>
         </p>
+        {recibePromos ? (
+          <form action={accionDejarPromociones}>
+            <input type="hidden" name="comercioId" value={comercio.id} />
+            <button type="submit" className="underline underline-offset-2">
+              Dejar de recibir promociones de este local
+            </button>
+          </form>
+        ) : (
+          <p>No recibís promociones de este local.</p>
+        )}
         <form action={accionDarseDeBaja}>
           <input type="hidden" name="comercioId" value={comercio.id} />
           <button type="submit" className="underline underline-offset-2">

@@ -90,6 +90,18 @@ export async function marcarPasesAppleDeComercio(comercioId: string): Promise<st
   return filas.map((f) => f.id as string);
 }
 
+/** Marca como modificados los pases de estas tarjetas que están en algún celular (solo las del comercio). */
+export async function marcarPasesAppleDeMembresias(comercioId: string, membresiaIds: string[]): Promise<string[]> {
+  if (membresiaIds.length === 0) return [];
+  const filas = await sql`
+    UPDATE membresias SET apple_actualizado_en = now()
+    WHERE comercio_id = ${comercioId} AND id IN ${sql(membresiaIds)}
+      AND id IN (SELECT membresia_id FROM apple_registros)
+    RETURNING id
+  `;
+  return filas.map((f) => f.id as string);
+}
+
 export async function dispositivosDeMembresias(membresiaIds: string[], limite = 2000): Promise<DispositivoApple[]> {
   if (membresiaIds.length === 0) return [];
   const filas = await sql`

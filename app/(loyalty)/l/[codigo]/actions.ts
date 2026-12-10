@@ -30,11 +30,16 @@ import {
   getMembresia,
   getMembresiaPorId,
   getMisiones,
+  getBeneficios,
   obtenerOCrearMembresia,
   registrarConsentimiento,
   registrarEventoLoyalty,
+  registrarMovimiento,
   type Membresia,
 } from "@/lib/db/loyalty";
+import { getAjustesClub } from "@/lib/db/club-ajustes";
+import { sellosDeCampania } from "@/lib/loyalty-automaticos";
+import type { ProgramaLoyalty } from "@/lib/types";
 import { desactivarObjeto } from "@/lib/wallet/google";
 
 // Escrituras del cliente final (4to sistema de acceso). Cada action repite
@@ -106,6 +111,8 @@ async function darDeAlta(datos: {
   marketing: boolean;
   esPersonaNueva: boolean;
   ref: string;
+  /** Código del link de campaña con el que llegó (?c=), o "" (ver lib/loyalty-automaticos.ts). */
+  campania: string;
   ip: string;
 }) {
   const { comercio, programa } = await contexto(datos.comercioId);
@@ -119,10 +126,22 @@ async function darDeAlta(datos: {
   });
   const membresia = await obtenerOCrearMembresia(datos.clienteFinalId, comercio.id);
   if (membresia.nueva) {
+    // Link de campaña: sellos de regalo extra, una sola vez por tarjeta (idem_clave) y sin completarla.
+    const campania = datos.campania ? await sellosDeCampaniaParaAlta(comercio.id, programa, datos.campania) : null;
+    if (campania) {
+      await registrarMovimiento({
+        membresiaId: membresia.id,
+        delta: campania.sellos * Math.max(1, programa.puntosPorVisita),
+        motivo: "bienvenida",
+        idemClave: `campania:${membresia.id}`,
+      });
+    }
     await registrarEventoLoyalty({
       comercioId: comercio.id,
       clienteFinalId: datos.clienteFinalId,
       tipo: "registro",
+      // El detalle cuenta los registros de cada campaña en el portal (contarRegistrosCampania).
+      detalle: campania ? `campania:${campania.codigo}` : undefined,
       ipHash: hashearIp(datos.ip),
     });
   }
@@ -155,6 +174,20 @@ async function darDeAlta(datos: {
     saldo: await calcularSaldo(membresia.id),
     origen: await origenLoyalty(),
   });
+}
+
+/** Los sellos de campaña que le tocan a un alta, o null si el código no es el de la campaña activa. */
+async function sellosDeCampaniaParaAlta(comercioId: string, programa: ProgramaLoyalty, codigoPedido: string): Promise<{ sellos: number; codigo: string } | null> {
+  const [ajustes, beneficios] = await Promise.all([getAjustesClub(comercioId), getBeneficios(comercioId, true)]);
+  const pv = Math.max(1, programa.puntosPorVisita);
+  const costo = beneficios[0]?.costoPuntos ?? 0;
+  const sellos = sellosDeCampania({
+    codigoPedido,
+    ajustes,
+    meta: costo > 0 ? Math.ceil(costo / pv) : 0,
+    sellosBienvenida: Math.floor(programa.puntosBienvenida / pv),
+  });
+  return sellos > 0 && ajustes.campaniaCodigo ? { sellos, codigo: ajustes.campaniaCodigo } : null;
 }
 
 export async function accionRegistrarse(_previo: EstadoFormulario, fd: FormData): Promise<EstadoFormulario> {
@@ -191,6 +224,7 @@ export async function accionRegistrarse(_previo: EstadoFormulario, fd: FormData)
       marketing: fd.get("marketing") === "on",
       esPersonaNueva: true,
       ref: texto(fd, "ref", 80),
+      campania: texto(fd, "campania", 40),
       ip,
     });
   } catch (e) {
@@ -219,6 +253,7 @@ export async function accionUnirse(_previo: EstadoFormulario, fd: FormData): Pro
       marketing: fd.get("marketing") === "on",
       esPersonaNueva: false,
       ref: "",
+      campania: texto(fd, "campania", 40),
       ip,
     });
   } catch (e) {
@@ -248,6 +283,25 @@ export async function accionPedirCanje(_previo: EstadoFormulario, fd: FormData):
   }
   revalidatePath(`/l/${comercioId}`);
   return null;
+}
+
+/** El socio deja de recibir promociones de este local sin tener que borrar su tarjeta. Es un consentimiento
+ * nuevo con la casilla en "no": la tabla es append-only y siempre vale el último. Los avisos del club miran
+ * ese último consentimiento en el momento de enviar, así que desde acá no le llega ninguno más. */
+export async function accionDejarPromociones(fd: FormData): Promise<void> {
+  const comercioId = texto(fd, "comercioId", 120);
+  await limitarIp("accion", 60);
+  const membresia = await membresiaDeLaSesion(comercioId);
+  await registrarConsentimiento({
+    clienteFinalId: membresia.clienteFinalId,
+    comercioId: membresia.comercioId,
+    version: VERSION_CONSENTIMIENTO,
+    datos: true,
+    wallet: true,
+    marketing: false,
+  });
+  await registrarEventoLoyalty({ comercioId: membresia.comercioId, clienteFinalId: membresia.clienteFinalId, tipo: "promos_desactivadas" });
+  revalidatePath(`/l/${encodeURIComponent(membresia.comercioId)}`);
 }
 
 /** Derecho de supresión: el cliente borra su tarjeta y sus datos de este

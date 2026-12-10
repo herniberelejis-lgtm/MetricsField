@@ -21,6 +21,15 @@ export default function PaseDemo() {
             ✓ Google aceptó la clase y la tarjeta. Falta guardarla en el celular.
           </p>
           {resultado.tarjetaRica?.ok && <p className="text-sm text-emerald-700">✓ Google también aceptó la tarjeta con sellos, premio y ubicación.</p>}
+          {resultado.premioVerde.ok ? (
+            <p className="text-sm text-emerald-700">✓ Google aceptó la tarjeta verde de premio listo: la de prueba se guarda verde, así la ve un socio que completó.</p>
+          ) : (
+            <div className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm">
+              <p className="font-semibold text-amber-800">Google no aceptó pasar la tarjeta a verde (premio listo).</p>
+              <p className="text-amber-800">La tarjeta se guarda con el color normal y los socios no la van a ver ponerse verde; el resto sigue andando.</p>
+              <pre className="whitespace-pre-wrap break-all text-xs text-amber-900/70">{resultado.premioVerde.error}</pre>
+            </div>
+          )}
           {resultado.tarjetaRica && !resultado.tarjetaRica.ok && (
             <div className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm">
               <p className="font-semibold text-amber-800">Google no aceptó la tarjeta con sellos, premio y ubicación.</p>

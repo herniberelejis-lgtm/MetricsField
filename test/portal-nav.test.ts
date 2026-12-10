@@ -35,7 +35,7 @@ describe("navegación del portal según los servicios", () => {
   it("las pestañas de cada sección son las pantallas que antes eran entradas sueltas", () => {
     const nav = hojas(construirNav({ resenasPendientes: 0, conLoyalty: true, conResenas: true, conPagina: true }));
     const tabs = (id: string) => nav.find((h) => h.id === id)?.tabs?.map((t) => t.id);
-    expect(tabs("clientes")).toEqual(["clientes", "seguimiento"]);
+    expect(tabs("clientes")).toEqual(["clientes", "seguimiento", "avisos"]);
     expect(tabs("resenas")).toEqual(["resenas", "rating", "competidores", "informe"]);
     expect(tabs("pagina")).toEqual(["pagina", "carta"]);
     expect(tabs("tarjeta")).toEqual(["tarjeta", "ofertas", "misiones"]);
@@ -45,7 +45,7 @@ describe("navegación del portal según los servicios", () => {
   it("nada queda sin alcanzar: todo panel de antes se llega por una entrada, una pestaña o un alias", () => {
     const nav = hojas(construirNav({ resenasPendientes: 0, conLoyalty: true, conResenas: true, conPagina: true }));
     const llegan = new Set([...alcanzables(nav), ...nav.flatMap((h) => Object.keys(h.alias ?? {}))]);
-    for (const id of ["inicio", "caja", "clientes", "seguimiento", "ofertas", "misiones", "tarjeta", "pagina", "carta", "resumen", "resenas", "conclusiones", "rating", "competidores", "mes", "dispositivos", "escaneos", "equipo"]) {
+    for (const id of ["inicio", "caja", "clientes", "seguimiento", "avisos", "ofertas", "misiones", "tarjeta", "pagina", "carta", "resumen", "resenas", "conclusiones", "rating", "competidores", "mes", "dispositivos", "escaneos", "equipo"]) {
       expect(llegan.has(id), id).toBe(true);
     }
   });

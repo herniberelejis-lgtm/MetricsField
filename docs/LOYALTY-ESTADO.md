@@ -372,11 +372,27 @@ Pestaña **Seguimiento del club** en `/portal/<código>`, solo lectura:
   nuevos de la semana y mejores clientes (8 o más visitas), con nombre, celular, sellos y si
   aceptaron promociones.
 
-**Decisión del dueño (09/12/2026): los avisos a los clientes los hace el dueño en persona.**
-El sistema no envía mensajes ni se va a construir un canal de envío (WhatsApp, correo o push).
-Los segmentos están para que el dueño sepa a quién hablarle; a quien dijo que no a las
-promociones se le marca "No acepta" y la pantalla recuerda no escribirle publicidad.
+**Avisos a los socios (decisión del dueño, 10/12/2026 — reemplaza la del 09/12, que era "los avisos los hace
+el dueño en persona").** Los segmentos siguen sirviendo para que el dueño sepa a quién hablarle, y ahora
+además puede mandar un aviso por la Wallet desde la pestaña **Clientes → Avisos**:
 
+- **Apagado por defecto.** Con `LOYALTY_AVISOS_HABILITADOS` sin cargar (o distinta de `true`), la pestaña solo
+  explica cómo va a funcionar y el servidor rechaza cualquier envío. Se prende cuando termine la revisión legal
+  del texto de consentimiento y de los avisos (Ley 25.326).
+- **Solo a quien aceptó promociones.** La base vuelve a mirar el ÚLTIMO consentimiento de cada socio dentro de
+  la transacción del envío; lo que calculó la pantalla es una vista previa.
+- **Topes hechos por el servidor:** 2 avisos por socio cada 30 días, con 7 días de separación; 2 avisos por
+  local por semana; solo de 9:00 a 20:59 (Córdoba). Con candado por local: dos envíos a la vez no se pasan.
+- **El texto:** de 8 a 110 letras, sin links, sin MAYÚSCULAS gritadas, sin pedir ni premiar reseñas.
+- **Cómo llega:** Apple — el pase lleva un campo "Novedades" con `changeMessage`, y el iPhone muestra el texto
+  en la pantalla bloqueada cuando el pase se actualiza (solo los pases que ya se actualizaron después de
+  este cambio tienen el campo; el resto lo recibe en su próxima actualización). Google — un mensaje con
+  notificación en la tarjeta (`addMessage`, 3 por tarjeta cada 24 hs permitidos por Google; usamos mucho menos).
+- **Registro:** `avisos_club` (qué se dijo y a cuántos) y `avisos_envios` (a quién llegó), migración 026. Se
+  borran junto con el socio. Cada envío y cada rechazo quedan en `eventos_loyalty`.
+- **Lo que NO está hecho:** avisos automáticos (cumpleaños, "te extrañamos", "te falta 1 sello"), programar un
+  envío para después, medir cuántos volvieron después de un aviso, y que el socio se dé de baja de las
+  promociones sin borrar su tarjeta (hoy solo puede borrarse del club o no aceptar al registrarse).
 
 ### Caja (mostrador) y su seguridad
 
@@ -499,12 +515,17 @@ entregar el premio el saldo baja y vuelve sola al color de la marca.
 - **Tarjeta web** y **vista previa del constructor** (llevando el control "Probar con" hasta el final).
 - **Pase de Apple:** el fondo, las letras y los casilleros cambian de color con el mismo pase que se
   actualiza solo al sumar un sello o entregar un premio.
-- **Google Wallet: no cambia.** En Google el color se define en la clase de la tarjeta (una por local) y no
-  se puede cambiar por tarjeta. Para señalarlo ahí habría que usar una imagen o un texto propio de cada
-  tarjeta; no está hecho porque no se puede probar sin una cuenta de prueba de Google.
+- **Google Wallet (10/12/2026):** también se pone verde. Google define el color en la clase (una por local)
+  y no deja cambiarlo por tarjeta, así que cada local tiene una **clase gemela verde**
+  (`<issuer>.<comercio>.premio`, mismo nombre y logo) y la tarjeta del socio se pasa a esa al completar y
+  vuelve a la del local al entregar el premio (`colorDePremioEnGoogle` en `lib/loyalty.ts`, en cada
+  actualización del saldo). Es best-effort: si Google lo rechaza, la tarjeta queda con el color normal y el
+  saldo igual se actualiza. Los locales que ya tenían clase reciben la verde la primera vez que un socio
+  completa, o al guardar la tarjeta en el portal. **Falta verlo en un Android real:** `/admin/wallet-prueba`
+  ya prueba este camino y avisa si Google lo acepta (la tarjeta de prueba se guarda verde).
 
-La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
-repitas la condición en otro lado.
+La regla vive en `colorDeTarjeta` / `calcularSellos(...).completa` (`lib/loyalty-sellos.ts`) y la usan la
+tarjeta web, el pase de Apple y Google: no repitas la condición en otro lado.
 
 ## La Caja dividida en dos: sellar y canjear (diciembre 2026)
 
@@ -559,3 +580,55 @@ es texto libre y no hace falta tocar la base.
 - Todo el detalle, las dudas que solo se resuelven probando y lo que falta para los avisos a un grupo:
   `docs/WALLET-UBICACION-Y-AVISOS.md`.
 
+
+## Tope aparte de misiones y deshacer un premio entregado (diciembre 2026)
+
+- **Tope de misiones confirmadas por la Caja:** 2 por socio por día y 100 por local por día
+  (`MAX_MISIONES_SOCIO_DIA`, `MAX_MISIONES_LOCAL_DIA` en `lib/loyalty-caja.ts`). Es aparte del tope de
+  sellos por compra (5 por socio por día). Con 2 el tope se nota de verdad: el panel ofrece tres misiones que
+  confirma la Caja (redes, historia y reseña), y cada una se cobra una sola vez por socio. Solo cuentan las
+  que confirmó un cajero; el referido se acredita solo y no entra. Pasa por el mismo candado de la Caja:
+  dos cajeros a la vez no se pasan. Un rechazo por tope queda en `eventos_loyalty` (`mision_rechazada`).
+- **Deshacer un premio entregado por error:** solo la dueña o el dueño, solo premios de hoy y de su local,
+  una sola vez por premio. El libro de puntos sigue siendo de solo `INSERT`: se agrega un movimiento
+  compensatorio (`ajuste_manual`, clave `deshacer-premio:<id del canje>`) que devuelve los sellos y queda a
+  nombre de quien lo deshizo. Un premio deshecho no cuenta para el tope diario de premios ni para el aviso
+  "ya canjeó otros", y el pase de Apple y la tarjeta de Google se actualizan solos. En el historial del
+  cliente aparece como "Premio corregido". No hace falta migración: la marca de "deshecho" es la
+  existencia de ese movimiento.
+- Pruebas: `test/loyalty-caja.test.ts`, `test/loyalty-historial.test.ts`, `test/canje-qr.db.test.ts`
+  (una sola vez, otro local, otro día, tope diario, historial) y `test/misiones.db.test.ts` (tope por socio,
+  repetir una ya cobrada, dos cajeros a la vez), más seis casos en `scripts/prueba-permisos.mjs`.
+
+## Avisos automáticos, link de campaña, cartel para imprimir y métricas (10/12/2026)
+
+Ideas tomadas de lo que vende la competencia (Loyalz Club). **Migración 027 (a mano en Neon):**
+`db/migrations/027_club_ajustes.sql` crea `club_ajustes` (una fila por local). Sin ella el club anda igual:
+todo esto queda apagado y el portal avisa al guardar.
+
+- **Aviso después de cada sello** (portal → Avisos → Avisos automáticos): en Google, un mensaje con
+  notificación "¡Sumaste un sello! Te faltan 3 para…" o "¡Completaste tu tarjeta!". Es de servicio (no
+  promo): no pide el consentimiento de promociones. Uno por socio cada 20 horas como mucho; completar la
+  tarjeta avisa siempre. En iPhone ya salía solo (el pase muestra "Tu tarjeta ahora tiene…"). Apagado por
+  defecto en cada local. Código: `avisoSelloEnGoogle` en `lib/loyalty.ts`.
+- **Te extrañamos**: los lunes a las 9 (va dentro del cron `resumen-semanal`, porque el plan de Vercel limita
+  los crons y el diario corre de madrugada), a quienes no vienen hace 31 a 120 días. Es publicidad: necesita
+  `LOYALTY_AVISOS_HABILITADOS=true`, solo a quien aceptó promociones, uno cada 60 días como mucho y cuenta
+  para los topes por socio de los avisos. No gasta el cupo semanal del dueño (segmento `auto-extranamos`).
+  Código: `enviarExtranamosDeTodos` en `lib/loyalty-avisos-envio.ts`.
+- **Link de campaña** (portal → Tarjeta del club): `/l/<local>?c=<código>` regala sellos extra al registrarse
+  desde un anuncio o volante. Una campaña a la vez, nunca hace nacer la tarjeta completa, una sola vez por
+  tarjeta (`idem_clave = campania:<membresía>`), y el portal muestra cuántos se sumaron por esa campaña en 30
+  días. Igual que la bienvenida: quien se da de baja y vuelve, cobra de nuevo (riesgo aceptado).
+- **Cartel para imprimir**: `/portal/<código>/cartel/<local>` (botón en "Tu link y QR del club"), A4 con el
+  logo, la promo en grande ("Juntá 8 sellos y llevate un café"), el QR y los tres pasos. Con `?c=` lleva el
+  link de la campaña. Solo dueña/dueño.
+- **Seguimiento**: top 10 de clientes por visitas y nuevos contra recurrentes de los últimos 30 días.
+
+Reglas puras y sus tests: `lib/loyalty-automaticos.ts`, `test/loyalty-automaticos.test.ts`. Permisos (empleado y
+otro local no cambian ajustes ni ven el cartel): casos nuevos al final de `scripts/prueba-permisos.mjs`.
+
+**Pendiente de una decisión — premios intermedios** ("a los 5 sellos 20 % off, a los 10 un servicio
+gratis"): con el libro de puntos de hoy, canjear el premio chico descuenta sus sellos y el socio vuelve a
+empezar. Para que el intermedio NO descuente hay que tocar el canje, que es la parte que mueve valor: se
+decide antes de programarlo.

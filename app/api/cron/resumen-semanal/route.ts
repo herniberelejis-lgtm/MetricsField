@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { enviarAvisosPiezas, enviarResumenesSemanales } from "@/lib/db";
 import { revisarPiezasAutogestionadas } from "@/lib/revision-piezas";
+import { enviarExtranamosDeTodos } from "@/lib/loyalty-avisos-envio";
 
 // "Tu semana en Google": cada lunes a las 12:00 UTC = 09:00 en Córdoba (ver
 // vercel.json). Mismo control que el cron de sincronización: Vercel Cron
@@ -35,5 +36,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     console.error("Revisión de piezas:", e instanceof Error ? e.message : e);
     revision = { error: "falló" };
   }
-  return NextResponse.json({ ...comercios, piezas, revision });
+  // "Te extrañamos" del club (lib/loyalty-avisos-envio.ts): va acá por el mismo límite de crons, y porque
+  // el lunes a las 9 es horario de avisos. Si falla, lo anterior ya salió.
+  let extranamos: Awaited<ReturnType<typeof enviarExtranamosDeTodos>> | { error: string };
+  try {
+    extranamos = await enviarExtranamosDeTodos();
+  } catch (e) {
+    console.error("Te extrañamos del club:", e instanceof Error ? e.message : e);
+    extranamos = { error: "falló" };
+  }
+  return NextResponse.json({ ...comercios, piezas, revision, extranamos });
 }

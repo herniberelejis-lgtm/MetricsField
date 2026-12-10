@@ -3,7 +3,7 @@ import path from "node:path";
 import { readFile } from "node:fs/promises";
 import { ImageResponse } from "next/og";
 import sharp from "sharp";
-import { colorMarcaValido, colorSobre, COLOR_MARCA_DEFAULT } from "@/lib/loyalty-sellos";
+import { paletaTarjeta } from "@/lib/loyalty-color";
 import { TIRA_ALTO, TIRA_ANCHO } from "@/lib/wallet/tira";
 
 // El texto del pase de Apple (cuál es el premio y cuánto falta) dibujado dentro de la imagen de la
@@ -40,11 +40,12 @@ const CACHE_MAX = 60;
 /** PNG transparente del tamaño de la tira (a ESCALA_TEXTO) con el premio y la frase de progreso,
  * centrados arriba. El color de las letras sale del fondo del pase, como en el resto de la tarjeta. */
 export async function textoTiraPng(args: { premio?: string; frase: string; color: string }): Promise<Buffer> {
-  const fondo = colorMarcaValido(args.color) ?? COLOR_MARCA_DEFAULT;
-  const tinta = colorSobre(fondo);
+  // Las letras salen de la paleta del fondo: el premio con la tinta y la frase con el texto secundario, que es
+  // la tinta mezclada con el fondo (no un gris ni una transparencia), así toma el tono de la tarjeta.
+  const { tinta, suave } = paletaTarjeta(args.color);
   const premio = args.premio ? textoDibujable(args.premio, 60) : "";
   const frase = textoDibujable(args.frase, 60);
-  const clave = `${tinta}|${premio}|${frase}`;
+  const clave = `${tinta}|${suave}|${premio}|${frase}`;
   const guardado = cache.get(clave);
   if (guardado) return guardado;
 
@@ -82,7 +83,7 @@ export async function textoTiraPng(args: { premio?: string; frase: string; color
             fontWeight: 500,
             fontSize: 12.5 * k,
             lineHeight: 1.3,
-            opacity: 0.82,
+            color: suave,
             whiteSpace: "nowrap",
             textAlign: "center",
           }}
@@ -111,4 +112,36 @@ export async function textoTiraPng(args: { premio?: string; frase: string; color
 export async function componerTira(base: Buffer, texto: Buffer, escala: number): Promise<Buffer> {
   const encima = await sharp(texto).resize(TIRA_ANCHO * escala, TIRA_ALTO * escala).png().toBuffer();
   return sharp(base).composite([{ input: encima }]).png().toBuffer();
+}
+
+/** El avatar circular del local para el pase: su logo sobre blanco (con aire alrededor, sin cortarlo) o, si no
+ * subió ninguno, su inicial en Montserrat con el tono de su color. Así el pase y la tarjeta web muestran lo
+ * mismo, y un logo con fondo blanco no queda como un rectángulo pegado sobre un pase de color. Transparente
+ * fuera del círculo. */
+export async function avatarPng(args: { logo?: Buffer | null; nombre: string; color: string; px: number }): Promise<Buffer> {
+  const { px } = args;
+  const circulo = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}" fill="#ffffff"/></svg>`);
+  if (args.logo) {
+    const lado = Math.round(px * 0.72);
+    const dentro = await sharp(args.logo, { limitInputPixels: 4096 * 4096 })
+      .resize(lado, lado, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .png()
+      .toBuffer();
+    const margen = Math.round((px - lado) / 2);
+    return sharp(circulo).composite([{ input: dentro, left: margen, top: margen }]).png().toBuffer();
+  }
+  const { seminegrita } = await cargarFuentes();
+  const p = paletaTarjeta(args.color);
+  // La letra va con el color del local si se lee sobre blanco; si es demasiado claro, con su tinta.
+  const letra = p.modo === "oscuro" ? p.fondo : p.tinta;
+  const inicial = textoDibujable(args.nombre, 2).charAt(0).toUpperCase() || "?";
+  const imagen = new ImageResponse(
+    (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: px, height: px, borderRadius: px, background: "#ffffff", color: letra, fontFamily: "Montserrat", fontWeight: 600, fontSize: px * 0.5 }}>
+        {inicial}
+      </div>
+    ),
+    { width: px, height: px, fonts: [{ name: "Montserrat", data: seminegrita.buffer.slice(seminegrita.byteOffset, seminegrita.byteOffset + seminegrita.byteLength) as ArrayBuffer, weight: 600, style: "normal" }] },
+  );
+  return Buffer.from(await imagen.arrayBuffer());
 }

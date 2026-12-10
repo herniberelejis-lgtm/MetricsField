@@ -63,6 +63,10 @@ import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
 import MisionesPanel, { type MisionVista } from "@/components/portal/MisionesPanel";
 import { etiquetaMision, confirmaElCajero, usuarioDeRed, valorDeMision } from "@/lib/loyalty-misiones";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
+import AvisosPanel from "@/components/portal/AvisosPanel";
+import { avisosHabilitados, audienciasPosibles } from "@/lib/loyalty-avisos-envio";
+import { getAvisosRecientes, contarAvisosLocal7d } from "@/lib/db/avisos";
+import { MAX_AVISOS_LOCAL_7D, enHorarioDeAvisos } from "@/lib/loyalty-avisos";
 import PanelCaja from "./_components/PanelCaja";
 import PanelInicio, { type ResumenClubInicio, type ResumenPaginaInicio } from "./_components/PanelInicio";
 import EditorPagina from "@/components/pagina/EditorPagina";
@@ -74,6 +78,8 @@ import { getSerieDiaria } from "@/lib/db/serie";
 import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
+import { contarRegistrosCampania, getAjustesClub } from "@/lib/db/club-ajustes";
+import AvisosAutomaticos from "@/components/portal/AvisosAutomaticos";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
 import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, getPremiosEntregados, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
@@ -811,6 +817,9 @@ export default async function PortalPage({
     // El link del club y su QR: la puerta de entrada que no depende de que haya un cartel armado.
     const linkDelClub = `${origen}/l/${encodeURIComponent(activo.id)}`;
     const qrDelClub = await generarQrPng(linkDelClub).catch(() => null);
+    // Ajustes del club (migración 027): avisos automáticos y campaña. Sin la migración, todo apagado.
+    const ajustesClub = await getAjustesClub(activo.id).catch(() => null);
+    const registrosCampania = ajustesClub?.campaniaCodigo ? await contarRegistrosCampania(activo.id, ajustesClub.campaniaCodigo).catch(() => 0) : 0;
     panels.tarjeta = (
       <PanelTarjeta
         codigoAcceso={c.codigoAcceso}
@@ -834,6 +843,9 @@ export default async function PortalPage({
         appleListo={walletAppleConfigurado()}
         tarjetasConError={erroresTarjeta}
         carteles={cartelesPrueba}
+        linkCartel={`/portal/${encodeURIComponent(c.codigoAcceso)}/cartel/${encodeURIComponent(activo.id)}`}
+        campania={{ codigo: ajustesClub?.campaniaCodigo ?? null, sellos: ajustesClub?.campaniaSellos ?? 0 }}
+        registrosCampania={registrosCampania}
       />
     );
 
@@ -882,7 +894,55 @@ export default async function PortalPage({
         segmentos={segmentosClub}
         meta={metaSeg}
         conCartel={cartelesPrueba.length > 0}
+        socios={sociosSeg}
       />
+    );
+
+    // Avisos del club: a quiénes podría llegarles hoy y lo que ya se mandó. Mandar sigue apagado hasta
+    // que se cargue LOYALTY_AVISOS_HABILITADOS (falta la revisión legal): sin eso, solo se explica.
+    const avisosOn = avisosHabilitados();
+    let audienciasAviso: Awaited<ReturnType<typeof audienciasPosibles>> = [];
+    let avisosEnviados: Awaited<ReturnType<typeof getAvisosRecientes>> = [];
+    let avisosSemana = 0;
+    if (avisosOn) {
+      try {
+        [audienciasAviso, avisosEnviados, avisosSemana] = await Promise.all([audienciasPosibles(activo.id), getAvisosRecientes(activo.id, 10), contarAvisosLocal7d(activo.id)]);
+      } catch (e) {
+        // Antes de correr la migración 026 las tablas no existen: la pestaña queda vacía, el portal no se cae.
+        console.error("Avisos: no se pudo leer:", e instanceof Error ? e.message : e);
+      }
+    }
+    panels.avisos = (
+      <div className="space-y-5">
+      <Card variant="glass">
+        <AvisosAutomaticos
+          codigo={c.codigoAcceso}
+          comercioId={activo.id}
+          inicial={{ avisoSello: ajustesClub?.avisoSello ?? false, avisoExtranamos: ajustesClub?.avisoExtranamos ?? false }}
+          promosHabilitadas={avisosOn}
+          googleConfigurado={walletGoogleConfigurado()}
+        />
+      </Card>
+      <Card variant="glass">
+        <p className="mb-3 text-sm font-semibold text-slate-900">Avisos a tus socios</p>
+        <AvisosPanel
+          codigo={c.codigoAcceso}
+          comercioId={activo.id}
+          nombreLocal={activo.nombre}
+          habilitado={avisosOn}
+          enHorario={enHorarioDeAvisos(Date.now())}
+          restantesSemana={Math.max(0, MAX_AVISOS_LOCAL_7D - avisosSemana)}
+          audiencias={audienciasAviso}
+          recientes={avisosEnviados.map((a) => ({
+            id: a.id,
+            texto: a.texto,
+            segmento: a.segmento,
+            destinatarios: a.destinatarios,
+            fecha: new Date(a.creadoEn).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Argentina/Cordoba" }),
+          }))}
+        />
+      </Card>
+      </div>
     );
 
     // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
@@ -898,6 +958,7 @@ export default async function PortalPage({
         pv={Math.max(1, prog.puntosPorVisita)}
         rechazosHora={rechazosHora}
         identificado={Boolean(emailCaja)}
+        esDuena={rolPortal !== "empleado"}
       />
     );
 
