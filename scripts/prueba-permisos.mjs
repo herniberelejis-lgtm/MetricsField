@@ -1282,8 +1282,13 @@ if (MODO === "produccion") {
 // se ve solo con las credenciales de dueña del local. Va al final porque deja el programa de A en
 // 1 sello por visita y sin bienvenida (para que entre una campaña).
 {
+  // Más arriba se borran las cuentas del portal de A (servicios por comercio): se vuelven a cargar, y queda
+  // un solo premio activo de 8 sellos, así la meta es conocida.
+  await sql`INSERT INTO portal_usuarios (comercio_id, email, rol) VALUES ('barberia-guemes', ${DUENA_A}, 'dueno'), ('barberia-guemes', ${EMPLEADO_A}, 'empleado')
+            ON CONFLICT DO NOTHING`;
   await sql`UPDATE programas_loyalty SET puntos_bienvenida = 0, puntos_por_visita = 1, activo = true WHERE comercio_id = 'barberia-guemes'`;
-  await sql`UPDATE beneficios SET costo_puntos = 8, activo = true WHERE id = 'ben-barberia-guemes'`;
+  await sql`UPDATE beneficios SET activo = (id = 'ben-barberia-guemes') WHERE comercio_id = 'barberia-guemes'`;
+  await sql`UPDATE beneficios SET costo_puntos = 8 WHERE id = 'ben-barberia-guemes'`;
   await sql`DELETE FROM club_ajustes WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
   const ajustesA = async () => (await sql`SELECT aviso_sello, campania_codigo, campania_sellos FROM club_ajustes WHERE comercio_id = 'barberia-guemes'`)[0] ?? null;
 
