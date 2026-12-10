@@ -144,6 +144,28 @@ texto) y sus tarjetas debajo: **nunca una tarjeta dentro de otra**.
 - Verificar siempre a 390px que no haya scroll horizontal
   (`document.documentElement.scrollWidth` igual a 390).
 
+## 8 bis. La tarjeta del club (web, Apple Wallet y Google Wallet)
+
+La tarjeta es lo único de MetricsField que vive en el celular del cliente final, así que
+tiene que ser algo que dé gusto tener guardado. Una sola regla de color para las tres
+superficies, en `lib/loyalty-color.ts`:
+
+- **El local elige el fondo; todo lo demás se deriva del mismo tono.** Tinta (texto y sellos
+  llenos), texto secundario, hueco del sello faltante y borde salen del tono del fondo, no de
+  negro/blanco ni de grises. Fondo claro → tinta oscura del mismo tono; fondo oscuro → casi
+  blanco teñido.
+- **Contraste:** texto y texto secundario ≥ 4,5:1; borde ≥ 3:1. Lo prueba
+  `test/loyalty-color.test.ts` sobre una grilla de 216 colores.
+- **Colores de entrada (`PRESETS_COLOR`):** seis pasteles (crema, durazno, rosa, lavanda,
+  celeste, menta) y cuatro profundos (azul, bordó, bosque, tinta). El dueño puede elegir otro.
+- **Sellos:** llenos = círculo de tinta con aro interior y el ícono del local; faltantes =
+  hueco tonal con borde punteado; el último casillero siempre es el regalo.
+- **Premio listo:** la tarjeta pasa al verde fijo `#15803d` sola, sea cual sea el color del
+  local, y vuelve al suyo al entregar el premio.
+- **Logo:** el del local sobre un círculo blanco con aire; sin logo, la inicial del local en
+  Montserrat. Nunca el logo de MetricsField en la tarjeta de otro comercio.
+- **Tipografía:** solo Montserrat, también dentro de la imagen del pase de Apple.
+
 ## 9. Para quien lo toque (personas o agentes)
 
 1. Colores y tamaños: de la tabla de arriba, no inventados.
