@@ -39,6 +39,9 @@ import {
   MAX_MISIONES,
   MAX_PUNTOS_MISION,
   etiquetaMision,
+  pedidoDelCajero,
+  pideLinkDePerfil,
+  valorDeMision,
   puntosMisionValidos,
   tipoMisionValido,
   validarUrlRed,
@@ -52,6 +55,7 @@ import {
   acreditarMisionCaja,
   acreditarSellosCaja,
   actualizarBeneficio,
+  actualizarMision,
   buscarSociosCaja,
   canjearPremioCaja,
   getHistorialSocio,
@@ -685,7 +689,9 @@ export async function accionQuitarLogoPortal(codigo: string, comercioId: string)
 /** Después de esta cantidad de códigos inválidos en una hora, el canje se frena un rato. */
 const RECHAZOS_BLOQUEO_HORA = Math.max(RECHAZOS_ALERTA_HORA * 4, 20);
 
-export type MisionPendienteVista = { id: string; etiqueta: string; puntos: number };
+/** Una misión que el socio dice haber cumplido y el cajero tiene que confirmar. `valor` ya viene en sellos o
+ * puntos según la tarjeta; `pedido` es lo que conviene pedirle al socio que muestre. */
+export type MisionPendienteVista = { id: string; etiqueta: string; puntos: number; valor: string; pedido: string };
 /** Un premio que el socio ya puede cobrar: el cajero lo entrega con el QR, sin pedirle ningún código. */
 export type PremioCajaVista = { id: string; nombre: string; costoPuntos: number; sellos: number };
 /** Lo que el cajero tiene que saber antes de entregar: si es el primero, si ya canjeó otros, si hay algo raro. */
@@ -723,6 +729,7 @@ async function vistaDeSocios(comercioId: string, encontrados: SocioCajaDb[]): Pr
     getResumenCanjesSocios(comercioId, ids),
   ]);
   const ahora = Date.now();
+  const enSellos = calcularSellos({ saldo: 0, puntosPorVisita: pv, costoMasBarato: beneficios[0]?.costoPuntos ?? null }).modo === "sellos";
   return {
     meta,
     socios: encontrados.map((s) => {
@@ -734,7 +741,7 @@ async function vistaDeSocios(comercioId: string, encontrados: SocioCajaDb[]): Pr
         telefono: enmascararTelefono(s.telefono),
         saldo: s.saldo,
         sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
-        misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos })),
+        misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos, valor: valorDeMision(m.puntos, pv, enSellos), pedido: pedidoDelCajero(m.tipo) })),
         premios: beneficios
           .filter((b) => b.costoPuntos <= s.saldo)
           .map((b) => ({ id: b.id, nombre: b.nombre, costoPuntos: b.costoPuntos, sellos: Math.ceil(b.costoPuntos / pv) })),
@@ -799,13 +806,15 @@ export async function accionConfirmarMisionPortal(codigo: string, comercioId: st
       return { ok: false, error: "Llegaste al máximo de misiones confirmadas por hoy. Mañana se renueva." };
     }
     const actor = actorDeOperacion(await emailSesionPortal());
+    const { pv, beneficios } = await metaDelClub(comercio.id);
+    const enSellos = calcularSellos({ saldo: 0, puntosPorVisita: pv, costoMasBarato: beneficios[0]?.costoPuntos ?? null }).modo === "sellos";
     const r = await acreditarMisionCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), misionId: String(misionId), actor });
     if (!r.ok) return r;
     if (!r.repetido) {
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
       try {
         const membresia = await getMembresiaPorId(String(membresiaId));
-        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo, { saldoAntes: r.saldo - r.puntos });
         revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
       } catch (e) {
         console.error("Misión confirmada, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);
@@ -815,7 +824,7 @@ export async function accionConfirmarMisionPortal(codigo: string, comercioId: st
       ok: true,
       repetido: r.repetido,
       saldo: r.saldo,
-      mensaje: r.repetido ? `${r.nombre} ya tenía esa misión.` : `Sumaste ${r.puntos} ${r.puntos === 1 ? "punto" : "puntos"} a ${r.nombre}.`,
+      mensaje: r.repetido ? `${r.nombre} ya tenía esa misión.` : `Sumaste ${valorDeMision(r.puntos, pv, enSellos)} a ${r.nombre}.`,
     };
   } catch (e) {
     return errorPanel(e);
@@ -832,11 +841,11 @@ export async function accionCrearMisionPortal(codigo: string, comercioId: string
     const existentes = await getMisiones(comercio.id);
     if (existentes.length >= MAX_MISIONES) return { ok: false, error: `Ya tenés ${MAX_MISIONES} misiones. Pausá o cambiá alguna en vez de sumar otra.` };
     let urlFinal = "";
-    if (tipo === "seguir_redes") {
-      const v = validarUrlRed(url);
+    if (pideLinkDePerfil(tipo)) {
+      const v = validarUrlRed(url, { conHistorias: tipo === "historia" });
       if (!v.ok) return { ok: false, error: v.error };
       urlFinal = v.url;
-      if (existentes.some((m) => m.tipo === "seguir_redes" && m.url === urlFinal)) return { ok: false, error: "Ya tenés una misión con ese link." };
+      if (existentes.some((m) => m.tipo === tipo && m.url === urlFinal)) return { ok: false, error: "Ya tenés una misión con ese link." };
     } else if (existentes.some((m) => m.tipo === tipo)) {
       return { ok: false, error: "Ya tenés una misión de ese tipo." };
     }
@@ -844,6 +853,34 @@ export async function accionCrearMisionPortal(codigo: string, comercioId: string
     await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "mision_creada", detalle: tipo }).catch(() => {});
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: tipo === "resena_google" ? "Misión creada y pausada. Leé el aviso antes de activarla." : "Misión creada." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** Cambia los puntos de una misión (y el link, si la misión lo tiene). Hace falta porque solo se permite una
+ * misión de cada tipo y no se pueden borrar: sin esto, un valor mal puesto no tendría arreglo. Lo que ya se
+ * acreditó no cambia (el libro de puntos no se edita); cambia lo que se acredite de ahora en más. */
+export async function accionEditarMisionPortal(codigo: string, comercioId: string, misionId: string, puntos: string, url: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-mision");
+    const todas = await getMisiones(comercio.id);
+    const mision = todas.find((m) => m.id === String(misionId));
+    if (!mision) return { ok: false, error: "Esa misión no es de este local." };
+    const pts = puntosMisionValidos(puntos);
+    if (!pts) return { ok: false, error: `Los puntos tienen que ser un número entero entre 1 y ${MAX_PUNTOS_MISION}.` };
+    let urlNueva: string | undefined;
+    if (pideLinkDePerfil(mision.tipo)) {
+      const v = validarUrlRed(url, { conHistorias: mision.tipo === "historia" });
+      if (!v.ok) return { ok: false, error: v.error };
+      urlNueva = v.url;
+      if (todas.some((m) => m.id !== mision.id && m.tipo === mision.tipo && m.url === urlNueva)) return { ok: false, error: "Ya tenés una misión con ese link." };
+    }
+    if (!(await actualizarMision(comercio.id, mision.id, { puntos: pts, url: urlNueva }))) return { ok: false, error: "Esa misión no es de este local." };
+    const quien = actorDeOperacion(await emailSesionPortal());
+    await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "mision_editada", detalle: `${mision.tipo}:${mision.puntos}->${pts}:${quien}` }).catch(() => {});
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Misión actualizada. Vale desde ahora: lo que ya se sumó no cambia." };
   } catch (e) {
     return errorPanel(e);
   }
@@ -892,7 +929,7 @@ export async function accionSumarSellosPortal(
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
       try {
         const membresia = await getMembresiaPorId(String(membresiaId));
-        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo, { saldoAntes: r.saldo - r.sellos * pv });
         revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
       } catch (e) {
         console.error("Sellos sumados, pero falló el reflejo posterior:", e instanceof Error ? e.message : e);

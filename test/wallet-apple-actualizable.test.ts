@@ -55,6 +55,34 @@ describe("construirPassJson", () => {
     expect(conLink.storeCard.backFields.map((f) => f.key)).toEqual(["progreso", "tarjeta", "info"]);
   });
 
+  describe("ubicación del local: el iPhone muestra el pase al pasar cerca", () => {
+    const ubic = { lat: -31.4201, lng: -64.1888, texto: "Estás cerca de La Gran Feria. Te faltan 5 sellos." };
+
+    it("con coordenadas válidas agrega la ubicación y el texto de la pantalla bloqueada", () => {
+      const j = construirPassJson({ ...datos, ...servicio, tira: true, ubicacion: ubic }) as { locations?: Record<string, unknown>[] };
+      expect(j.locations).toEqual([{ latitude: -31.4201, longitude: -64.1888, relevantText: ubic.texto }]);
+    });
+
+    it("sin ubicación no hay locations (el pase sale como siempre)", () => {
+      expect(construirPassJson({ ...datos, ...servicio, tira: true })).not.toHaveProperty("locations");
+    });
+
+    it("una coordenada inválida NO llega al pase: lo romperían (0,0 de una geocodificación fallida, NaN, fuera de rango)", () => {
+      for (const mala of [{ lat: 0, lng: 0 }, { lat: NaN, lng: -64 }, { lat: 95, lng: -64 }, { lat: -31, lng: 200 }, { lat: Infinity, lng: 1 }]) {
+        expect(construirPassJson({ ...datos, ...servicio, tira: true, ubicacion: { ...mala, texto: "x" } })).not.toHaveProperty("locations");
+      }
+    });
+
+    it("sin texto no se manda (Apple pide el relevantText)", () => {
+      expect(construirPassJson({ ...datos, ubicacion: { lat: -31.4, lng: -64.1, texto: "" } })).not.toHaveProperty("locations");
+    });
+
+    it("el pase con ubicación sigue siendo un JSON serializable", () => {
+      const j = construirPassJson({ ...datos, ...servicio, tira: true, ubicacion: ubic });
+      expect(() => JSON.parse(JSON.stringify(j))).not.toThrow();
+    });
+  });
+
   it("sin tira conserva el formato anterior (nombre como campo principal)", () => {
     const j = construirPassJson({ ...datos, ...servicio, tira: false }) as { storeCard: Record<string, any[]> };
     expect(j.storeCard.primaryFields[0]).toMatchObject({ key: "cliente", value: "Hernán" });

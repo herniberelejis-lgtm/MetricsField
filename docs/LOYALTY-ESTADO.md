@@ -506,3 +506,56 @@ entregar el premio el saldo baja y vuelve sola al color de la marca.
 La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
 repitas la condición en otro lado.
 
+## La Caja dividida en dos: sellar y canjear (diciembre 2026)
+
+Antes había un solo escáner: al leer el QR del socio salían los botones de sumar sellos y, más abajo, el premio.
+Así el canje no se encontraba. Ahora son **dos pantallas y dos escáneres**, cada una con su botón:
+
+- **Sellar una compra** (azul): escáner o búsqueda; suma 1 o 2 sellos y confirma misiones. Si el socio ya puede
+  cobrar un premio, avisa que lo entregue desde "Canjear un premio".
+- **Canjear un premio** (verde): escáner o búsqueda; muestra solo el premio, con el aviso de si es el primero o si
+  ya canjeó otros, y pide confirmación. Si todavía no le alcanza, dice cuántos sellos tiene. El código de 6 letras
+  sigue estando, plegado dentro de la misma pantalla.
+- **Arriba del portal** hay dos botones, "Sellar" y "Canjear premio" (en el celular, dos botones flotantes). Cada
+  uno abre la Caja y activa solo el escáner que corresponde: un pedido de escaneo lo toma un único escáner.
+
+Quién hace qué sigue igual: solo el personal identificado con Google, a su nombre, con los mismos topes.
+
+**Sobre separar en "dos bases de datos":** ya están separados los registros (los sellos en `movimientos_puntos`, los
+premios entregados en `canjes`, cada uno con su pantalla: "Compras de hoy" y "Premios entregados"). Dos **bases**
+distintas no: entregar un premio tiene que mirar el saldo y descontarlo en una sola operación; con dos bases no se
+puede garantizar, y alguien podría cobrar el mismo saldo dos veces (justo la trampa que se quiere evitar).
+
+## Misiones: pulido (diciembre 2026)
+
+- **Nueva misión "Subir una historia y etiquetarnos"** (Instagram, Facebook o TikTok; YouTube no tiene
+  historias). La confirma el cajero mirando la historia en el celular del socio. Es publicidad gratis: cada
+  una es un cliente que le muestra el local a sus amigos. A la tarjeta del cliente le dice a quién etiquetar
+  ("Subí una historia en Instagram y etiquetá a @lagranferia").
+- **Editar una misión:** puntos y link. Antes no se podía y, como se permite una sola misión de cada tipo y
+  no se pueden borrar, un valor mal puesto no tenía arreglo. Solo la dueña, solo las de su local; lo ya
+  acreditado no cambia (el libro de puntos no se edita) y cada edición queda anotada con quién la hizo.
+- **Sellos en vez de puntos:** el panel, la tarjeta del cliente, la Caja y el aviso de confirmación muestran
+  lo que suma cada misión en sellos ("+1 sello"), con la equivalencia al escribir el valor.
+- **Panel de la dueña con los estilos del portal**, sugerencias de misiones (al elegir una propone el valor de
+  un sello), explicación de quién confirma cada tipo y "así la ve tu cliente".
+- **Caja:** al confirmar una misión le dice al cajero qué pedirle al socio que muestre (la historia
+  publicada, que ya sigue al local, la opinión en Google).
+- **Tarjeta del cliente:** cada misión dice la red y el @usuario; el "Hecha" usa un ícono propio en vez de un
+  símbolo de texto, para que se vea igual en todos los celulares.
+
+Pruebas: `test/loyalty-misiones.test.ts`, `test/misiones.db.test.ts` (edición, aislamiento entre locales,
+historia de punta a punta) y casos nuevos en `scripts/prueba-permisos.mjs`. Sin migraciones: `misiones.tipo`
+es texto libre y no hace falta tocar la base.
+
+## Ubicación en el pase y tarjeta de Google con sellos (diciembre 2026)
+
+- **Pase de Apple con ubicación:** si el comercio tiene coordenadas válidas, el iPhone muestra el pase en la
+  pantalla bloqueada al pasar cerca del local, con un texto que dice cuánto falta (o que el premio lo espera).
+  Lo detecta el propio celular: no recibimos la ubicación de nadie. Probado con base real.
+- **Tarjeta de Google con sellos, premio, ubicación y aviso de premio listo:** hecho pero **apagado**
+  (`GOOGLE_WALLET_TARJETA_SELLOS=1`), porque no se puede probar contra Google desde el desarrollo. Con la
+  variable sin cargar, Google se comporta como siempre; los campos nuevos nunca pueden romper lo que anda.
+- Todo el detalle, las dudas que solo se resuelven probando y lo que falta para los avisos a un grupo:
+  `docs/WALLET-UBICACION-Y-AVISOS.md`.
+

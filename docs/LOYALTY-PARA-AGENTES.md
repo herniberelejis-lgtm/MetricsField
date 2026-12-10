@@ -98,6 +98,12 @@ por su identificador (`canje:qr-<clave>`); (3) el premio y el socio son de ese l
 de canje pendientes del socio. Los premios entregados tienen su propio registro (`getPremiosEntregados`) y no
 van en `getMovimientosCaja`, que es solo de compras y ajustes: no los vuelvas a mezclar.
 
+**Sellar y canjear son dos pantallas y dos escáneres, pero UNA base.** No los separes en dos bases de datos: un premio
+descuenta del mismo saldo que suman los sellos, y esa lectura y ese descuento tienen que pasar en una sola
+transacción con candados (`canjearPremioCaja`). Con dos bases habría doble gasto. La separación que importa ya
+está: tablas distintas (`movimientos_puntos` / `canjes`), registros distintos en pantalla y un pedido de escaneo
+que lo toma solo el escáner de su modo (`components/portal/escanear.ts`).
+
 ### 2.3 La base es la verdad; Google Wallet es una copia
 
 Si Google falla, **no se pierde ni un punto**: el movimiento ya quedó en la base,

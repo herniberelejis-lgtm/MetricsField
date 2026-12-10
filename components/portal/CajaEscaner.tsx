@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { btnPortal, btnPortalSec } from "@/components/ui";
-import { EVENTO_ESCANEAR, TRAZO_ESCANEAR, tomarPedidoDeEscaneo } from "./escanear";
+import { EVENTO_ESCANEAR, TRAZO_ESCANEAR, tomarPedidoDeEscaneo, type ModoEscaneo } from "./escanear";
 
 // Escáner de la tarjeta del socio, con la cámara del celular del empleado. Solo LEE el código:
 // no decide nada. Lo que se lee va al servidor (accionEscanearSocioPortal), que comprueba la
@@ -27,7 +27,7 @@ function mensajeDeError(e: unknown): string {
   return "No pudimos abrir la cámara. Buscá al socio por nombre.";
 }
 
-export default function CajaEscaner({ onLeido, deshabilitado = false }: { onLeido: (texto: string) => void; deshabilitado?: boolean }) {
+export default function CajaEscaner({ onLeido, modo = "sellar", deshabilitado = false }: { onLeido: (texto: string) => void; modo?: ModoEscaneo; deshabilitado?: boolean }) {
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ignorado, setIgnorado] = useState(false);
@@ -41,9 +41,9 @@ export default function CajaEscaner({ onLeido, deshabilitado = false }: { onLeid
   // Un botón de otra parte del portal pidió abrir el escáner: si esta pantalla se abrió por eso,
   // arranca sola; si ya estaba abierta, lo toma al instante.
   useEffect(() => {
-    if (tomarPedidoDeEscaneo() && !deshabilitado) setAbierto(true);
+    if (tomarPedidoDeEscaneo(modo) && !deshabilitado) setAbierto(true);
     const alPedir = () => {
-      if (tomarPedidoDeEscaneo() && !deshabilitado) {
+      if (tomarPedidoDeEscaneo(modo) && !deshabilitado) {
         setError(null);
         setIgnorado(false);
         setAbierto(true);
@@ -51,7 +51,7 @@ export default function CajaEscaner({ onLeido, deshabilitado = false }: { onLeid
     };
     window.addEventListener(EVENTO_ESCANEAR, alPedir);
     return () => window.removeEventListener(EVENTO_ESCANEAR, alPedir);
-  }, [deshabilitado]);
+  }, [deshabilitado, modo]);
 
   useEffect(() => {
     if (!abierto) return;
@@ -126,7 +126,7 @@ export default function CajaEscaner({ onLeido, deshabilitado = false }: { onLeid
         <button
           type="button"
           disabled={deshabilitado}
-          className={`${btnPortal} w-full min-h-[56px] gap-2 text-base`}
+          className={`${btnPortal} w-full min-h-[56px] gap-2 text-base ${modo === "canjear" ? "!bg-[#15803d] hover:!bg-[#126a32]" : ""}`}
           onClick={() => {
             setError(null);
             setIgnorado(false);
@@ -136,7 +136,7 @@ export default function CajaEscaner({ onLeido, deshabilitado = false }: { onLeid
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d={TRAZO_ESCANEAR} />
           </svg>
-          Escanear tarjeta del socio
+          {modo === "canjear" ? "Escanear para canjear un premio" : "Escanear para sellar"}
         </button>
       )}
 

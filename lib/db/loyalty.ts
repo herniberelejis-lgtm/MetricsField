@@ -38,6 +38,9 @@ export interface ComercioLoyalty {
   estadoRaiz: string;
   googleReviewUrl: string;
   tieneLogo: boolean;
+  /** Dónde está el local (la geocodificación de su dirección), o null si todavía no se calculó. */
+  lat: number | null;
+  lng: number | null;
 }
 
 /** Lo mínimo para la landing de Loyalty: no usa getCliente() de lib/db.ts a
@@ -45,7 +48,7 @@ export interface ComercioLoyalty {
  * de admin). Acá alcanza con una consulta chica y propia. */
 export async function getComercioLoyalty(comercioId: string): Promise<ComercioLoyalty | null> {
   const rows = await sql`
-    SELECT co.id, co.nombre, co.tiene_loyalty, co.estado, co.google_review_url,
+    SELECT co.id, co.nombre, co.tiene_loyalty, co.estado, co.google_review_url, co.lat, co.lng,
            COALESCE(padre.estado, co.estado) AS estado_raiz,
            EXISTS (SELECT 1 FROM comercio_logos l WHERE l.comercio_id = co.id) AS tiene_logo
     FROM comercios co
@@ -62,6 +65,8 @@ export async function getComercioLoyalty(comercioId: string): Promise<ComercioLo
     estadoRaiz: (r.estado_raiz as string) ?? "",
     googleReviewUrl: (r.google_review_url as string) ?? "",
     tieneLogo: Boolean(r.tiene_logo),
+    lat: r.lat === null || r.lat === undefined ? null : Number(r.lat),
+    lng: r.lng === null || r.lng === undefined ? null : Number(r.lng),
   };
 }
 
@@ -318,6 +323,16 @@ export async function acreditarMisionCaja(datos: {
     if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
     throw e;
   }
+}
+
+/** Cambia los puntos (y el link, si la misión lo tiene) de una misión de ESTE local. Lo ya acreditado no se
+ * toca: el libro de puntos no se edita; solo cambia lo que se acredite de ahora en más. */
+export async function actualizarMision(comercioId: string, id: string, cambios: { puntos: number; url?: string }): Promise<boolean> {
+  const filas =
+    cambios.url === undefined
+      ? await sql`UPDATE misiones SET puntos = ${cambios.puntos} WHERE id = ${id} AND comercio_id = ${comercioId} RETURNING id`
+      : await sql`UPDATE misiones SET puntos = ${cambios.puntos}, url = ${cambios.url} WHERE id = ${id} AND comercio_id = ${comercioId} RETURNING id`;
+  return filas.length > 0;
 }
 
 export async function setMisionActiva(comercioId: string, id: string, activa: boolean): Promise<void> {

@@ -15,6 +15,7 @@ import {
 import { MAX_SELLOS_POR_OPERACION } from "@/lib/loyalty-caja";
 import { btnPortal, btnPortalSec } from "@/components/ui";
 import CajaEscaner from "./CajaEscaner";
+import type { ModoEscaneo } from "./escanear";
 import HistorialSocio from "./HistorialSocio";
 
 // Sumar sellos por una compra. Se busca al socio, se elige cuántos sellos (1 o 2)
@@ -24,7 +25,7 @@ import HistorialSocio from "./HistorialSocio";
 const campo =
   "w-full rounded-xl border border-[#D6D9DE] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4F7AA8] focus:ring-2 focus:ring-[#A9C5E6]";
 
-export default function CajaSellos({ codigo, comercioId }: { codigo: string; comercioId: string }) {
+export default function CajaSellos({ codigo, comercioId, modo = "sellar" }: { codigo: string; comercioId: string; modo?: ModoEscaneo }) {
   const router = useRouter();
   const [texto, setTexto] = useState("");
   const [socios, setSocios] = useState<SocioCajaVista[] | null>(null);
@@ -81,7 +82,7 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
   return (
     <div>
       <div className="mb-4">
-        <CajaEscaner onLeido={escanear} deshabilitado={ocupado} />
+        <CajaEscaner onLeido={escanear} modo={modo} deshabilitado={ocupado} />
         <p className="mt-4 text-xs font-medium uppercase tracking-wide text-slate-500">o buscá al socio</p>
       </div>
       <form
@@ -132,7 +133,7 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                         {meta > 0 ? ` · ${s.sellos} de ${meta} sellos` : ""}
                       </p>
                     </div>
-                    {!abierto && (
+                    {modo === "sellar" && !abierto && (
                       <div className="flex gap-2">
                         {Array.from({ length: MAX_SELLOS_POR_OPERACION }, (_, i) => i + 1).map((n) => (
                           <button
@@ -151,7 +152,19 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                       </div>
                     )}
                   </div>
-                  {s.premios.length > 0 && !abierto && (
+                  {modo === "sellar" && s.premios.length > 0 && (
+                    <p className="mt-3 rounded-lg bg-[#EAF7F0] px-3 py-2 text-xs text-[#0B5E40]">
+                      Ya le alcanza para un premio. Para entregárselo usá <b className="font-semibold">Canjear un premio</b>: es otra pantalla, para no confundirlas.
+                    </p>
+                  )}
+                  {modo === "canjear" && s.premios.length === 0 && (
+                    <p className="mt-3 rounded-lg bg-[#F4F7FB] px-3 py-2 text-sm text-slate-700">
+                      {meta > 0
+                        ? `Todavía no le alcanza para un premio: tiene ${s.sellos} de ${meta} ${meta === 1 ? "sello" : "sellos"}.`
+                        : "Este local todavía no cargó ningún premio."}
+                    </p>
+                  )}
+                  {modo === "canjear" && s.premios.length > 0 && !abierto && (
                     <div className="mt-3 rounded-lg border border-[#A9C5E6] bg-[#F4F7FB] p-3">
                       <p className="text-xs font-semibold text-slate-800">Tiene un premio para entregar</p>
                       <ul className="mt-2 space-y-1">
@@ -257,15 +270,16 @@ export default function CajaSellos({ codigo, comercioId }: { codigo: string; com
                       </div>
                     </div>
                   )}
-                  {s.misiones.length > 0 && !abierto && (
+                  {modo === "sellar" && s.misiones.length > 0 && !abierto && (
                     <div className="mt-3 rounded-lg border border-[#D6D9DE] p-3">
                       <p className="text-xs font-semibold text-slate-700">Misiones pendientes</p>
                       <p className="text-xs text-slate-500">Confirmá solo si te muestra en su celular que ya lo hizo. Queda registrado con tu nombre.</p>
                       <ul className="mt-2 space-y-2">
                         {s.misiones.map((m) => (
                           <li key={m.id} className="flex items-center justify-between gap-3">
-                            <span className="text-sm text-slate-800">
-                              {m.etiqueta} <span className="text-slate-500">· +{m.puntos}</span>
+                            <span className="min-w-0 text-sm text-slate-800">
+                              {m.etiqueta} <span className="text-slate-500">· +{m.valor}</span>
+                              {m.pedido && <span className="mt-0.5 block text-xs text-slate-500">{m.pedido}</span>}
                             </span>
                             <button
                               type="button"

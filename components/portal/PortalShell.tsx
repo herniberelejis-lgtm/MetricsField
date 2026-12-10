@@ -1,6 +1,6 @@
 "use client";
 
-import { pedirEscaneo, TRAZO_ESCANEAR } from "./escanear";
+import { pedirEscaneo, TRAZO_ESCANEAR, type ModoEscaneo } from "./escanear";
 import { useEffect, useState, type ReactNode } from "react";
 import { IconChat } from "@/components/ui";
 import BrandMark from "@/components/BrandMark";
@@ -256,8 +256,8 @@ export default function PortalShell({
 
   // Con la Caja disponible, escanear la tarjeta de un socio está siempre a un toque.
   const puedeEscanear = availableIds.has("caja");
-  function escanear() {
-    pedirEscaneo();
+  function escanear(modo: ModoEscaneo = "sellar") {
+    pedirEscaneo(modo);
     goTo("caja");
   }
 
@@ -414,16 +414,28 @@ export default function PortalShell({
           </h1>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
             {puedeEscanear && (
-              <button
-                type="button"
-                onClick={escanear}
-                className="hidden min-h-[40px] items-center gap-2 rounded-full bg-[#1F4E80] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#183F68] md:inline-flex"
-              >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d={TRAZO_ESCANEAR} />
-            </svg>
-                Escanear
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => escanear("sellar")}
+                  className="hidden min-h-[40px] items-center gap-2 rounded-full bg-[#1F4E80] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#183F68] md:inline-flex"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={TRAZO_ESCANEAR} />
+                  </svg>
+                  Sellar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => escanear("canjear")}
+                  className="hidden min-h-[40px] items-center gap-2 rounded-full bg-[#15803d] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#126a32] md:inline-flex"
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d={TRAZO_ESCANEAR} />
+                  </svg>
+                  Canjear premio
+                </button>
+              </>
             )}
             {mostrarCampana && <CampanaAlertas alertas={prioridades} onIr={goTo} />}
             {google &&
@@ -498,17 +510,30 @@ export default function PortalShell({
 
       <FloatingBottomNav items={floatingItems} tono="portal" />
       {puedeEscanear && active !== "caja" && (
-        <button
-          type="button"
-          onClick={escanear}
-          aria-label="Escanear la tarjeta de un socio"
-          className="fixed bottom-[4.75rem] right-4 z-30 inline-flex min-h-[56px] items-center gap-2 rounded-full bg-[#1F4E80] px-5 text-base font-semibold text-white shadow-lg transition hover:bg-[#183F68] md:hidden"
-        >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <div className="fixed bottom-[4.75rem] right-4 z-30 flex flex-col items-end gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => escanear("canjear")}
+            aria-label="Escanear la tarjeta de un socio para canjear un premio"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[#15803d] px-5 text-sm font-semibold text-white shadow-lg transition hover:bg-[#126a32]"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d={TRAZO_ESCANEAR} />
             </svg>
-          Escanear
-        </button>
+            Canjear premio
+          </button>
+          <button
+            type="button"
+            onClick={() => escanear("sellar")}
+            aria-label="Escanear la tarjeta de un socio para sellar una compra"
+            className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-[#1F4E80] px-5 text-base font-semibold text-white shadow-lg transition hover:bg-[#183F68]"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d={TRAZO_ESCANEAR} />
+            </svg>
+            Sellar
+          </button>
+        </div>
       )}
     </div>
   );

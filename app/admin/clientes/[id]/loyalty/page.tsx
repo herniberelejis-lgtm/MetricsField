@@ -46,6 +46,7 @@ const MENSAJES: Record<string, { texto: string; tono: "ok" | "error" }> = {
 const NOMBRE_MISION = {
   resena_google: "Opinar en Google (autodeclarada)",
   seguir_redes: "Seguir en redes (autodeclarada)",
+  historia: "Subir una historia (autodeclarada)",
   referido: "Invitar a un amigo (automática)",
 } as const;
 
