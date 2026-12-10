@@ -1,4 +1,6 @@
 import type { PremioEntregado } from "@/lib/db/loyalty";
+import DeshacerPremio from "@/components/portal/DeshacerPremio";
+import { puedeDeshacerPremio } from "@/lib/loyalty-caja";
 
 // Los premios que se entregaron, aparte de lo que pasa en el mostrador a diario: qué se dio, a quién,
 // cuándo y quién lo entregó. No se mezcla con las compras del día: un premio mueve valor del local.
@@ -15,12 +17,20 @@ function fechaCorta(iso: string): string {
   return new Date(iso).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", timeZone: TZ });
 }
 
-function Fila({ p, pv, conFecha }: { p: PremioEntregado; pv: number; conFecha: boolean }) {
+type Acciones = { codigo: string; comercioId: string; esDuena: boolean; inicioDelDia: number } | null;
+
+function Fila({ p, pv, conFecha, acciones }: { p: PremioEntregado; pv: number; conFecha: boolean; acciones: Acciones }) {
   const sellos = Math.max(1, Math.round(p.costoPuntos / Math.max(1, pv)));
+  const reversible = acciones
+    ? puedeDeshacerPremio({ entregadoEn: p.entregadoEn, deshecho: p.deshecho, esDuena: acciones.esDuena, ahora: Date.now(), inicioDelDia: acciones.inicioDelDia })
+    : false;
   return (
     <li className="flex items-start justify-between gap-3 px-4 py-3">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-slate-900">{p.beneficio}</p>
+        <p className={`text-sm font-medium ${p.deshecho ? "text-slate-500 line-through" : "text-slate-900"}`}>
+          {p.beneficio}
+          {p.deshecho && <span className="ml-2 rounded-md bg-[#EEF0F3] px-2 py-0.5 text-[11.5px] font-semibold text-slate-700 no-underline">Deshecho</span>}
+        </p>
         <p className="text-xs text-slate-600">
           Para {p.cliente} · {p.via === "qr" ? "con su QR" : "con código"}
           {p.actor ? ` · lo entregó ${p.actor}` : ""}
@@ -32,14 +42,15 @@ function Fila({ p, pv, conFecha }: { p: PremioEntregado; pv: number; conFecha: b
           {hora(p.entregadoEn)}
         </p>
         <p className="text-xs text-slate-500 tabular-nums">
-          −{sellos} {sellos === 1 ? "sello" : "sellos"}
+          {p.deshecho ? "Sellos devueltos" : `−${sellos} ${sellos === 1 ? "sello" : "sellos"}`}
         </p>
+        {reversible && acciones && <DeshacerPremio codigo={acciones.codigo} comercioId={acciones.comercioId} canjeId={p.id} cliente={p.cliente} />}
       </div>
     </li>
   );
 }
 
-export default function PremiosEntregados({ premios, pv }: { premios: PremioEntregado[]; pv: number }) {
+export default function PremiosEntregados({ premios, pv, acciones = null }: { premios: PremioEntregado[]; pv: number; acciones?: Acciones }) {
   const hoy = dia(new Date().toISOString());
   const deHoy = premios.filter((p) => dia(p.entregadoEn) === hoy);
   const anteriores = premios.filter((p) => dia(p.entregadoEn) !== hoy);
@@ -53,7 +64,7 @@ export default function PremiosEntregados({ premios, pv }: { premios: PremioEntr
         ) : (
           <ul className="divide-y divide-[#EEF0F3] rounded-xl border border-[#E4E6EA] bg-white">
             {deHoy.map((p) => (
-              <Fila key={p.id} p={p} pv={pv} conFecha={false} />
+              <Fila key={p.id} p={p} pv={pv} conFecha={false} acciones={acciones} />
             ))}
           </ul>
         )}
@@ -63,7 +74,7 @@ export default function PremiosEntregados({ premios, pv }: { premios: PremioEntr
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Anteriores</p>
           <ul className="divide-y divide-[#EEF0F3] rounded-xl border border-[#E4E6EA] bg-white">
             {anteriores.map((p) => (
-              <Fila key={p.id} p={p} pv={pv} conFecha />
+              <Fila key={p.id} p={p} pv={pv} conFecha acciones={acciones} />
             ))}
           </ul>
         </div>

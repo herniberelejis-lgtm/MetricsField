@@ -22,6 +22,13 @@ export const MAX_CANJES_SOCIO_DIA = 2;
 /** Premios que puede entregar un LOCAL en el día. Tope de daño si el acceso se filtra. */
 export const MAX_CANJES_LOCAL_DIA = 100;
 /** Largo mínimo de lo que se busca: con menos se podría recorrer la lista de socios letra por letra. */
+/** Misiones que la Caja puede confirmar por socio por día. Aparte del tope de sellos por compra: una misión
+ * se cobra una sola vez por socio, pero un cajero distraído (o deshonesto) podría confirmar todas de golpe. El panel ofrece tres misiones que confirma la Caja (redes, historia y reseña):
+ * con 2 por día el tope se nota de verdad. */
+export const MAX_MISIONES_SOCIO_DIA = 2;
+/** Misiones confirmadas por la Caja en todo el local por día. */
+export const MAX_MISIONES_LOCAL_DIA = 100;
+
 export const MIN_BUSQUEDA = 3;
 export const MAX_BUSQUEDA = 40;
 export const MAX_RESULTADOS_BUSQUEDA = 8;
@@ -104,6 +111,25 @@ export function actorDeOperacion(email: string | null | undefined): string {
   const e = String(email ?? "").trim().toLowerCase();
   // Juego de caracteres estricto: este valor se guarda en la base y se muestra en pantallas.
   return /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,}$/.test(e) ? e.slice(0, 254) : "código del portal";
+}
+
+/** Decide si confirmar una misión más entra dentro de los topes, dado lo ya confirmado hoy por la Caja. */
+export function verificarTopesMision(args: { misionesSocioHoy: number; misionesLocalHoy: number }): ResultadoTope {
+  if (args.misionesSocioHoy >= MAX_MISIONES_SOCIO_DIA) {
+    return { ok: false, error: `Este socio ya tiene ${MAX_MISIONES_SOCIO_DIA} misiones confirmadas hoy: es el máximo por día. Probá mañana.` };
+  }
+  if (args.misionesLocalHoy >= MAX_MISIONES_LOCAL_DIA) {
+    return { ok: false, error: "El local llegó al tope diario de misiones confirmadas. Si es un error, avisale al equipo de MetricsField." };
+  }
+  return { ok: true };
+}
+
+/** Un premio entregado se puede deshacer solo si es de hoy, no se deshizo ya y lo pide la dueña o el dueño.
+ * Un empleado no deshace premios: mueven valor del local. */
+export function puedeDeshacerPremio(args: { entregadoEn: string; deshecho: boolean; esDuena: boolean; ahora: number; inicioDelDia: number }): boolean {
+  if (!args.esDuena || args.deshecho) return false;
+  const t = new Date(args.entregadoEn).getTime();
+  return Number.isFinite(t) && t >= args.inicioDelDia && t <= args.ahora;
 }
 
 /** Decide si entregar un premio más entra dentro de los topes, dado lo ya entregado hoy. */

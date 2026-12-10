@@ -643,6 +643,30 @@ registrar("cuenta de Google ajena", "ver el historial de una socia", "denegado",
 hist = await historial(cookieEmpleadoA, "resto-nueva-cordoba", "e2e-rn9x3c5v");
 registrar("empleado de A", "pedir el historial de una socia de A desde el local B", "denegado", `premio = ${hist.includes("Premio entregado")}`, !hist.includes("Premio entregado"));
 
+// Deshacer un premio entregado por error: solo la dueña, solo de su local y una sola vez.
+const canjeDeshacer = `qr-${opPremio}`;
+const deshacerPremio = (comercio, codigoPortal, cookie) =>
+  accionArgs("accionDeshacerPremioPortal", [codigoPortal, comercio, canjeDeshacer], cookie ? { cookie } : {});
+const deshechoQ = async () => Number((await uno(sql`SELECT count(*)::int AS n FROM movimientos_puntos WHERE idem_clave = ${`deshacer-premio:${canjeDeshacer}`}`)).n);
+await deshacerPremio("barberia-guemes", "e2e-bg7k2m4p", cookieEmpleadoA);
+registrar("empleado de A", "deshacer un premio entregado", "denegado (solo la dueña)", `saldo Q = ${await saldoDe("mem-q-a")}, deshechos = ${await deshechoQ()}`,
+  (await saldoDe("mem-q-a")) === 50 && (await deshechoQ()) === 0);
+await deshacerPremio("barberia-guemes", "e2e-bg7k2m4p");
+registrar("A con cuentas, sin sesión", "deshacer un premio con solo el código del portal", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 50 && (await deshechoQ()) === 0);
+await deshacerPremio("barberia-guemes", "e2e-bg7k2m4p", cookiePortal("intruso@ejemplo.test"));
+registrar("cuenta de Google ajena", "deshacer un premio en A", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 50 && (await deshechoQ()) === 0);
+await deshacerPremio("resto-nueva-cordoba", "e2e-rn9x3c5v");
+registrar("B sin cuentas de Google", "deshacer un premio de A con el código de B", "denegado", `saldo Q = ${await saldoDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 50 && (await deshechoQ()) === 0);
+await deshacerPremio("barberia-guemes", "e2e-bg7k2m4p", cookieDuenaA);
+registrar("dueña de A", "deshacer un premio entregado (control positivo)", "devuelve los sellos a su nombre",
+  `saldo Q = ${await saldoDe("mem-q-a")}, deshechos = ${await deshechoQ()}`, (await saldoDe("mem-q-a")) === 100 && (await deshechoQ()) === 1);
+await deshacerPremio("barberia-guemes", "e2e-bg7k2m4p", cookieDuenaA);
+registrar("dueña de A", "deshacer el mismo premio dos veces", "no devuelve de más", `saldo Q = ${await saldoDe("mem-q-a")}`,
+  (await saldoDe("mem-q-a")) === 100 && (await deshechoQ()) === 1);
+
 // Equipo del portal: solo la dueña, identificada con Google, administra las cuentas.
 const miembrosA = async () => (await sql`SELECT email, rol FROM portal_usuarios WHERE comercio_id = 'barberia-guemes' ORDER BY email`).map((r) => `${r.email}:${r.rol}`);
 const antesEquipo = (await miembrosA()).join(",");

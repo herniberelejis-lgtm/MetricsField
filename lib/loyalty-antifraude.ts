@@ -16,6 +16,8 @@ export type TipoEventoLoyalty =
   | "mision_completada"
   | "mision_creada"
   | "mision_editada"
+  | "mision_rechazada"
+  | "premio_deshecho"
   | "mision_activada"
   | "mision_pausada"
   | "canje_solicitado"

@@ -58,6 +58,7 @@ import {
   actualizarMision,
   buscarSociosCaja,
   canjearPremioCaja,
+  deshacerPremioEntregado,
   getHistorialSocio,
   getResumenCanjesSocios,
   getSocioCajaPorMembresia,
@@ -1018,6 +1019,43 @@ export async function accionEntregarPremioPortal(
     const vista = socioDb ? (await vistaDeSocios(comercio.id, [socioDb])).socios[0] : null;
     if (!vista) return { ok: false, error: "El premio se entregó, pero no pudimos actualizar la pantalla. Recargá la página." };
     return { ok: true, repetido: r.repetido, beneficio: r.beneficio, cliente: r.cliente, costoPuntos: r.costoPuntos, saldo: r.saldo, socio: vista };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** La dueña o el dueño deshace un premio que se entregó por error (solo de hoy): los sellos vuelven a la
+ * tarjeta con un movimiento compensatorio. Un empleado no puede: un premio mueve valor del local. */
+export async function accionDeshacerPremioPortal(codigo: string, comercioId: string, canjeId: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-caja", true);
+    const id = String(canjeId ?? "").slice(0, 80);
+    if (!/^[A-Za-z0-9_-]{6,80}$/.test(id)) return { ok: false, error: "Operación inválida." };
+    const cuenta = await getClientePorCodigo(String(codigo));
+    const rol = cuenta ? await rolSesionPortal(cuenta.id) : null;
+    if (rol === "empleado") {
+      return { ok: false, error: "Solo la dueña o el dueño puede deshacer un premio. Pedile que lo revise." };
+    }
+    if (!(await permitir(`portal-premio-deshacer:${comercio.id}`, 10, 10 * 60_000))) {
+      return { ok: false, error: "Demasiados intentos seguidos. Esperá unos minutos." };
+    }
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await deshacerPremioEntregado({ comercioId: comercio.id, canjeId: id, actor });
+    if (!r.ok) return r;
+    if (!r.repetido) {
+      // El ajuste ya está en la base: lo que sigue es accesorio y no puede hacer que parezca que falló.
+      try {
+        const membresia = await getMembresiaPorId(r.membresiaId);
+        if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
+      } catch (e) {
+        console.error("Premio deshecho, pero falló el reflejo en la wallet:", e instanceof Error ? e.message : e);
+      }
+    }
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return {
+      ok: true,
+      mensaje: r.repetido ? "Ese premio ya estaba deshecho." : `Premio deshecho: le devolvimos los sellos a ${r.cliente}.`,
+    };
   } catch (e) {
     return errorPanel(e);
   }

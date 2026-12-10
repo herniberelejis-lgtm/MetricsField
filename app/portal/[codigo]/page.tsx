@@ -898,6 +898,7 @@ export default async function PortalPage({
         pv={Math.max(1, prog.puntosPorVisita)}
         rechazosHora={rechazosHora}
         identificado={Boolean(emailCaja)}
+        esDuena={rolPortal !== "empleado"}
       />
     );
 
