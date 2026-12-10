@@ -33,6 +33,22 @@ export function sellosBienvenidaValida(v: unknown, meta: number): number | null 
   return enteroEnRango(v, 0, Math.max(0, meta - 1));
 }
 
+/** Premio intermedio del constructor ("a los 5 sellos, 20 % off"). Sin nombre = no hay intermedio (se apaga
+ * el que hubiera). Con nombre: los sellos van de 1 a uno menos que la meta, para que quede en el camino. */
+export function premioIntermedioValido(
+  nombre: unknown,
+  sellos: unknown,
+  meta: number,
+): { ok: true; intermedio: { nombre: string; sellos: number } | null } | { ok: false; error: string } {
+  const texto = typeof nombre === "string" ? nombre.replace(/\s+/g, " ").trim() : "";
+  if (texto === "") return { ok: true, intermedio: null };
+  const limpio = nombreBeneficioValido(texto);
+  if (!limpio) return { ok: false, error: `El premio intermedio va de 2 a ${MAX_NOMBRE_BENEFICIO} letras.` };
+  const n = enteroEnRango(sellos, 1, Math.max(1, meta - 1));
+  if (n === null || n >= meta) return { ok: false, error: `El premio intermedio va de 1 a ${Math.max(1, meta - 1)} sellos: tiene que llegar antes que el premio final.` };
+  return { ok: true, intermedio: { nombre: limpio, sellos: n } };
+}
+
 export const LOGO_TAMANO_MAXIMO = 2 * 1024 * 1024; // 2 MB, igual que en el panel del equipo
 export const LOGO_TIPOS = ["image/png", "image/jpeg", "image/webp"] as const;
 

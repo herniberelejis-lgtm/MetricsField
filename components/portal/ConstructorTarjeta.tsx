@@ -40,7 +40,7 @@ export default function ConstructorTarjeta({
   codigo: string;
   comercioId: string;
   nombreLocal: string;
-  inicial: { color: string; icono: string; premio: string; sellosMeta: number; sellosBienvenida: number };
+  inicial: { color: string; icono: string; premio: string; sellosMeta: number; sellosBienvenida: number; intermedio: string; sellosIntermedio: number };
   tieneLogo: boolean;
   /** Ruta del logo ya con versión para saltear la caché; null si no hay. */
   logoSrc: string | null;
@@ -52,6 +52,8 @@ export default function ConstructorTarjeta({
   const [premio, setPremio] = useState(inicial.premio);
   const [meta, setMeta] = useState(String(inicial.sellosMeta));
   const [bienvenida, setBienvenida] = useState(String(inicial.sellosBienvenida));
+  const [intermedio, setIntermedio] = useState(inicial.intermedio);
+  const [sellosIntermedio, setSellosIntermedio] = useState(inicial.sellosIntermedio > 0 ? String(inicial.sellosIntermedio) : "");
   const [vista, setVista] = useState(Math.min(3, inicial.sellosMeta));
   const [aviso, setAviso] = useState<{ tono: "ok" | "info" | "error"; texto: string } | null>(null);
   const [avisoLogo, setAvisoLogo] = useState<ResultadoPanel | null>(null);
@@ -64,7 +66,15 @@ export default function ConstructorTarjeta({
   const sellos: EstadoSellos = { modo: "sellos", meta: metaN, conseguidos: vistaN, faltan: metaN - vistaN, completa: vistaN >= metaN };
   const colorOk = colorMarcaValido(color);
   const cambio =
-    color !== inicial.color || icono !== inicial.icono || premio.trim() !== inicial.premio || metaN !== inicial.sellosMeta || Number(bienvenida) !== inicial.sellosBienvenida;
+    color !== inicial.color ||
+    icono !== inicial.icono ||
+    premio.trim() !== inicial.premio ||
+    metaN !== inicial.sellosMeta ||
+    Number(bienvenida) !== inicial.sellosBienvenida ||
+    intermedio.trim() !== inicial.intermedio ||
+    (intermedio.trim() !== "" && Number(sellosIntermedio) !== inicial.sellosIntermedio);
+  const sellosIntermedioN = Number(sellosIntermedio);
+  const hito = intermedio.trim().length >= 2 && Number.isInteger(sellosIntermedioN) && sellosIntermedioN >= 1 && sellosIntermedioN < metaN ? { sellos: sellosIntermedioN, nombre: intermedio.trim() } : null;
 
   function guardar() {
     setAviso(null);
@@ -75,6 +85,8 @@ export default function ConstructorTarjeta({
         premio,
         sellosMeta: String(metaN),
         sellosBienvenida: bienvenida || "0",
+        intermedio,
+        sellosIntermedio,
       });
       if (!r.ok) return setAviso({ tono: "error", texto: r.error });
       setAviso(
@@ -197,6 +209,24 @@ export default function ConstructorTarjeta({
             <Etiqueta nota="Un regalo al registrarse. 0 para no regalar.">Sellos de bienvenida</Etiqueta>
             <input value={bienvenida} onChange={(e) => setBienvenida(e.target.value.replace(/\D/g, "").slice(0, 2))} inputMode="numeric" className={campo} />
           </div>
+          <div className="mt-5 border-t border-[#EEF0F3] pt-4">
+            <Etiqueta nota="Opcional. Ej: a los 5 sellos, 20 % off.">Premio intermedio</Etiqueta>
+            <p className="mb-2 text-xs text-slate-600">
+              Una parada en el camino: al llegar, el cliente lo cobra en la caja <b className="font-semibold">sin perder sus sellos</b> y sigue juntando hacia el
+              premio final. Se entrega una vez por tarjeta. Dejalo vacío si no querés.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_150px]">
+              <input value={intermedio} onChange={(e) => setIntermedio(e.target.value)} maxLength={80} placeholder="Ej: 20 % off en tu compra" className={campo} aria-label="Premio intermedio" />
+              <input
+                value={sellosIntermedio}
+                onChange={(e) => setSellosIntermedio(e.target.value.replace(/\D/g, "").slice(0, 2))}
+                inputMode="numeric"
+                placeholder={`1 a ${Math.max(1, metaN - 1)}`}
+                className={campo}
+                aria-label="Sellos para el premio intermedio"
+              />
+            </div>
+          </div>
           {puntosPorVisitaActual !== 1 && (
             <p className="mt-4 rounded-xl bg-[#FFF4E8] px-3 py-2 text-xs text-[#8A3F00]">
               Tu club hoy suma {puntosPorVisitaActual} puntos por visita. Al guardar pasa a 1 sello por visita.
@@ -228,6 +258,7 @@ export default function ConstructorTarjeta({
           sellos={sellos}
           saldo={vistaN}
           nombreBeneficio={premio.trim() || null}
+          hito={hito}
         />
         <div className="mt-4">
           <label htmlFor="vista-sellos" className="mb-1 flex justify-between text-xs text-slate-700">

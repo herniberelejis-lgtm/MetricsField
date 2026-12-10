@@ -20,6 +20,7 @@ import {
   getBeneficios,
   getCanjePendiente,
   getHistorialSocio,
+  getIntermediosCobrados,
   getClienteFinal,
   getComercioLoyalty,
   getMembresia,
@@ -228,7 +229,11 @@ export default async function LoyaltyLandingPage({
     // Sin quién lo cargó: el cliente ve a qué se debe cada sello, no los datos del personal.
     getHistorialSocio(comercio.id, membresia.id, { limite: 12, conActor: false }),
   ]);
-  const beneficioMeta = [...beneficios].sort((a, b) => a.costoPuntos - b.costoPuntos)[0] ?? null;
+  // La meta es el premio final más barato (getBeneficios los trae primero); el intermedio es una parada en
+  // el camino que no descuenta sellos y se cobra una vez por vuelta de tarjeta.
+  const beneficioMeta = beneficios.find((b) => !b.intermedio) ?? null;
+  const intermedio = beneficios.find((b) => b.intermedio) ?? null;
+  const intermediosCobrados = intermedio ? await getIntermediosCobrados(membresia.id).catch(() => new Set<string>()) : new Set<string>();
   const sellos = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: beneficioMeta?.costoPuntos ?? null });
   const historial = historialCrudo.map((f) => describirMovimiento(f, { puntosPorVisita: programa.puntosPorVisita, enSellos: sellos.modo === "sellos" }));
   const esIphone = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
@@ -259,6 +264,11 @@ export default async function LoyaltyLandingPage({
         sellos={sellos}
         saldo={saldo}
         nombreBeneficio={beneficioMeta?.nombre ?? null}
+        hito={
+          intermedio && !intermediosCobrados.has(intermedio.id)
+            ? { sellos: Math.ceil(intermedio.costoPuntos / Math.max(1, programa.puntosPorVisita)), nombre: intermedio.nombre }
+            : null
+        }
       />
       <Tarjeta className="flex flex-col items-center gap-3 text-center">
         <p className="text-sm font-semibold text-slate-900">Tu código para la caja</p>
@@ -312,10 +322,19 @@ export default async function LoyaltyLandingPage({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">{b.nombre}</p>
                   <p className="text-xs text-slate-500">
+                    {b.intermedio ? "A los " : ""}
                     {sellos.modo === "sellos" ? textoSellos(Math.ceil(b.costoPuntos / programa.puntosPorVisita)) : `${b.costoPuntos} puntos`}
+                    {b.intermedio ? " · no te descuenta sellos" : ""}
                   </p>
                 </div>
-                <BotonCanjear comercioId={comercio.id} beneficioId={b.id} alcanza={saldo >= b.costoPuntos} />
+                {b.intermedio ? (
+                  // El intermedio lo entrega el local escaneando el QR: no se pide con código.
+                  <span className="shrink-0 text-right text-xs text-slate-500">
+                    {intermediosCobrados.has(b.id) ? "Ya lo cobraste en esta tarjeta" : saldo >= b.costoPuntos ? "Mostrá tu QR en la caja" : "Seguí sumando"}
+                  </span>
+                ) : (
+                  <BotonCanjear comercioId={comercio.id} beneficioId={b.id} alcanza={saldo >= b.costoPuntos} />
+                )}
               </li>
             ))}
           </ul>
