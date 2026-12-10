@@ -29,6 +29,8 @@ import {
 import { describirMovimiento } from "@/lib/loyalty-historial";
 import { botonParaCliente, descripcionParaCliente, valorDeMision } from "@/lib/loyalty-misiones";
 import { urlSegura } from "@/lib/url";
+import { getAjustesClub } from "@/lib/db/club-ajustes";
+import { codigoCampaniaValido, sellosDeCampania } from "@/lib/loyalty-automaticos";
 import { accionDarseDeBaja, accionDejarPromociones } from "./actions";
 import { aceptaPromociones } from "@/lib/db/avisos";
 import {
@@ -75,7 +77,7 @@ export default async function LoyaltyLandingPage({
   searchParams,
 }: {
   params: Promise<{ codigo: string }>;
-  searchParams: Promise<{ v?: string; ref?: string; bienvenida?: string; baja?: string; wallet?: string }>;
+  searchParams: Promise<{ v?: string; ref?: string; c?: string; bienvenida?: string; baja?: string; wallet?: string }>;
 }) {
   const { codigo } = await params;
   const sp = await searchParams;
@@ -141,6 +143,20 @@ export default async function LoyaltyLandingPage({
 
   // ---------- Sin tarjeta en este comercio ----------
   if (!persona || !membresia) {
+    // Link de campaña (?c=): el regalo extra se muestra solo si el código es el de la campaña activa; el
+    // servidor lo vuelve a calcular al registrar.
+    const campania = codigoCampaniaValido(sp.c) ?? "";
+    const pvAlta = Math.max(1, programa.puntosPorVisita);
+    const costoAlta = campania ? ((await getBeneficios(comercio.id, true))[0]?.costoPuntos ?? 0) : 0;
+    const extraCampania = campania
+      ? sellosDeCampania({
+          codigoPedido: campania,
+          ajustes: await getAjustesClub(comercio.id),
+          meta: costoAlta > 0 ? Math.ceil(costoAlta / pvAlta) : 0,
+          sellosBienvenida: Math.floor(programa.puntosBienvenida / pvAlta),
+        })
+      : 0;
+    const regalo = programa.puntosBienvenida + extraCampania * pvAlta;
     return (
       <Pantalla>
         {encabezado}
@@ -152,19 +168,25 @@ export default async function LoyaltyLandingPage({
         <Tarjeta>
           <p className="text-lg font-semibold text-slate-900">
             Juntá sellos en cada visita
-            {programa.puntosBienvenida > 0 && ` y arrancá con ${programa.puntosBienvenida} de regalo`}.
+            {regalo > 0 && ` y arrancá con ${regalo} de regalo`}.
           </p>
+          {extraCampania > 0 && (
+            <p className="mt-2 inline-block rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
+              Por venir de esta promo: {textoSellos(extraCampania)} extra
+            </p>
+          )}
           <p className="mt-1 text-sm text-slate-500">
             Tu tarjeta queda en Google Wallet: no tenés que bajar ninguna app.
           </p>
           <div className="mt-5">
             {persona ? (
-              <FormularioUnirse comercioId={comercio.id} nombreComercio={comercio.nombre} />
+              <FormularioUnirse comercioId={comercio.id} nombreComercio={comercio.nombre} campania={extraCampania > 0 ? campania : ""} />
             ) : (
               <FormularioRegistro
                 comercioId={comercio.id}
                 nombreComercio={comercio.nombre}
                 referido={(sp.ref ?? "").slice(0, 80)}
+                campania={extraCampania > 0 ? campania : ""}
               />
             )}
           </div>

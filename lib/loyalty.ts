@@ -9,6 +9,7 @@ import {
   liberarTelefono,
   getProgramaLoyalty,
   marcarEstadoGoogle,
+  registrarEventoLoyalty,
   setGoogleClassId,
   type ComercioLoyalty,
   type Membresia,
@@ -27,6 +28,9 @@ import {
 } from "./wallet/google";
 import { avisoPremioListo, camposTarjetaGoogle, fraseDelPase, ubicacionValida } from "./wallet/vista-tarjeta";
 import { calcularSellos } from "./loyalty-sellos";
+import { HORAS_ENTRE_AVISOS_SELLO, textoAvisoSello } from "./loyalty-automaticos";
+import { getAjustesClub } from "./db/club-ajustes";
+import { huboAvisoSelloReciente } from "./db/avisos";
 import { avisarSaldoAApple } from "./wallet/apple-aviso";
 import type { ProgramaLoyalty } from "./types";
 
@@ -254,7 +258,8 @@ async function intentarTarjetaRica(membresia: Membresia, saldo: number, saldoAnt
 
 async function reflejarEnGoogle(membresia: Membresia, saldo: number, saldoAntes?: number): Promise<void> {
   if (!walletGoogleConfigurado() || membresia.estadoGoogle !== "emitido" || !membresia.googleObjectId) return;
-  if (!(tarjetaGoogleRicaActiva() && (await intentarTarjetaRica(membresia, saldo, saldoAntes)))) {
+  const rica = tarjetaGoogleRicaActiva() && (await intentarTarjetaRica(membresia, saldo, saldoAntes));
+  if (!rica) {
     try {
       await actualizarPuntos(membresia.googleObjectId, saldo);
     } catch (e) {
@@ -264,6 +269,36 @@ async function reflejarEnGoogle(membresia: Membresia, saldo: number, saldoAntes?
     }
   }
   await colorDePremioEnGoogle(membresia.googleObjectId, membresia.comercioId, saldo);
+  // Solo cuando SUMÓ (sello de la Caja o misión: los únicos que pasan saldoAntes), nunca en un canje.
+  if (saldoAntes !== undefined && saldo > saldoAntes) await avisoSelloEnGoogle(membresia, saldo, saldoAntes, rica);
+}
+
+/** El aviso con notificación después de un sello, si el local lo prendió (lib/loyalty-automaticos.ts). En
+ * Apple no hace falta: el pase ya muestra "Tu tarjeta ahora tiene…" en la pantalla bloqueada al actualizarse.
+ * Best-effort y nunca tira: el sello ya está en la base y en la tarjeta. */
+async function avisoSelloEnGoogle(membresia: Membresia, saldo: number, saldoAntes: number, rica: boolean): Promise<void> {
+  try {
+    const ajustes = await getAjustesClub(membresia.comercioId);
+    if (!ajustes.avisoSello) return;
+    const ctx = await comercioConLoyalty(membresia.comercioId);
+    if (!ctx) return;
+    const premio = (await getBeneficios(membresia.comercioId, true))[0] ?? null;
+    const costo = premio?.costoPuntos ?? null;
+    const estado = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: costo });
+    // Con la tarjeta con sellos prendida, el "premio listo" ya salió en intentarTarjetaRica: no se repite.
+    const recienCompleta = costo !== null && saldo >= costo && saldoAntes < costo;
+    if (rica && recienCompleta) return;
+    // Uno cada tantas horas como mucho: Google deja 3 por tarjeta por día y también los usan otros avisos.
+    // Completar la tarjeta sí avisa aunque ya haya salido otro hoy: es el aviso que más importa.
+    if (!recienCompleta && (await huboAvisoSelloReciente(membresia.comercioId, membresia.clienteFinalId, HORAS_ENTRE_AVISOS_SELLO))) return;
+    await enviarAvisoConNotificacion(
+      membresia.googleObjectId,
+      textoAvisoSello({ nombreComercio: ctx.comercio.nombre, estado, saldo, premio: premio?.nombre ?? null, costoPremio: costo }),
+    );
+    await registrarEventoLoyalty({ comercioId: membresia.comercioId, clienteFinalId: membresia.clienteFinalId, tipo: "aviso_sello" });
+  } catch (e) {
+    console.error("Loyalty: no se pudo mandar el aviso del sello en Google:", e instanceof Error ? e.message : e);
+  }
 }
 
 /** Antes de borrar un cliente: desactiva en Google las tarjetas de sus socios

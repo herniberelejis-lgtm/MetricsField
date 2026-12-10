@@ -78,6 +78,8 @@ import { getSerieDiaria } from "@/lib/db/serie";
 import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
+import { contarRegistrosCampania, getAjustesClub } from "@/lib/db/club-ajustes";
+import AvisosAutomaticos from "@/components/portal/AvisosAutomaticos";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
 import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, getPremiosEntregados, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
@@ -815,6 +817,9 @@ export default async function PortalPage({
     // El link del club y su QR: la puerta de entrada que no depende de que haya un cartel armado.
     const linkDelClub = `${origen}/l/${encodeURIComponent(activo.id)}`;
     const qrDelClub = await generarQrPng(linkDelClub).catch(() => null);
+    // Ajustes del club (migración 027): avisos automáticos y campaña. Sin la migración, todo apagado.
+    const ajustesClub = await getAjustesClub(activo.id).catch(() => null);
+    const registrosCampania = ajustesClub?.campaniaCodigo ? await contarRegistrosCampania(activo.id, ajustesClub.campaniaCodigo).catch(() => 0) : 0;
     panels.tarjeta = (
       <PanelTarjeta
         codigoAcceso={c.codigoAcceso}
@@ -838,6 +843,9 @@ export default async function PortalPage({
         appleListo={walletAppleConfigurado()}
         tarjetasConError={erroresTarjeta}
         carteles={cartelesPrueba}
+        linkCartel={`/portal/${encodeURIComponent(c.codigoAcceso)}/cartel/${encodeURIComponent(activo.id)}`}
+        campania={{ codigo: ajustesClub?.campaniaCodigo ?? null, sellos: ajustesClub?.campaniaSellos ?? 0 }}
+        registrosCampania={registrosCampania}
       />
     );
 
@@ -886,6 +894,7 @@ export default async function PortalPage({
         segmentos={segmentosClub}
         meta={metaSeg}
         conCartel={cartelesPrueba.length > 0}
+        socios={sociosSeg}
       />
     );
 
@@ -904,6 +913,16 @@ export default async function PortalPage({
       }
     }
     panels.avisos = (
+      <div className="space-y-5">
+      <Card variant="glass">
+        <AvisosAutomaticos
+          codigo={c.codigoAcceso}
+          comercioId={activo.id}
+          inicial={{ avisoSello: ajustesClub?.avisoSello ?? false, avisoExtranamos: ajustesClub?.avisoExtranamos ?? false }}
+          promosHabilitadas={avisosOn}
+          googleConfigurado={walletGoogleConfigurado()}
+        />
+      </Card>
       <Card variant="glass">
         <p className="mb-3 text-sm font-semibold text-slate-900">Avisos a tus socios</p>
         <AvisosPanel
@@ -923,6 +942,7 @@ export default async function PortalPage({
           }))}
         />
       </Card>
+      </div>
     );
 
     // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.

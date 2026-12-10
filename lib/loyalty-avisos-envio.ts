@@ -1,7 +1,9 @@
 import "server-only";
 import { comercioConLoyalty, walletGoogleConfigurado } from "@/lib/loyalty";
 import { getBeneficios, getMembresiaPorId, getSeguimientoSocios, registrarEventoLoyalty } from "@/lib/db/loyalty";
-import { contarAvisosLocal7d, getHistorialAvisos, registrarAviso } from "@/lib/db/avisos";
+import { contarAvisosLocal7d, getHistorialAvisos, getUltimoAvisoPorSegmento, registrarAviso } from "@/lib/db/avisos";
+import { getAjustesClub, getComerciosConExtranamos } from "@/lib/db/club-ajustes";
+import { SEGMENTO_EXTRANAMOS, elegiblesExtranamos, textoExtranamos } from "@/lib/loyalty-automaticos";
 import { dispositivosDeMembresias, marcarPasesAppleDeMembresias } from "@/lib/db/apple";
 import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { avisarADispositivos } from "@/lib/wallet/apple-aviso";
@@ -10,6 +12,7 @@ import { enviarAvisoConNotificacion } from "@/lib/wallet/google";
 import {
   SEGMENTOS_AVISO,
   armarAudiencia,
+  enHorarioDeAvisos,
   puedeEnviarAviso,
   segmentoAvisoValido,
   validarTextoAviso,
@@ -95,6 +98,56 @@ export async function enviarAvisoDelClub(args: {
     avisarAGoogle(base.nombre, texto.texto, registro.membresiaIds),
   ]);
   return { ok: true, destinatarios: registro.membresiaIds.length, apple, google, afuera: audiencia.afuera };
+}
+
+// ---------- "Te extrañamos" (automático, los lunes) ----------
+// Lo dispara el cron de los lunes a las 9 de Córdoba (app/api/cron/resumen-semanal): el plan de Vercel
+// limita los crons y el diario corre de madrugada, fuera del horario de avisos. Sigue las mismas reglas
+// que un aviso del dueño: flag global, solo a quien aceptó promociones y los topes por socio (los vuelve a
+// aplicar la base al registrar). No gasta el cupo semanal del dueño.
+
+export type ResultadoExtranamos = { comercioId: string; destinatarios: number } | { comercioId: string; omitido: string };
+
+export async function enviarExtranamosDelLocal(comercioId: string, ahora = Date.now()): Promise<ResultadoExtranamos> {
+  if (!avisosHabilitados()) return { comercioId, omitido: "avisos apagados" };
+  if (!enHorarioDeAvisos(ahora)) return { comercioId, omitido: "fuera de horario" };
+  const ajustes = await getAjustesClub(comercioId);
+  if (!ajustes.avisoExtranamos) return { comercioId, omitido: "apagado en el local" };
+  const ctx = await comercioConLoyalty(comercioId);
+  if (!ctx) return { comercioId, omitido: "club inactivo" };
+
+  const [socios, ultimos] = await Promise.all([getSeguimientoSocios(comercioId), getUltimoAvisoPorSegmento(comercioId, SEGMENTO_EXTRANAMOS)]);
+  const elegidos = elegiblesExtranamos(socios, ultimos, ahora);
+  if (elegidos.length === 0) return { comercioId, destinatarios: 0 };
+  const texto = textoExtranamos(ctx.comercio.nombre);
+  const registro = await registrarAviso({
+    comercioId,
+    texto,
+    segmento: SEGMENTO_EXTRANAMOS,
+    creadoPor: "automático",
+    membresiaIds: elegidos,
+    venceEn: venceElAviso(ahora),
+  });
+  // Sin nadie que pase los topes por socio no es un error: no se registra nada y listo.
+  if (!registro.ok) return { comercioId, destinatarios: 0 };
+  await registrarEventoLoyalty({ comercioId, tipo: "aviso_enviado", detalle: `${registro.avisoId}:${SEGMENTO_EXTRANAMOS}:${registro.membresiaIds.length}` }).catch(() => {});
+  await Promise.all([avisarAApple(comercioId, registro.membresiaIds), avisarAGoogle(ctx.comercio.nombre, texto, registro.membresiaIds)]);
+  return { comercioId, destinatarios: registro.membresiaIds.length };
+}
+
+/** Todos los locales que prendieron el "te extrañamos", uno por uno; la falla de uno no frena a los demás. */
+export async function enviarExtranamosDeTodos(ahora = Date.now()): Promise<ResultadoExtranamos[]> {
+  if (!avisosHabilitados()) return [];
+  const out: ResultadoExtranamos[] = [];
+  for (const id of await getComerciosConExtranamos()) {
+    try {
+      out.push(await enviarExtranamosDelLocal(id, ahora));
+    } catch (e) {
+      console.error("avisos: falló el te extrañamos de un local:", e instanceof Error ? e.message : e);
+      out.push({ comercioId: id, omitido: "error" });
+    }
+  }
+  return out;
 }
 
 function appleConfigurado(): boolean {

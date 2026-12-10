@@ -86,6 +86,8 @@ import { emailSesionPortal, portalRequiereLoginGoogle, rolSesionPortal } from "@
 import { rolAlcanza, rolPortalValido, type RolPortal } from "@/lib/portal-roles";
 import { emailMiembroValido, nombreMiembroLimpio } from "@/lib/portal-equipo";
 import { leerCodigoSocio } from "@/lib/loyalty-firma";
+import { guardarAvisosAutomaticos, guardarCampania } from "@/lib/db/club-ajustes";
+import { codigoCampaniaValido, sellosCampaniaValidos } from "@/lib/loyalty-automaticos";
 import {
   MAX_RESULTADOS_BUSQUEDA,
   RECHAZOS_ALERTA_HORA,
@@ -1287,6 +1289,64 @@ export async function accionEnviarAvisoPortal(codigo: string, comercioId: string
         `Aviso enviado a ${r.destinatarios} ${r.destinatarios === 1 ? "socio" : "socios"}.` +
         (quedaron > 0 ? ` ${quedaron} quedaron afuera: no aceptaron promociones o ya recibieron los avisos de este mes.` : ""),
     };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+// ---------- Avisos automáticos y link de campaña (migración 027) ----------
+// Solo la dueña o el dueño (autorizarClub sin Caja). Cada cambio queda en eventos_loyalty con quién lo hizo.
+
+export async function accionGuardarAvisosAutoPortal(
+  codigo: string,
+  comercioId: string,
+  datos: { avisoSello: boolean; avisoExtranamos: boolean },
+): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-ajustes");
+    const avisoSello = datos?.avisoSello === true;
+    const avisoExtranamos = datos?.avisoExtranamos === true;
+    await guardarAvisosAutomaticos(comercio.id, { avisoSello, avisoExtranamos });
+    const quien = actorDeOperacion(await emailSesionPortal());
+    await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "ajustes_club", detalle: `avisos:${avisoSello ? 1 : 0}${avisoExtranamos ? 1 : 0}:${quien}` }).catch(() => {});
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Avisos automáticos guardados." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+export async function accionGuardarCampaniaPortal(
+  codigo: string,
+  comercioId: string,
+  datos: { codigo: string; sellos: string; activa: boolean },
+): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-ajustes");
+    const quien = actorDeOperacion(await emailSesionPortal());
+    if (datos?.activa !== true) {
+      await guardarCampania(comercio.id, { codigo: null, sellos: 0 });
+      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "ajustes_club", detalle: `campania:apagada:${quien}` }).catch(() => {});
+      revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+      return { ok: true, mensaje: "Campaña apagada: el link deja de regalar sellos." };
+    }
+    const cod = codigoCampaniaValido(datos?.codigo);
+    if (!cod) return { ok: false, error: "El nombre de la campaña va de 2 a 30 letras minúsculas, números o guiones (por ejemplo: instagram)." };
+    const { meta, pv } = await metaDelClub(comercio.id);
+    const programa = await getProgramaLoyalty(comercio.id);
+    const bienvenida = Math.floor((programa?.puntosBienvenida ?? 0) / pv);
+    const sellos = sellosCampaniaValidos(datos?.sellos, meta, bienvenida);
+    if (sellos === null) {
+      const max = meta > 0 ? meta - 1 - bienvenida : 11;
+      return {
+        ok: false,
+        error: max < 1 ? "Con los sellos de bienvenida que ya regalás, la tarjeta nacería completa: bajá la bienvenida o subí la meta." : `Los sellos de regalo van de 1 a ${max}: la tarjeta no puede nacer completa.`,
+      };
+    }
+    await guardarCampania(comercio.id, { codigo: cod, sellos });
+    await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "ajustes_club", detalle: `campania:${cod}:${sellos}:${quien}` }).catch(() => {});
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    return { ok: true, mensaje: "Campaña guardada." };
   } catch (e) {
     return errorPanel(e);
   }

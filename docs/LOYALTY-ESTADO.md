@@ -599,3 +599,36 @@ es texto libre y no hace falta tocar la base.
 - Pruebas: `test/loyalty-caja.test.ts`, `test/loyalty-historial.test.ts`, `test/canje-qr.db.test.ts`
   (una sola vez, otro local, otro día, tope diario, historial) y `test/misiones.db.test.ts` (tope por socio,
   repetir una ya cobrada, dos cajeros a la vez), más seis casos en `scripts/prueba-permisos.mjs`.
+
+## Avisos automáticos, link de campaña, cartel para imprimir y métricas (10/12/2026)
+
+Ideas tomadas de lo que vende la competencia (Loyalz Club). **Migración 027 (a mano en Neon):**
+`db/migrations/027_club_ajustes.sql` crea `club_ajustes` (una fila por local). Sin ella el club anda igual:
+todo esto queda apagado y el portal avisa al guardar.
+
+- **Aviso después de cada sello** (portal → Avisos → Avisos automáticos): en Google, un mensaje con
+  notificación "¡Sumaste un sello! Te faltan 3 para…" o "¡Completaste tu tarjeta!". Es de servicio (no
+  promo): no pide el consentimiento de promociones. Uno por socio cada 20 horas como mucho; completar la
+  tarjeta avisa siempre. En iPhone ya salía solo (el pase muestra "Tu tarjeta ahora tiene…"). Apagado por
+  defecto en cada local. Código: `avisoSelloEnGoogle` en `lib/loyalty.ts`.
+- **Te extrañamos**: los lunes a las 9 (va dentro del cron `resumen-semanal`, porque el plan de Vercel limita
+  los crons y el diario corre de madrugada), a quienes no vienen hace 31 a 120 días. Es publicidad: necesita
+  `LOYALTY_AVISOS_HABILITADOS=true`, solo a quien aceptó promociones, uno cada 60 días como mucho y cuenta
+  para los topes por socio de los avisos. No gasta el cupo semanal del dueño (segmento `auto-extranamos`).
+  Código: `enviarExtranamosDeTodos` en `lib/loyalty-avisos-envio.ts`.
+- **Link de campaña** (portal → Tarjeta del club): `/l/<local>?c=<código>` regala sellos extra al registrarse
+  desde un anuncio o volante. Una campaña a la vez, nunca hace nacer la tarjeta completa, una sola vez por
+  tarjeta (`idem_clave = campania:<membresía>`), y el portal muestra cuántos se sumaron por esa campaña en 30
+  días. Igual que la bienvenida: quien se da de baja y vuelve, cobra de nuevo (riesgo aceptado).
+- **Cartel para imprimir**: `/portal/<código>/cartel/<local>` (botón en "Tu link y QR del club"), A4 con el
+  logo, la promo en grande ("Juntá 8 sellos y llevate un café"), el QR y los tres pasos. Con `?c=` lleva el
+  link de la campaña. Solo dueña/dueño.
+- **Seguimiento**: top 10 de clientes por visitas y nuevos contra recurrentes de los últimos 30 días.
+
+Reglas puras y sus tests: `lib/loyalty-automaticos.ts`, `test/loyalty-automaticos.test.ts`. Permisos (empleado y
+otro local no cambian ajustes ni ven el cartel): casos nuevos al final de `scripts/prueba-permisos.mjs`.
+
+**Pendiente de una decisión — premios intermedios** ("a los 5 sellos 20 % off, a los 10 un servicio
+gratis"): con el libro de puntos de hoy, canjear el premio chico descuenta sus sellos y el socio vuelve a
+empezar. Para que el intermedio NO descuente hay que tocar el canje, que es la parte que mueve valor: se
+decide antes de programarlo.

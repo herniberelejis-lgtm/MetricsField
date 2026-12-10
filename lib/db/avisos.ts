@@ -54,7 +54,8 @@ export async function getHistorialAvisos(comercioId: string): Promise<Map<string
 }
 
 export async function contarAvisosLocal7d(comercioId: string): Promise<number> {
-  const rows = await sql`SELECT COUNT(*)::int AS n FROM avisos_club WHERE comercio_id = ${comercioId} AND creado_en > now() - interval '7 days'`;
+  // Los automáticos ("auto-…") no los manda el dueño: no gastan su cupo semanal.
+  const rows = await sql`SELECT COUNT(*)::int AS n FROM avisos_club WHERE comercio_id = ${comercioId} AND creado_en > now() - interval '7 days' AND segmento NOT LIKE 'auto-%'`;
   return Number(rows[0].n);
 }
 
@@ -72,18 +73,22 @@ export type ResultadoRegistroAviso =
 export async function registrarAviso(datos: {
   comercioId: string;
   texto: string;
-  segmento: SegmentoAviso;
+  /** Un segmento del dueño, o el de un aviso automático ("auto-…", ver lib/loyalty-automaticos.ts). */
+  segmento: SegmentoAviso | `auto-${string}`;
   creadoPor: string;
   membresiaIds: string[];
   venceEn: Date;
 }): Promise<ResultadoRegistroAviso> {
+  const automatico = datos.segmento.startsWith("auto-");
   const ids = [...new Set(datos.membresiaIds)];
   if (ids.length === 0) return { ok: false, error: "No hay a quién mandárselo: nadie del grupo aceptó promociones o ya llegó a su tope." };
   return sql.begin(async (tx): Promise<ResultadoRegistroAviso> => {
     // Un solo envío por local a la vez: dos clics o dos pestañas no pueden pasarse del tope.
     await tx`SELECT pg_advisory_xact_lock(hashtext(${`avisos:${datos.comercioId}`}))`;
-    const semana = await tx`SELECT COUNT(*)::int AS n FROM avisos_club WHERE comercio_id = ${datos.comercioId} AND creado_en > now() - interval '7 days'`;
-    if (Number(semana[0].n) >= MAX_AVISOS_LOCAL_7D) {
+    // El tope semanal del local es para los avisos del dueño; los automáticos tienen sus propias reglas
+    // (lib/loyalty-automaticos.ts) y, como todos, los topes por socio de abajo.
+    const semana = await tx`SELECT COUNT(*)::int AS n FROM avisos_club WHERE comercio_id = ${datos.comercioId} AND creado_en > now() - interval '7 days' AND segmento NOT LIKE 'auto-%'`;
+    if (!automatico && Number(semana[0].n) >= MAX_AVISOS_LOCAL_7D) {
       return { ok: false, error: `Ya mandaste ${MAX_AVISOS_LOCAL_7D} avisos esta semana. Esperá unos días: pocos avisos se abren más.` };
     }
     const avisoId = crypto.randomUUID();
@@ -134,6 +139,28 @@ export async function getAvisoVigenteDeMembresia(membresiaId: string): Promise<{
     if (typeof e === "object" && e !== null && (e as { code?: string }).code === "42P01") return null;
     throw e;
   }
+}
+
+/** ¿Ya recibió este socio un aviso de sello en las últimas `horas`? (eventos 'aviso_sello'). */
+export async function huboAvisoSelloReciente(comercioId: string, clienteFinalId: string, horas: number): Promise<boolean> {
+  const rows = await sql`
+    SELECT 1 FROM eventos_loyalty
+    WHERE comercio_id = ${comercioId} AND cliente_final_id = ${clienteFinalId} AND tipo = 'aviso_sello'
+      AND creado_en > now() - (${horas}::text || ' hours')::interval
+    LIMIT 1
+  `;
+  return rows.length > 0;
+}
+
+/** Cuándo recibió cada socio del local su último aviso de un segmento dado (ms), para los automáticos. */
+export async function getUltimoAvisoPorSegmento(comercioId: string, segmento: string): Promise<Map<string, number>> {
+  const rows = await sql`
+    SELECT e.membresia_id, floor(extract(epoch FROM MAX(e.creado_en)) * 1000)::bigint AS ultimo_ms
+    FROM avisos_envios e JOIN avisos_club a ON a.id = e.aviso_id
+    WHERE a.comercio_id = ${comercioId} AND a.segmento = ${segmento}
+    GROUP BY e.membresia_id
+  `;
+  return new Map(rows.map((r) => [r.membresia_id as string, Number(r.ultimo_ms)]));
 }
 
 /** ¿Este socio acepta hoy promociones de este local? Vale su ÚLTIMO consentimiento (la tabla es append-only). */

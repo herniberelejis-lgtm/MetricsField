@@ -219,7 +219,10 @@ export default function AvisosPanel({
               <li key={a.id} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
                 <span className="min-w-0 flex-1">
                   <span className="block break-words text-slate-900">{a.texto}</span>
-                  <span className="text-xs text-slate-500">{a.fecha}</span>
+                  <span className="text-xs text-slate-500">
+                    {a.fecha}
+                    {a.segmento.startsWith("auto-") && " · automático"}
+                  </span>
                 </span>
                 <span className="shrink-0 text-right text-xs text-slate-600">
                   <b className="block text-base font-bold tabular-nums text-slate-900">{a.destinatarios}</b>
