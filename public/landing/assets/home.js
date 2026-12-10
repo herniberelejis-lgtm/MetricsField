@@ -35,7 +35,7 @@
   var pista = club.querySelector(".h-club-pista");
   var imgs = club.querySelectorAll("img[data-sellos]");
   var pasos = club.querySelectorAll(".h-paso");
-  var escritorio = window.matchMedia("(min-width: 900px)");
+  var escritorio = window.matchMedia("(min-width: 900px) and (min-height: 760px)");
   var actual = -1;
 
   function mostrar(i) {
