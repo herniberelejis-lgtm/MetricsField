@@ -1312,6 +1312,11 @@ if (MODO === "produccion") {
   registrar("empleado de A", "abrir el cartel para imprimir (es de la dueña)", "404", `HTTP ${r.status}`, r.status === 404);
   r = await verCartel("e2e-rn9x3c5v", "barberia-guemes");
   registrar("código de B", "abrir el cartel del local de A", "404", `HTTP ${r.status}`, r.status === 404);
+
+  // El script corre dos veces sobre la misma base (preview y producción): se deja A como estaba antes de
+  // este bloque, sin cuentas de Google, o las pruebas "solo con el código" de la segunda vuelta fallan.
+  await sql`DELETE FROM portal_usuarios WHERE comercio_id = 'barberia-guemes'`;
+  await sql`DELETE FROM club_ajustes WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
 }
 
 // ---------- Reporte ----------
