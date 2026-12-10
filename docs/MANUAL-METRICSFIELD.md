@@ -94,7 +94,7 @@ tengan acceso a cada una:**
 | **Anthropic** (opcional) | Redacción de respuestas a reseñas con IA | `ANTHROPIC_API_KEY` |
 
 **WhatsApp:**
-- Agencia / ventas: **+54 9 351 519-1716** (botón de la landing).
+- Agencia / ventas: **+54 9 351 857-8949** (botón de la landing).
 - Soporte de piezas (Mercado Libre): **+54 9 351 857-8949** (`WHATSAPP_SOPORTE`
   en `lib/onboarding.ts`).
 
