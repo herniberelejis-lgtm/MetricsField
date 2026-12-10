@@ -83,10 +83,14 @@ export default async function LoyaltyLandingPage({
   const h = await headers();
   limpiarVencidos();
   const ip = ipDelRequest(h);
-  if (!(await permitir(`loyalty-landing:${ip}`, 60, 10 * 60_000))) notFound();
+  const clienteFinalId = leerCookieClienteFinal((await cookies()).get(COOKIE_CLIENTE_FINAL)?.value);
+  // Con sesión de socio (firmada) el límite es por persona; sin sesión, por IP. Antes era siempre por IP, y
+  // la tarjeta abierta se refresca sola cada 20 s (~30 pedidos cada 10 min): dos socios en el WiFi del local,
+  // o detrás del mismo NAT de la compañía de celular, agotaban el cupo y el tercero veía un 404.
+  const claveLimite = clienteFinalId ? `loyalty-landing:socio:${clienteFinalId}` : `loyalty-landing:${ip}`;
+  if (!(await permitir(claveLimite, 60, 10 * 60_000))) notFound();
 
   const ctx = await comercioConLoyalty(codigo);
-  const clienteFinalId = leerCookieClienteFinal((await cookies()).get(COOKIE_CLIENTE_FINAL)?.value);
   if (!ctx) {
     // Club apagado, pausado o cuenta en baja: nada de puntos ni canjes, pero
     // quien tenía tarjeta acá igual puede borrar sus datos (derecho de supresión).
