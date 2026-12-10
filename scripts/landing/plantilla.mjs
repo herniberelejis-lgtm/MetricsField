@@ -18,6 +18,14 @@ const CSS = readFileSync(new URL("../../public/landing/assets/sitio.css", import
   .replace(/\s*\n\s*/g, " ")
   .trim();
 
+/** CSS propio de una página (como la home), que se suma al general y va en línea igual. */
+function minificar(nombre) {
+  return readFileSync(new URL(`../../public/landing/assets/${nombre}`, import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
+}
+
 export function wa(texto) {
   return `${WA}?text=${encodeURIComponent(texto)}`;
 }
@@ -96,7 +104,7 @@ export function faqHtml(preguntas) {
     .join("")}</div>`;
 }
 
-export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [] }) {
+export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [], cssExtra = [] }) {
   const url = `${SITIO}${ruta}`;
   const activo = (href) => (ruta === href || (href !== "/" && ruta.startsWith(href + "/")) ? ' aria-current="page"' : "");
   return `<!doctype html>
@@ -126,7 +134,7 @@ export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "w
 <link rel="icon" type="image/png" href="/landing/assets/img/favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-icon.png">
 <link rel="preload" href="/landing/assets/fonts/montserrat-variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${CSS}</style>
+<style>${CSS}${cssExtra.map(minificar).join("")}</style>
 ${jsonLd([ORGANIZACION, ...ld])}
 </head>
 <body>
@@ -153,14 +161,14 @@ ${pie()}
   <div class="drawer-items" data-cart-items><p class="muted">Todavía no agregaste nada. Sumá piezas y el servicio desde la tienda.</p></div>
   <div class="cart-total">
     <div style="display:flex;justify-content:space-between"><b>Total piezas</b><b data-cart-total>$ 0</b></div>
-    <p class="muted" style="font-size:.76rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El servicio mensual se coordina aparte.</p>
+    <p class="muted" style="font-size:.8125rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El servicio mensual se coordina aparte.</p>
     <div class="pedido-datos">
       <label>Tu nombre<input data-pedido="nombre" autocomplete="name" maxlength="80"></label>
       <label>Comercio<input data-pedido="comercio" autocomplete="organization" maxlength="80"></label>
       <label>Ciudad<input data-pedido="ciudad" autocomplete="address-level2" maxlength="80"></label>
     </div>
     <a class="btn dark" style="width:100%" data-cart-wa href="${wa("Hola, quiero hacer un pedido a MetricsField")}" target="_blank" rel="noopener">Enviar pedido por WhatsApp</a>
-    <p class="muted" style="font-size:.72rem;margin:8px 0 0">Acá no se cobra nada: te respondemos por WhatsApp para confirmar y coordinar el pago.</p>
+    <p class="muted" style="font-size:.8125rem;margin:8px 0 0">Acá no se cobra nada: te respondemos por WhatsApp para confirmar y coordinar el pago.</p>
   </div>
 </aside>
 <div class="toast" data-toast role="status">Agregado al carrito</div>

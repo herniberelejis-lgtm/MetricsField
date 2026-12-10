@@ -218,6 +218,8 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-cart-count]"), function (e) {
       e.textContent = String(unidades);
     });
+    // El botón Carrito del encabezado solo aparece cuando hay algo adentro: vacío era ruido.
+    document.documentElement.classList.toggle("con-carrito", unidades > 0);
     var caja = document.querySelector("[data-cart-items]");
     if (!caja) return;
     caja.textContent = "";
