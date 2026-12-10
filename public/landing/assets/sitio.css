@@ -580,3 +580,7 @@ ol.ciclo{padding:0;margin:0}
   .calc .fila{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.js [data-revelar]{opacity:1;transform:none}}
+
+/* El carrito del encabezado solo se muestra con algo adentro (lo marca sitio.js). */
+.nav .actions [data-cart-open]{display:none}
+.con-carrito .nav .actions [data-cart-open]{display:inline-flex}

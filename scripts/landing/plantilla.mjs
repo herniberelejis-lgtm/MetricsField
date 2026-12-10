@@ -18,6 +18,14 @@ const CSS = readFileSync(new URL("../../public/landing/assets/sitio.css", import
   .replace(/\s*\n\s*/g, " ")
   .trim();
 
+/** CSS propio de una página (como la home), que se suma al general y va en línea igual. */
+function minificar(nombre) {
+  return readFileSync(new URL(`../../public/landing/assets/${nombre}`, import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
+}
+
 export function wa(texto) {
   return `${WA}?text=${encodeURIComponent(texto)}`;
 }
@@ -96,7 +104,7 @@ export function faqHtml(preguntas) {
     .join("")}</div>`;
 }
 
-export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [] }) {
+export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [], cssExtra = [] }) {
   const url = `${SITIO}${ruta}`;
   const activo = (href) => (ruta === href || (href !== "/" && ruta.startsWith(href + "/")) ? ' aria-current="page"' : "");
   return `<!doctype html>
@@ -126,7 +134,7 @@ export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "w
 <link rel="icon" type="image/png" href="/landing/assets/img/favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-icon.png">
 <link rel="preload" href="/landing/assets/fonts/montserrat-variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${CSS}</style>
+<style>${CSS}${cssExtra.map(minificar).join("")}</style>
 ${jsonLd([ORGANIZACION, ...ld])}
 </head>
 <body>
