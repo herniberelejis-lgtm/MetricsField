@@ -1361,6 +1361,45 @@ if (MODO === "produccion") {
   }
   await sql`DELETE FROM beneficios WHERE comercio_id = 'barberia-guemes' AND intermedio`;
 
+  // ---------- Canje con código: mismos topes que con QR y nada de premios pausados ----------
+  {
+    const finalId = (await sql`SELECT id FROM beneficios WHERE comercio_id = 'barberia-guemes' AND activo ORDER BY costo_puntos LIMIT 1`)[0].id;
+    await sql`DELETE FROM membresias WHERE id = 'mem-tope-a'`;
+    await sql`DELETE FROM clientes_finales WHERE id = 'cf-tope'`;
+    await sql`DELETE FROM canjes WHERE id IN ('OK0001', 'TOPE01', 'PAUS01')`;
+    // Los rechazos de pruebas anteriores frenarían el canje por "demasiados códigos inválidos" y estos casos
+    // pasarían por el motivo equivocado.
+    await sql`DELETE FROM eventos_loyalty WHERE comercio_id = 'barberia-guemes' AND tipo = 'canje_rechazado'`;
+    await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-tope', '3510000098', 'Tope')`;
+    await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-tope-a', 'cf-tope', 'barberia-guemes')`;
+    await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES ('mem-tope-a', 100, 'ajuste_manual', 'prueba-tope-1')`;
+    const codigoCanje = (id) => sql`INSERT INTO canjes (id, membresia_id, beneficio_id, comercio_id, costo_puntos, expira_en)
+      VALUES (${id}, 'mem-tope-a', ${finalId}, 'barberia-guemes', 8, now() + interval '10 minutes')`;
+    const validar = (id) => accionArgs("accionValidarCanjePortal", ["e2e-bg7k2m4p", "barberia-guemes", id], { cookie: cookieEmpleadoA });
+    const validado = async (id) => Boolean((await uno(sql`SELECT validado FROM canjes WHERE id = ${id}`)).validado);
+
+    await codigoCanje("OK0001");
+    await validar("OK0001");
+    registrar("empleado de A", "validar un código de canje (control positivo)", "validado", `validado = ${await validado("OK0001")}, saldo = ${await saldoDe("mem-tope-a")}`,
+      (await validado("OK0001")) && (await saldoDe("mem-tope-a")) === 92);
+    await accionArgs("accionEntregarPremioPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-tope-a", finalId, crypto.randomUUID()], { cookie: cookieEmpleadoA });
+    await codigoCanje("TOPE01");
+    await validar("TOPE01");
+    registrar("empleado de A", "tercer premio del día con código (el tope es 2, como con QR)", "rechazado", `validado = ${await validado("TOPE01")}, saldo = ${await saldoDe("mem-tope-a")}`,
+      !(await validado("TOPE01")) && (await saldoDe("mem-tope-a")) === 84);
+
+    await sql`UPDATE canjes SET validado_en = validado_en - interval '1 day' WHERE membresia_id = 'mem-tope-a' AND validado`;
+    await sql`UPDATE beneficios SET activo = FALSE WHERE id = ${finalId}`;
+    await codigoCanje("PAUS01");
+    await validar("PAUS01");
+    registrar("empleado de A", "validar el código de un premio que el dueño pausó", "rechazado", `validado = ${await validado("PAUS01")}, saldo = ${await saldoDe("mem-tope-a")}`,
+      !(await validado("PAUS01")) && (await saldoDe("mem-tope-a")) === 84);
+    await sql`UPDATE beneficios SET activo = TRUE WHERE id = ${finalId}`;
+
+    await sql`DELETE FROM membresias WHERE id = 'mem-tope-a'`;
+    await sql`DELETE FROM clientes_finales WHERE id = 'cf-tope'`;
+  }
+
   // El script corre dos veces sobre la misma base (preview y producción): se deja A como estaba antes de
   // este bloque, sin cuentas de Google, o las pruebas "solo con el código" de la segunda vuelta fallan.
   await sql`DELETE FROM portal_usuarios WHERE comercio_id = 'barberia-guemes'`;

@@ -648,3 +648,22 @@ constructor avisa al guardar un intermedio.
 
 Pruebas: `test/loyalty-panel.test.ts` (la regla del constructor) y casos al final de `scripts/prueba-permisos.mjs`
 (no descuenta, no se repite en la vuelta, vuelve después del premio final, no llega sin los sellos).
+
+## Revisión de la Caja y el canje (10/12/2026)
+
+Revisión línea por línea de sumar sellos, confirmar misiones, entregar premios (QR y código), deshacer y buscar
+socios. Lo que se arregló:
+
+- **El canje con código de 6 letras no aplicaba el tope del día** (2 premios por socio, 100 por local), que sí
+  aplicaba el canje con QR: por ese camino se podían entregar premios sin límite. Ahora `validarCanje` toma el
+  mismo candado del local (en el mismo orden que el QR, sin riesgo de traba) y cuenta los mismos topes.
+- **Un código de un premio que el dueño pausó se seguía aceptando** durante sus 15 minutos. Ahora se rechaza al
+  consultarlo y al validarlo.
+- Antes, en esta misma tanda: la tarjeta del socio daba 404 con varios clientes en la misma red (límite por IP).
+
+Lo que se revisó y está bien: candados y orden entre sellar, canjear, misiones y deshacer; idempotencia de cada
+operación; aislamiento entre locales; topes de sellos y misiones dentro de la transacción; búsqueda con comodines
+escapados y celular enmascarado; empleado que solo deshace lo suyo y no deshace premios.
+
+Riesgo conocido, sin cambiar: quien se da de baja y vuelve a registrarse puede volver a cobrar la bienvenida y las
+misiones (las misiones las confirma un cajero, que lo ve). Casos nuevos en `scripts/prueba-permisos.mjs`.
