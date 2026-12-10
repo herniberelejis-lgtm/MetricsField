@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { contraste } from "@/lib/loyalty-color";
+import { COLOR_PREMIO_LISTO } from "@/lib/loyalty-sellos";
 import { NextRequest } from "next/server";
 import JSZip from "jszip";
 import sharp from "sharp";
@@ -223,7 +225,11 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       expect(pass.storeCard.backFields[0]).toMatchObject({ key: "progreso", value: "8 / 8" });
       // Al completar, el pase se pone verde sea cual sea el color del local (antes era rgb(15, 118, 110)).
       expect(pass.backgroundColor).toBe("rgb(21, 128, 61)");
-      expect(pass.foregroundColor).toBe("rgb(255, 255, 255)");
+      // El texto es la tinta tonal del verde (casi blanco teñido), no blanco puro: lo que importa es que se lea.
+      const [r, g, b] = (/rgb\((\d+), (\d+), (\d+)\)/.exec(pass.foregroundColor) ?? []).slice(1).map(Number);
+      const hex = "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("");
+      expect(contraste(hex, COLOR_PREMIO_LISTO)).toBeGreaterThanOrEqual(4.5);
+      expect(pass.foregroundColor).not.toBe("rgb(15, 118, 110)");
     });
 
     it("al gastar el premio el saldo baja y el pase vuelve al color del local", async () => {
