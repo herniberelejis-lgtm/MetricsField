@@ -1,9 +1,15 @@
-import { colorDeTarjeta, colorSobre, type EstadoSellos } from "@/lib/loyalty-sellos";
-import SelloIcono from "./SelloIcono";
+import { colorDeTarjeta, type EstadoSellos } from "@/lib/loyalty-sellos";
+import { paletaTarjeta } from "@/lib/loyalty-color";
+import SelloIcono, { RegaloIcono } from "./SelloIcono";
 
 // La tarjeta que ve el cliente final: el logo y el color del local, un cuadro
 // de sellos que se va llenando y una sola frase que dice cuánto falta. Es
 // presentación pura (sin estado): todo viene calculado de lib/loyalty-sellos.
+//
+// Los colores salen de la paleta del fondo (lib/loyalty-color.ts), la misma que
+// usa el pase de Apple: la tinta de los sellos y del texto es del tono del fondo,
+// los sellos que faltan son un hueco con borde punteado, y el último casillero
+// es siempre el regalo, para que se vea a dónde se llega.
 
 export default function TarjetaSellos({
   nombreComercio,
@@ -27,23 +33,25 @@ export default function TarjetaSellos({
 }) {
   // Al completar la tarjeta se pone verde sola, sea cual sea el color del local.
   const color = colorDeTarjeta(colorMarca, sellos.completa);
-  const texto = colorSobre(color);
-  const suave = texto === "#ffffff" ? "rgba(255,255,255,.7)" : "rgba(17,24,39,.65)";
-  const hueco = texto === "#ffffff" ? "rgba(255,255,255,.14)" : "rgba(17,24,39,.09)";
-  const borde = texto === "#ffffff" ? "rgba(255,255,255,.35)" : "rgba(17,24,39,.28)";
+  const { tinta, suave, hueco, borde } = paletaTarjeta(color);
   const columnas = sellos.meta <= 8 ? 4 : sellos.meta <= 10 ? 5 : 6;
 
   return (
-    <section className="rounded-3xl p-5 shadow-lg" style={{ background: color, color: texto, transition: "background-color .4s ease" }} data-premio-listo={sellos.completa ? "si" : "no"} aria-label={`Tarjeta de ${nombreComercio}`}>
+    <section
+      className="rounded-3xl p-5"
+      style={{ background: color, color: tinta, transition: "background-color .4s ease", boxShadow: "0 10px 30px -12px rgba(17,24,39,.35)" }}
+      data-premio-listo={sellos.completa ? "si" : "no"}
+      aria-label={`Tarjeta de ${nombreComercio}`}
+    >
       <div className="flex items-center gap-3">
         <span
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-base font-bold"
-          style={{ color: "#111827" }}
+          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-base font-semibold"
+          style={{ color: paletaTarjeta(colorMarca).modo === "oscuro" ? paletaTarjeta(colorMarca).fondo : paletaTarjeta(colorMarca).tinta }}
         >
           {nombreComercio.trim().charAt(0).toUpperCase()}
           {logoSrc && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoSrc} alt="" className="absolute inset-0 h-full w-full bg-white object-contain" />
+            <img src={logoSrc} alt="" className="absolute inset-0 h-full w-full bg-white object-contain p-1.5" />
           )}
         </span>
         <div className="min-w-0 flex-1">
@@ -53,7 +61,7 @@ export default function TarjetaSellos({
           </p>
         </div>
         {sellos.modo === "sellos" && (
-          <p className="text-2xl font-bold tabular-nums" aria-label={`${sellos.conseguidos} de ${sellos.meta} sellos`}>
+          <p className="text-2xl font-semibold tabular-nums" aria-label={`${sellos.conseguidos} de ${sellos.meta} sellos`}>
             {sellos.conseguidos}
             <span className="text-base font-medium" style={{ color: suave }}>
               {" "}
@@ -68,18 +76,28 @@ export default function TarjetaSellos({
           <ul className="mt-5 grid gap-2.5" style={{ gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))` }}>
             {Array.from({ length: sellos.meta }, (_, i) => {
               const lleno = i < sellos.conseguidos;
+              const esPremio = i === sellos.meta - 1;
+              const estilo = lleno
+                ? { background: tinta, color, boxShadow: `inset 0 0 0 3px ${color}55` }
+                : esPremio
+                  ? { background: hueco, color: tinta, border: `1.5px solid ${tinta}` }
+                  : { background: hueco, border: `1.5px dashed ${borde}` };
               return (
                 <li
                   key={i}
                   className="flex aspect-square items-center justify-center rounded-full text-[1.35rem]"
-                  style={
-                    lleno
-                      ? { background: texto, color }
-                      : { background: hueco, border: `1.5px dashed ${borde}` }
-                  }
-                  aria-label={lleno ? "Sello conseguido" : "Sello pendiente"}
+                  style={estilo}
+                  aria-label={esPremio ? (lleno ? "Premio conseguido" : "Premio") : lleno ? "Sello conseguido" : "Sello pendiente"}
                 >
-                  {lleno ? <SelloIcono id={icono} /> : <span aria-hidden className="text-sm font-semibold" style={{ color: suave }}>{i + 1}</span>}
+                  {esPremio ? (
+                    <RegaloIcono />
+                  ) : lleno ? (
+                    <SelloIcono id={icono} />
+                  ) : (
+                    <span aria-hidden className="text-sm font-semibold" style={{ color: suave }}>
+                      {i + 1}
+                    </span>
+                  )}
                 </li>
               );
             })}
@@ -92,7 +110,7 @@ export default function TarjetaSellos({
         </>
       ) : (
         <div className="mt-5">
-          <p className="text-5xl font-bold tabular-nums">{saldo}</p>
+          <p className="text-5xl font-semibold tabular-nums">{saldo}</p>
           <p className="text-sm" style={{ color: suave }}>
             puntos
           </p>
