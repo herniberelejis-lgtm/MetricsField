@@ -102,9 +102,16 @@ export function FormularioUnirse({ comercioId, nombreComercio }: { comercioId: s
 /** Misión que confirma el cajero (reseña, redes): abre el destino (Google, Instagram…) y
  * le recuerda a la persona que le muestre la pantalla al cajero. Tocar el botón NO suma
  * puntos: los suma el cajero en la Caja, con su usuario, una sola vez por misión. */
-export function BotonMision({ url, texto, puntos, cumplida }: { url: string; texto: string; puntos: number; cumplida: boolean }) {
+export function BotonMision({ url, texto, valor, cumplida }: { url: string; texto: string; valor: string; cumplida: boolean }) {
   if (cumplida) {
-    return <span className="shrink-0 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">✓ Hecha</span>;
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12.5l4.5 4.5L19 7.5" />
+        </svg>
+        Hecha
+      </span>
+    );
   }
   return (
     <div className="flex shrink-0 flex-col items-end gap-1">
@@ -114,9 +121,9 @@ export function BotonMision({ url, texto, puntos, cumplida }: { url: string; tex
         rel="noopener noreferrer"
         className="rounded-full bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white"
       >
-        {texto} · +{puntos}
+        {texto} · +{valor}
       </a>
-      <span className="max-w-[12rem] text-right text-xs text-slate-500">Después mostrale esta pantalla al cajero para que te sume los puntos.</span>
+      <span className="max-w-[12rem] text-right text-xs text-slate-500">Después mostrale tu celular al cajero para que te sume el premio.</span>
     </div>
   );
 }
@@ -164,7 +171,7 @@ export function CuentaRegresiva({ hasta }: { hasta: string }) {
   );
 }
 
-export function CompartirReferido({ link, nombreComercio, puntos }: { link: string; nombreComercio: string; puntos: number }) {
+export function CompartirReferido({ link, nombreComercio, valor }: { link: string; nombreComercio: string; valor: string }) {
   const [copiado, setCopiado] = useState(false);
   const mensaje = `Sumate al club de ${nombreComercio} y arrancá con puntos de regalo: ${link}`;
   return (
@@ -175,7 +182,7 @@ export function CompartirReferido({ link, nombreComercio, puntos }: { link: stri
         rel="noopener noreferrer"
         className="rounded-full bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white"
       >
-        Invitar por WhatsApp · +{puntos}
+        Invitar por WhatsApp · +{valor}
       </a>
       <button
         type="button"

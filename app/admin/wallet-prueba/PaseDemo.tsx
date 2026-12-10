@@ -20,6 +20,14 @@ export default function PaseDemo() {
           <p className="text-sm text-emerald-700">
             ✓ Google aceptó la clase y la tarjeta. Falta guardarla en el celular.
           </p>
+          {resultado.tarjetaRica?.ok && <p className="text-sm text-emerald-700">✓ Google también aceptó la tarjeta con sellos, premio y ubicación.</p>}
+          {resultado.tarjetaRica && !resultado.tarjetaRica.ok && (
+            <div className="space-y-1 rounded-xl bg-amber-50 p-3 text-sm">
+              <p className="font-semibold text-amber-800">Google no aceptó la tarjeta con sellos, premio y ubicación.</p>
+              <p className="text-amber-800">La tarjeta de siempre sí se creó, así que todo lo demás sigue andando. No prendas la variable en Producción hasta resolverlo.</p>
+              <pre className="whitespace-pre-wrap break-all text-xs text-amber-900/70">{resultado.tarjetaRica.error}</pre>
+            </div>
+          )}
           <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
             {/* eslint-disable-next-line @next/next/no-img-element -- data URL generada en el servidor */}
             <img

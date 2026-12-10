@@ -277,8 +277,9 @@ export default function CajaSellos({ codigo, comercioId, modo = "sellar" }: { co
                       <ul className="mt-2 space-y-2">
                         {s.misiones.map((m) => (
                           <li key={m.id} className="flex items-center justify-between gap-3">
-                            <span className="text-sm text-slate-800">
-                              {m.etiqueta} <span className="text-slate-500">· +{m.puntos}</span>
+                            <span className="min-w-0 text-sm text-slate-800">
+                              {m.etiqueta} <span className="text-slate-500">· +{m.valor}</span>
+                              {m.pedido && <span className="mt-0.5 block text-xs text-slate-500">{m.pedido}</span>}
                             </span>
                             <button
                               type="button"
