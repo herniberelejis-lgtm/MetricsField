@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import crypto from "node:crypto";
-import { cuerpoClase, generarLinkGuardar } from "@/lib/wallet/google";
+import { cuerpoClase, generarLinkGuardar, urlLogoTarjeta } from "@/lib/wallet/google";
 
 // generarLinkGuardar es la única función de este módulo que no pega a la
 // red (crearClase/crearOActualizarObjeto sí, contra la Issuer API real) —
@@ -122,5 +122,25 @@ describe("cuerpoClase (la clase que Google revisa)", () => {
     expect(c.programName).toBe("Nemo Café — Club de beneficios");
     expect(c.programLogo.sourceUri.uri).toBe(base.logoUrl);
     expect(c.reviewStatus).toBe("UNDER_REVIEW");
+  });
+});
+
+describe("urlLogoTarjeta (el logo que Google baja)", () => {
+  const vercelEnv = process.env.VERCEL_ENV;
+  afterEach(() => {
+    if (vercelEnv === undefined) delete process.env.VERCEL_ENV;
+    else process.env.VERCEL_ENV = vercelEnv;
+  });
+
+  it("fuera de producción usa siempre el logo de respaldo publicado", () => {
+    delete process.env.VERCEL_ENV;
+    expect(urlLogoTarjeta("nemo-cafe", 123)).toBe("https://app.metricsfield.com/landing/assets/img/favicon.png");
+  });
+
+  it("en producción cambia la URL con la versión, para que Google vuelva a bajar un logo nuevo", () => {
+    process.env.VERCEL_ENV = "production";
+    expect(urlLogoTarjeta("nemo-cafe")).toBe("https://app.metricsfield.com/api/loyalty/logo/nemo-cafe");
+    expect(urlLogoTarjeta("nemo-cafe", 1)).toBe("https://app.metricsfield.com/api/loyalty/logo/nemo-cafe?v=1");
+    expect(urlLogoTarjeta("nemo-cafe", 1)).not.toBe(urlLogoTarjeta("nemo-cafe", 2));
   });
 });

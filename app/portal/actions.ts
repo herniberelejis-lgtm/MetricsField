@@ -33,7 +33,7 @@ import { urlSegura } from "@/lib/url";
 import { getContenidoPagina, getTienePagina, guardarCarta, guardarFotoPlato, guardarPaginaYLinks, quitarFotoPlato, setPaginaPublicada, type LinkEntrada, type SeccionEntrada } from "@/lib/db/pagina";
 import { FOTO_ENTRADA_MAXIMA, procesarFotoPlato } from "@/lib/foto-plato";
 import { permitir, limpiarVencidos, ipDelRequest } from "@/lib/ratelimit";
-import { comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
+import { avisarLogoAGoogle, comercioConLoyalty, reflejarSaldoEnWallet, sincronizarClaseGoogle, walletGoogleConfigurado } from "@/lib/loyalty";
 import { avisarDisenoAApple } from "@/lib/wallet/apple-aviso";
 import {
   MAX_CONFIRMACIONES_LOCAL_DIA,
@@ -662,6 +662,7 @@ export async function accionSubirLogoPortal(fd: FormData): Promise<ResultadoPane
     }
     await guardarLogoComercio(comercio.id, datosImg, tipo, miniatura);
     await avisarDisenoAApple(comercio.id);
+    await avisarLogoAGoogle(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(codigo)}`);
     return { ok: true, mensaje: "Logo actualizado." };
   } catch (e) {
@@ -674,6 +675,7 @@ export async function accionQuitarLogoPortal(codigo: string, comercioId: string)
     const comercio = await autorizarClub(codigo, comercioId, "portal-logo");
     await eliminarLogoComercio(comercio.id);
     await avisarDisenoAApple(comercio.id);
+    await avisarLogoAGoogle(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: "Logo quitado." };
   } catch (e) {

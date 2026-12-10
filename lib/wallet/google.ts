@@ -139,10 +139,14 @@ function esProduccion(): boolean {
 
 /** Logo de la tarjeta: lo sirve /api/loyalty/logo/<id> en 660×660. Con logo propio es el del
  * comercio; sin logo es la inicial del local en un círculo, como en Apple Wallet (antes caía al
- * logo de MetricsField y la tarjeta parecía de otro local). */
-export function urlLogoTarjeta(comercioId: string): string {
+ * logo de MetricsField y la tarjeta parecía de otro local).
+ *
+ * `version` cambia la URL: Google guarda la imagen y no la vuelve a bajar mientras la URL sea la misma, así
+ * que sin esto un logo o un color nuevo no llegaban nunca a las tarjetas ya guardadas. */
+export function urlLogoTarjeta(comercioId: string, version?: string | number): string {
   if (!esProduccion()) return LOGO_RESPALDO;
-  return `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`;
+  const url = `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`;
+  return version === undefined ? url : `${url}?v=${encodeURIComponent(String(version))}`;
 }
 
 const COLOR_CLASE_POR_DEFECTO = "#10131a";

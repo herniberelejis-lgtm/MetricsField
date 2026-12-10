@@ -49,6 +49,11 @@ export const metadata: Metadata = { title: "Tu tarjeta de puntos", robots: { ind
 // La de reseña premia el acto de opinar, nunca la calificación: mismo link público de Google para todos,
 // sin filtro por estrellas (ver CLAUDE.md, star-gate).
 
+/** "1 sello" / "8 sellos": la tarjeta habla en sellos, los beneficios también. */
+function textoSellos(n: number): string {
+  return n === 1 ? "1 sello" : `${n} sellos`;
+}
+
 function Pantalla({ children }: { children: React.ReactNode }) {
   return (
     <main className="min-h-screen bg-gradient-to-b from-slate-50 to-slate-100 px-4 py-8">
@@ -239,12 +244,12 @@ export default async function LoyaltyLandingPage({
         </p>
       </Tarjeta>
 
+      {/* El botón oficial de Google, sin tocar (la guía de marca lo exige para aprobar la publicación del
+          emisor): SVG de Google en español de Latinoamérica, 56 px de alto (mínimo 48) y 8 px de aire. */}
       {walletGoogleConfigurado() && !esIphone && (
-        <a
-          href={`/l/${encodeURIComponent(comercio.id)}/google`}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-black px-5 py-3.5 text-base font-semibold text-white"
-        >
-          Guardar en Google Wallet
+        <a href={`/l/${encodeURIComponent(comercio.id)}/google`} className="mx-auto block w-fit p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca, no se optimiza */}
+          <img src="/wallet/agregar-a-google-wallet.svg" alt="Agregar a Google Wallet" width={239} height={55} className="h-14 w-auto" />
         </a>
       )}
       {esIphone && walletAppleConfigurado() && (
@@ -280,7 +285,9 @@ export default async function LoyaltyLandingPage({
               <li key={b.id} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-slate-900">{b.nombre}</p>
-                  <p className="text-xs text-slate-500">{b.costoPuntos} puntos</p>
+                  <p className="text-xs text-slate-500">
+                    {sellos.modo === "sellos" ? textoSellos(Math.ceil(b.costoPuntos / programa.puntosPorVisita)) : `${b.costoPuntos} puntos`}
+                  </p>
                 </div>
                 <BotonCanjear comercioId={comercio.id} beneficioId={b.id} alcanza={saldo >= b.costoPuntos} />
               </li>

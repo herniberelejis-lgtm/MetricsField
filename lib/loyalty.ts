@@ -99,17 +99,33 @@ export function linkTarjeta(origen: string, comercioId: string, membresiaId: str
 }
 
 /** Crea (o actualiza) la LoyaltyClass del comercio en Google y guarda su id.
- * Se llama al guardar el programa en el panel y, por las dudas, antes de
- * emitir la primera tarjeta. */
+ * Se llama al guardar el programa en el panel o la tarjeta en el portal, al
+ * cambiar el logo y, por las dudas, antes de emitir la primera tarjeta. El logo
+ * va con una versión nueva en cada llamada para que Google lo vuelva a bajar
+ * (el dibujo depende del logo y también del color). */
 export async function sincronizarClaseGoogle(comercio: ComercioLoyalty, colorMarca?: string): Promise<string> {
   const classId = await crearClase({
     id: comercio.id,
     nombre: comercio.nombre,
-    logoUrl: urlLogoTarjeta(comercio.id),
+    logoUrl: urlLogoTarjeta(comercio.id, Date.now()),
     colorHex: colorMarca,
   });
   await setGoogleClassId(comercio.id, classId);
   return classId;
+}
+
+/** El logo del local cambió (se subió o se quitó): la clase de Google se vuelve a mandar para que las
+ * tarjetas guardadas lo tomen. Solo si el local ya tiene clase en Google (si no, se crea con el logo nuevo
+ * al emitir la primera tarjeta). Best-effort y nunca tira: el logo ya quedó guardado en la base. */
+export async function avisarLogoAGoogle(comercioId: string): Promise<void> {
+  if (!walletGoogleConfigurado()) return;
+  try {
+    const [comercio, programa] = await Promise.all([getComercioLoyalty(comercioId), getProgramaLoyalty(comercioId)]);
+    if (!comercio || !programa?.googleClassId) return;
+    await sincronizarClaseGoogle(comercio, programa.colorMarca);
+  } catch (e) {
+    console.error("Loyalty: el logo se guardó, pero Google no actualizó la clase:", e instanceof Error ? e.message : e);
+  }
 }
 
 /** Emite (o re-emite) la tarjeta de Google de una membresía con su saldo
