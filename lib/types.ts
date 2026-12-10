@@ -304,7 +304,7 @@ export interface BeneficioLoyalty {
 /** Solo las misiones que hoy se pueden ofrecer sin OAuth de terceros (ver
  * docs/LOYALTY-PRODUCTO-COMPLETO.md §6). La de reseña premia el acto de
  * opinar, nunca la calificación. */
-export type TipoMisionLoyalty = "resena_google" | "seguir_redes" | "referido";
+export type TipoMisionLoyalty = "resena_google" | "seguir_redes" | "historia" | "referido";
 
 export interface MisionLoyalty {
   id: string;
@@ -312,7 +312,7 @@ export interface MisionLoyalty {
   tipo: TipoMisionLoyalty;
   puntos: number;
   verificacion: "automatica" | "autodeclarada";
-  /** Solo "seguir_redes": a dónde manda (Instagram, TikTok...). */
+  /** "seguir_redes" e "historia": el perfil del local (Instagram, TikTok...). */
   url: string;
   activa: boolean;
 }

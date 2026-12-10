@@ -61,7 +61,7 @@ import { getUsuariosPortal } from "@/lib/db";
 import { comercioConLoyalty, origenLoyalty, walletAppleConfigurado, walletGoogleConfigurado } from "@/lib/loyalty";
 import PanelTarjeta, { type CartelPrueba } from "./_components/PanelTarjeta";
 import MisionesPanel, { type MisionVista } from "@/components/portal/MisionesPanel";
-import { etiquetaMision, confirmaElCajero } from "@/lib/loyalty-misiones";
+import { etiquetaMision, confirmaElCajero, usuarioDeRed, valorDeMision } from "@/lib/loyalty-misiones";
 import PanelSeguimiento from "./_components/PanelSeguimiento";
 import PanelCaja from "./_components/PanelCaja";
 import PanelInicio, { type ResumenClubInicio, type ResumenPaginaInicio } from "./_components/PanelInicio";
@@ -916,11 +916,17 @@ export default async function PortalPage({
     );
 
     const [misionesClub, cumplimientosMisiones] = await Promise.all([getMisiones(activo.id), contarCumplimientosPorMision(activo.id)]);
+    const pvMisiones = Math.max(1, prog.puntosPorVisita);
+    const premioMision = (await getBeneficios(activo.id, true))[0] ?? null;
+    const enSellosMisiones = premioMision ? Math.ceil(premioMision.costoPuntos / pvMisiones) <= 12 : false;
     const misionesVista: MisionVista[] = misionesClub.map((m) => ({
       id: m.id,
       tipo: m.tipo,
       etiqueta: etiquetaMision(m),
       puntos: m.puntos,
+      valor: valorDeMision(m.puntos, pvMisiones, enSellosMisiones),
+      url: m.url,
+      usuario: usuarioDeRed(m.url),
       activa: m.activa,
       cumplidas: cumplimientosMisiones.get(m.id) ?? 0,
       sola: !confirmaElCajero(m.tipo),
@@ -928,7 +934,7 @@ export default async function PortalPage({
     panels.misiones = (
       <Card variant="glass">
         <p className="text-sm font-semibold text-slate-900">Misiones</p>
-        <MisionesPanel codigo={c.codigoAcceso} comercioId={activo.id} misiones={misionesVista} />
+        <MisionesPanel codigo={c.codigoAcceso} comercioId={activo.id} misiones={misionesVista} puntosPorVisita={pvMisiones} enSellos={enSellosMisiones} />
       </Card>
     );
 

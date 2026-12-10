@@ -27,6 +27,7 @@ import {
   getMisionesCumplidas,
 } from "@/lib/db/loyalty";
 import { describirMovimiento } from "@/lib/loyalty-historial";
+import { botonParaCliente, descripcionParaCliente, valorDeMision } from "@/lib/loyalty-misiones";
 import { urlSegura } from "@/lib/url";
 import { accionDarseDeBaja } from "./actions";
 import {
@@ -43,14 +44,9 @@ export const dynamic = "force-dynamic";
 // Nada de esto se indexa: es la tarjeta personal de cada cliente.
 export const metadata: Metadata = { title: "Tu tarjeta de puntos", robots: { index: false, follow: false } };
 
-const TEXTO_MISION = { resena_google: "Opinar en Google", seguir_redes: "Seguir", referido: "Invitar" } as const;
-const DESCRIPCION_MISION = {
-  // Premia el acto de opinar, nunca la calificación: mismo link público de
-  // Google para todos, sin filtro por estrellas (ver CLAUDE.md, star-gate).
-  resena_google: "Dejá tu opinión en Google, la que sea.",
-  seguir_redes: "Seguinos en redes.",
-  referido: "Invitá a un amigo: sumás cuando se registra.",
-} as const;
+// Qué dice cada misión y su botón: lib/loyalty-misiones.ts (descripcionParaCliente / botonParaCliente).
+// La de reseña premia el acto de opinar, nunca la calificación: mismo link público de Google para todos,
+// sin filtro por estrellas (ver CLAUDE.md, star-gate).
 
 function Pantalla({ children }: { children: React.ReactNode }) {
   return (
@@ -293,17 +289,17 @@ export default async function LoyaltyLandingPage({
 
       {misiones.length > 0 && (
         <Tarjeta>
-          <h2 className="text-sm font-semibold text-slate-900">Sumá más puntos</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Sumá más sellos</h2>
           <ul className="mt-3 space-y-4">
             {misiones.map((m) => {
               if (m.tipo === "referido") {
                 return (
                   <li key={m.id} className="space-y-2">
-                    <p className="text-sm text-slate-700">{DESCRIPCION_MISION.referido}</p>
+                    <p className="text-sm text-slate-700">{descripcionParaCliente(m)}</p>
                     <CompartirReferido
                       link={`${origen}/l/${encodeURIComponent(comercio.id)}?ref=${encodeURIComponent(membresia.id)}`}
                       nombreComercio={comercio.nombre}
-                      puntos={m.puntos}
+                      valor={valorDeMision(m.puntos, programa.puntosPorVisita, sellos.modo === "sellos")}
                     />
                   </li>
                 );
@@ -312,11 +308,11 @@ export default async function LoyaltyLandingPage({
               if (!url) return null;
               return (
                 <li key={m.id} className="flex items-center justify-between gap-3">
-                  <p className="text-sm text-slate-700">{DESCRIPCION_MISION[m.tipo]}</p>
+                  <p className="text-sm text-slate-700">{descripcionParaCliente(m)}</p>
                   <BotonMision
                     url={url}
-                    texto={TEXTO_MISION[m.tipo]}
-                    puntos={m.puntos}
+                    texto={botonParaCliente(m.tipo)}
+                    valor={valorDeMision(m.puntos, programa.puntosPorVisita, sellos.modo === "sellos")}
                     cumplida={cumplidas.has(m.id)}
                   />
                 </li>

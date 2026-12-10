@@ -325,6 +325,16 @@ export async function acreditarMisionCaja(datos: {
   }
 }
 
+/** Cambia los puntos (y el link, si la misión lo tiene) de una misión de ESTE local. Lo ya acreditado no se
+ * toca: el libro de puntos no se edita; solo cambia lo que se acredite de ahora en más. */
+export async function actualizarMision(comercioId: string, id: string, cambios: { puntos: number; url?: string }): Promise<boolean> {
+  const filas =
+    cambios.url === undefined
+      ? await sql`UPDATE misiones SET puntos = ${cambios.puntos} WHERE id = ${id} AND comercio_id = ${comercioId} RETURNING id`
+      : await sql`UPDATE misiones SET puntos = ${cambios.puntos}, url = ${cambios.url} WHERE id = ${id} AND comercio_id = ${comercioId} RETURNING id`;
+  return filas.length > 0;
+}
+
 export async function setMisionActiva(comercioId: string, id: string, activa: boolean): Promise<void> {
   await sql`UPDATE misiones SET activa = ${activa} WHERE id = ${id} AND comercio_id = ${comercioId}`;
 }

@@ -26,7 +26,7 @@ describe.skipIf(!URL)("Misiones contra base real", () => {
     clientes.push(cf);
     return m;
   }
-  async function mision(comercio: string, datos: { tipo: "seguir_redes" | "resena_google" | "referido"; puntos: number; url?: string; activa?: boolean }) {
+  async function mision(comercio: string, datos: { tipo: "seguir_redes" | "historia" | "resena_google" | "referido"; puntos: number; url?: string; activa?: boolean }) {
     const antes = new Set((await L.getMisiones(comercio)).map((m) => m.id));
     await L.crearMision(comercio, { tipo: datos.tipo, puntos: datos.puntos, url: datos.url ?? "", activa: datos.activa });
     const nueva = (await L.getMisiones(comercio)).find((m) => !antes.has(m.id))!;
@@ -147,6 +147,83 @@ describe.skipIf(!URL)("Misiones contra base real", () => {
     expect(cuentas.get(insta)).toBe(2);
     expect(cuentas.get(resenaPausada)).toBe(1);
     expect(cuentas.has(deB)).toBe(false);
+  });
+
+  describe("editar una misión", () => {
+    it("cambia los puntos y el link de ESA misión, y devuelve true", async () => {
+      const id = await mision(A, { tipo: "seguir_redes", puntos: 4, url: "https://www.instagram.com/vieja" });
+      expect(await L.actualizarMision(A, id, { puntos: 12, url: "https://www.instagram.com/nueva" })).toBe(true);
+      const m = (await L.getMisiones(A)).find((x) => x.id === id)!;
+      expect(m).toMatchObject({ puntos: 12, url: "https://www.instagram.com/nueva" });
+    });
+
+    it("sin link nuevo, cambia solo los puntos y deja el link como estaba", async () => {
+      const id = await mision(A, { tipo: "seguir_redes", puntos: 4, url: "https://www.instagram.com/queda" });
+      expect(await L.actualizarMision(A, id, { puntos: 6 })).toBe(true);
+      expect((await L.getMisiones(A)).find((x) => x.id === id)).toMatchObject({ puntos: 6, url: "https://www.instagram.com/queda" });
+    });
+
+    it("no se puede editar una misión de OTRO local: devuelve false y no cambia nada", async () => {
+      const antes = (await L.getMisiones(B)).find((x) => x.id === deB)!;
+      expect(await L.actualizarMision(A, deB, { puntos: 99, url: "https://www.instagram.com/robada" })).toBe(false);
+      const despues = (await L.getMisiones(B)).find((x) => x.id === deB)!;
+      expect(despues).toMatchObject({ puntos: antes.puntos, url: antes.url });
+      expect(await L.actualizarMision(A, "no-existe", { puntos: 5 })).toBe(false);
+    });
+
+    it("lo ya acreditado NO cambia (el libro no se edita); lo que se acredite después usa el valor nuevo", async () => {
+      const id = await mision(A, { tipo: "seguir_redes", puntos: 5, url: "https://www.instagram.com/valor" });
+      const s1 = await socio(A, "ed1", `35175${Math.floor(10000 + Math.random() * 89999)}`);
+      const s2 = await socio(A, "ed2", `35176${Math.floor(10000 + Math.random() * 89999)}`);
+      expect((await confirmar(A, s1, id)).ok).toBe(true);
+      expect(await saldo(s1)).toBe(5);
+      await L.actualizarMision(A, id, { puntos: 20 });
+      expect(await saldo(s1)).toBe(5); // lo viejo, igual
+      expect((await confirmar(A, s2, id)).ok).toBe(true);
+      expect(await saldo(s2)).toBe(20); // lo nuevo, con el valor nuevo
+      // y el mismo socio no la cobra de nuevo por haberla editado
+      expect(await confirmar(A, s1, id)).toMatchObject({ ok: true, repetido: true });
+      expect(await saldo(s1)).toBe(5);
+    });
+  });
+
+  describe("misión de historia: subir una historia y etiquetar al local", () => {
+    let historia: string;
+    let sh: string;
+    beforeAll(async () => {
+      historia = await mision(A, { tipo: "historia", puntos: 8, url: "https://www.instagram.com/barberia" });
+      sh = await socio(A, "hist", `35177${Math.floor(10000 + Math.random() * 89999)}`);
+    });
+
+    it("se crea como autodeclarada: la confirma el cajero, no se acredita sola", async () => {
+      const fila = (await sql`SELECT verificacion, activa FROM misiones WHERE id = ${historia}`)[0];
+      expect(fila).toMatchObject({ verificacion: "autodeclarada", activa: true });
+    });
+
+    it("aparece entre las pendientes del socio, con su etiqueta", async () => {
+      const pend = (await L.getMisionesPendientesPorSocio(A, [sh])).get(sh) ?? [];
+      expect(pend.some((m) => m.id === historia && m.tipo === "historia")).toBe(true);
+    });
+
+    it("el cajero la confirma una sola vez y suma sus puntos a su nombre", async () => {
+      const r = await confirmar(A, sh, historia, "caja-historia@local.com");
+      expect(r).toMatchObject({ ok: true, repetido: false, puntos: 8 });
+      expect(await saldo(sh)).toBe(8);
+      expect(await confirmar(A, sh, historia)).toMatchObject({ ok: true, repetido: true });
+      expect(await saldo(sh)).toBe(8);
+      expect((await sql`SELECT actor FROM movimientos_puntos WHERE mision_id = ${historia} AND membresia_id = ${sh}`)[0].actor).toBe("caja-historia@local.com");
+    });
+
+    it("ya cobrada, deja de estar pendiente; y es solo de ese local", async () => {
+      expect(((await L.getMisionesPendientesPorSocio(A, [sh])).get(sh) ?? []).some((m) => m.id === historia)).toBe(false);
+      expect(await confirmar(B, memB, historia)).toMatchObject({ ok: false });
+    });
+
+    it("en el historial del socio se explica como 'Misión: Subir una historia en Instagram'", async () => {
+      const { describirMovimiento } = await import("@/lib/loyalty-historial");
+      const fila = (await L.getHistorialSocio(A, sh, { conActor: false })).find((f) => f.motivo === "mision")!;
+      expect(describirMovimiento(fila, { puntosPorVisita: 1, enSellos: true }).titulo).toBe("Misión: Subir una historia en Instagram");
+    });
   });
 
   it("el libro de puntos sigue sin poder editarse", async () => {
