@@ -16,10 +16,12 @@ import {
 import {
   actualizarPuntos,
   actualizarTarjeta,
+  cambiarClaseObjeto,
   crearClase,
   crearOActualizarObjeto,
   desactivarObjeto,
   enviarAvisoConNotificacion,
+  idClasePremio,
   tarjetaGoogleRicaActiva,
   urlLogoTarjeta,
 } from "./wallet/google";
@@ -104,14 +106,47 @@ export function linkTarjeta(origen: string, comercioId: string, membresiaId: str
  * va con una versión nueva en cada llamada para que Google lo vuelva a bajar
  * (el dibujo depende del logo y también del color). */
 export async function sincronizarClaseGoogle(comercio: ComercioLoyalty, colorMarca?: string): Promise<string> {
-  const classId = await crearClase({
-    id: comercio.id,
-    nombre: comercio.nombre,
-    logoUrl: urlLogoTarjeta(comercio.id, Date.now()),
-    colorHex: colorMarca,
-  });
+  const datos = { id: comercio.id, nombre: comercio.nombre, logoUrl: urlLogoTarjeta(comercio.id, Date.now()), colorHex: colorMarca };
+  const classId = await crearClase(datos);
   await setGoogleClassId(comercio.id, classId);
+  // La gemela verde (premio listo) con el mismo nombre y logo. Si falla no frena nada: se vuelve a
+  // intentar la primera vez que un socio complete la tarjeta (ver colorDePremioEnGoogle).
+  await crearClase({ ...datos, premioListo: true }).catch((e) =>
+    console.error("Loyalty: Google no aceptó la clase verde de premio listo:", e instanceof Error ? e.message : e),
+  );
   return classId;
+}
+
+/** La tarjeta de Google se pone verde cuando el socio completa la tarjeta y vuelve al color del local
+ * cuando le entregan el premio, como el pase de Apple y la tarjeta web (misma regla: `completa` de
+ * calcularSellos con el premio más barato). Google no deja cambiar el color de una tarjeta sola, así que
+ * se la pasa de la clase del local a su gemela verde y viceversa. Best-effort y nunca tira: es solo el
+ * color, el saldo ya quedó en la base y en la tarjeta. */
+async function colorDePremioEnGoogle(objectId: string, comercioId: string, saldo: number): Promise<void> {
+  try {
+    const ctx = await comercioConLoyalty(comercioId);
+    const classId = ctx?.programa.googleClassId;
+    if (!ctx || !classId) return;
+    const premio = (await getBeneficios(comercioId, true))[0] ?? null;
+    const { completa } = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
+    const destino = completa ? idClasePremio(classId) : classId;
+    try {
+      await cambiarClaseObjeto(objectId, destino);
+    } catch (e) {
+      // Un local que ya tenía clase antes de que existiera la verde: se crea acá, una vez, y se reintenta.
+      if (!completa) throw e;
+      await crearClase({
+        id: ctx.comercio.id,
+        nombre: ctx.comercio.nombre,
+        logoUrl: urlLogoTarjeta(ctx.comercio.id, Date.now()),
+        colorHex: ctx.programa.colorMarca,
+        premioListo: true,
+      });
+      await cambiarClaseObjeto(objectId, destino);
+    }
+  } catch (e) {
+    console.error("Loyalty: no se pudo cambiar el color de premio listo en Google:", e instanceof Error ? e.message : e);
+  }
 }
 
 /** El logo del local cambió (se subió o se quitó): la clase de Google se vuelve a mandar para que las
@@ -151,6 +186,8 @@ export async function emitirTarjetaGoogle(datos: {
       codigoSocio: crearCodigoSocio(datos.membresia.id),
     });
     await marcarEstadoGoogle(datos.membresia.id, "emitido", objectId);
+    // Una tarjeta re-emitida puede nacer ya completa (si Google falló y el socio siguió sumando).
+    await colorDePremioEnGoogle(objectId, datos.comercio.id, datos.saldo);
     // Los campos nuevos van DESPUÉS de crear la tarjeta de siempre: si Google los rechaza, la tarjeta
     // se guarda igual (solo se ve sin sellos ni ubicación) y no se marca error.
     if (tarjetaGoogleRicaActiva()) {
@@ -217,13 +254,16 @@ async function intentarTarjetaRica(membresia: Membresia, saldo: number, saldoAnt
 
 async function reflejarEnGoogle(membresia: Membresia, saldo: number, saldoAntes?: number): Promise<void> {
   if (!walletGoogleConfigurado() || membresia.estadoGoogle !== "emitido" || !membresia.googleObjectId) return;
-  if (tarjetaGoogleRicaActiva() && (await intentarTarjetaRica(membresia, saldo, saldoAntes))) return;
-  try {
-    await actualizarPuntos(membresia.googleObjectId, saldo);
-  } catch (e) {
-    console.error("Loyalty: no se pudo actualizar el saldo en Google:", e instanceof Error ? e.message : e);
-    await marcarEstadoGoogle(membresia.id, "error").catch(() => {});
+  if (!(tarjetaGoogleRicaActiva() && (await intentarTarjetaRica(membresia, saldo, saldoAntes)))) {
+    try {
+      await actualizarPuntos(membresia.googleObjectId, saldo);
+    } catch (e) {
+      console.error("Loyalty: no se pudo actualizar el saldo en Google:", e instanceof Error ? e.message : e);
+      await marcarEstadoGoogle(membresia.id, "error").catch(() => {});
+      return;
+    }
   }
+  await colorDePremioEnGoogle(membresia.googleObjectId, membresia.comercioId, saldo);
 }
 
 /** Antes de borrar un cliente: desactiva en Google las tarjetas de sus socios

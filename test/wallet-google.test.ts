@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import crypto from "node:crypto";
-import { cuerpoClase, generarLinkGuardar, urlLogoTarjeta } from "@/lib/wallet/google";
+import { cuerpoClase, generarLinkGuardar, idClasePremio, urlLogoTarjeta } from "@/lib/wallet/google";
+import { COLOR_PREMIO_LISTO } from "@/lib/loyalty-sellos";
 
 // generarLinkGuardar es la única función de este módulo que no pega a la
 // red (crearClase/crearOActualizarObjeto sí, contra la Issuer API real) —
@@ -142,5 +143,26 @@ describe("urlLogoTarjeta (el logo que Google baja)", () => {
     expect(urlLogoTarjeta("nemo-cafe")).toBe("https://app.metricsfield.com/api/loyalty/logo/nemo-cafe");
     expect(urlLogoTarjeta("nemo-cafe", 1)).toBe("https://app.metricsfield.com/api/loyalty/logo/nemo-cafe?v=1");
     expect(urlLogoTarjeta("nemo-cafe", 1)).not.toBe(urlLogoTarjeta("nemo-cafe", 2));
+  });
+});
+
+describe("clase verde de premio listo", () => {
+  const base = { id: "nemo-cafe", nombre: "Nemo Café", logoUrl: "https://app.metricsfield.com/api/loyalty/logo/nemo-cafe", colorHex: "#a1b2c3" };
+
+  it("es la gemela de la clase del local: mismo nombre y logo, id con .premio y el verde de Apple y la web", () => {
+    const normal = cuerpoClase("3388000000012345", base);
+    const verde = cuerpoClase("3388000000012345", { ...base, premioListo: true });
+    expect(verde.id).toBe(idClasePremio(String(normal.id)));
+    expect(verde.id).toBe("3388000000012345.nemo-cafe.premio");
+    expect(verde.hexBackgroundColor).toBe(COLOR_PREMIO_LISTO);
+    expect(verde.issuerName).toBe(normal.issuerName);
+    expect(verde.programName).toBe(normal.programName);
+    expect(verde.programLogo).toEqual(normal.programLogo);
+    expect(verde.reviewStatus).toBe("UNDER_REVIEW");
+  });
+
+  it("el color del local no cambia la clase verde, y la normal sigue con el color del local", () => {
+    expect(cuerpoClase("3388000000012345", { ...base, colorHex: "#000000", premioListo: true }).hexBackgroundColor).toBe(COLOR_PREMIO_LISTO);
+    expect(cuerpoClase("3388000000012345", base).hexBackgroundColor).toBe("#a1b2c3");
   });
 });

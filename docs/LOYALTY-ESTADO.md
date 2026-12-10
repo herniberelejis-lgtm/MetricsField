@@ -515,12 +515,17 @@ entregar el premio el saldo baja y vuelve sola al color de la marca.
 - **Tarjeta web** y **vista previa del constructor** (llevando el control "Probar con" hasta el final).
 - **Pase de Apple:** el fondo, las letras y los casilleros cambian de color con el mismo pase que se
   actualiza solo al sumar un sello o entregar un premio.
-- **Google Wallet: no cambia.** En Google el color se define en la clase de la tarjeta (una por local) y no
-  se puede cambiar por tarjeta. Para señalarlo ahí habría que usar una imagen o un texto propio de cada
-  tarjeta; no está hecho porque no se puede probar sin una cuenta de prueba de Google.
+- **Google Wallet (10/12/2026):** también se pone verde. Google define el color en la clase (una por local)
+  y no deja cambiarlo por tarjeta, así que cada local tiene una **clase gemela verde**
+  (`<issuer>.<comercio>.premio`, mismo nombre y logo) y la tarjeta del socio se pasa a esa al completar y
+  vuelve a la del local al entregar el premio (`colorDePremioEnGoogle` en `lib/loyalty.ts`, en cada
+  actualización del saldo). Es best-effort: si Google lo rechaza, la tarjeta queda con el color normal y el
+  saldo igual se actualiza. Los locales que ya tenían clase reciben la verde la primera vez que un socio
+  completa, o al guardar la tarjeta en el portal. **Falta verlo en un Android real:** `/admin/wallet-prueba`
+  ya prueba este camino y avisa si Google lo acepta (la tarjeta de prueba se guarda verde).
 
-La regla vive en `colorDeTarjeta` (`lib/loyalty-sellos.ts`) y la usan la tarjeta web y el pase de Apple: no
-repitas la condición en otro lado.
+La regla vive en `colorDeTarjeta` / `calcularSellos(...).completa` (`lib/loyalty-sellos.ts`) y la usan la
+tarjeta web, el pase de Apple y Google: no repitas la condición en otro lado.
 
 ## La Caja dividida en dos: sellar y canjear (diciembre 2026)
 
