@@ -29,7 +29,8 @@ import {
 import { describirMovimiento } from "@/lib/loyalty-historial";
 import { botonParaCliente, descripcionParaCliente, valorDeMision } from "@/lib/loyalty-misiones";
 import { urlSegura } from "@/lib/url";
-import { accionDarseDeBaja } from "./actions";
+import { accionDarseDeBaja, accionDejarPromociones } from "./actions";
+import { aceptaPromociones } from "@/lib/db/avisos";
 import {
   BotonCanjear,
   BotonMision,
@@ -181,6 +182,7 @@ export default async function LoyaltyLandingPage({
   }
 
   const saldo = await calcularSaldo(membresia.id);
+  const recibePromos = await aceptaPromociones(persona.id, comercio.id).catch(() => false);
   // Reintento barato: si Google falló al emitir, cada visita a la página lo
   // vuelve a intentar (la base ya tiene los puntos).
   if (membresia.estadoGoogle === "error" && walletGoogleConfigurado()) {
@@ -349,6 +351,16 @@ export default async function LoyaltyLandingPage({
             Privacidad
           </a>
         </p>
+        {recibePromos ? (
+          <form action={accionDejarPromociones}>
+            <input type="hidden" name="comercioId" value={comercio.id} />
+            <button type="submit" className="underline underline-offset-2">
+              Dejar de recibir promociones de este local
+            </button>
+          </form>
+        ) : (
+          <p>No recibís promociones de este local.</p>
+        )}
         <form action={accionDarseDeBaja}>
           <input type="hidden" name="comercioId" value={comercio.id} />
           <button type="submit" className="underline underline-offset-2">

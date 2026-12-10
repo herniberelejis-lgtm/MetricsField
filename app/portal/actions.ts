@@ -1,6 +1,7 @@
 "use server";
 
 import { headers } from "next/headers";
+import { enviarAvisoDelClub } from "@/lib/loyalty-avisos-envio";
 import { revalidatePath } from "next/cache";
 import {
   getClientePorCodigo,
@@ -1263,6 +1264,27 @@ export async function accionPublicarPaginaPortal(codigo: string, comercioId: str
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     revalidatePath(`/p/${encodeURIComponent(comercio.id)}`);
     return { ok: true, mensaje: publicar ? "Tu página ya está publicada." : "Tu página quedó como borrador: ya no se ve en público." };
+  } catch (e) {
+    return errorPanel(e);
+  }
+}
+
+/** La dueña o el dueño le manda un aviso a un grupo de su club. Todo lo importante (consentimiento, topes,
+ * horario, texto) se vuelve a verificar en el servidor: lo que muestra la pantalla es solo una guía. */
+export async function accionEnviarAvisoPortal(codigo: string, comercioId: string, segmento: string, texto: string): Promise<ResultadoPanel> {
+  try {
+    const comercio = await autorizarClub(codigo, comercioId, "portal-aviso");
+    const actor = actorDeOperacion(await emailSesionPortal());
+    const r = await enviarAvisoDelClub({ comercioId: comercio.id, texto, segmento, actor });
+    if (!r.ok) return { ok: false, error: r.error };
+    revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
+    const quedaron = r.afuera.sinPromos + r.afuera.porTope;
+    return {
+      ok: true,
+      mensaje:
+        `Aviso enviado a ${r.destinatarios} ${r.destinatarios === 1 ? "socio" : "socios"}.` +
+        (quedaron > 0 ? ` ${quedaron} quedaron afuera: no aceptaron promociones o ya recibieron los avisos de este mes.` : ""),
+    };
   } catch (e) {
     return errorPanel(e);
   }

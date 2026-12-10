@@ -6,6 +6,7 @@ import { comercioConLoyalty, linkTarjeta, origenLoyalty } from "@/lib/loyalty";
 import { crearCodigoSocio } from "@/lib/loyalty-firma";
 import { calcularSellos, colorDeTarjeta, type EstadoSellos } from "@/lib/loyalty-sellos";
 import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId } from "@/lib/db/loyalty";
+import { getAvisoVigenteDeMembresia } from "@/lib/db/avisos";
 import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
 import { generarPkpass } from "@/lib/wallet/apple";
@@ -112,6 +113,8 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   }
 
   const urlServicio = urlServicioApple(origen);
+  // El aviso del local que todavía no venció; si falla la consulta, el pase sale igual, sin aviso.
+  const aviso = await getAvisoVigenteDeMembresia(membresia.id).catch(() => null);
   const pkpass = await generarPkpass(
     {
       serialNumber: membresia.id,
@@ -124,6 +127,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       ...(urlServicio ? { urlServicio, tokenAutenticacion: tokenPaseApple(membresia.id) } : {}),
       sellos: { modo: estado.modo, conseguidos: estado.conseguidos, meta: estado.meta, progreso: progresoDelPase(estado, saldo, premio?.costoPuntos ?? null), premio: premio?.nombre },
       tira: conTira,
+      ...(aviso ? { aviso: { texto: aviso.texto } } : {}),
       // Si el local subió su logo, ya trae el nombre: repetirlo al lado se corta ("La…").
       sinTextoLogo: imagenes.conLogo,
       // El iPhone muestra el pase en la pantalla bloqueada al pasar cerca del local (lo detecta el propio celular).

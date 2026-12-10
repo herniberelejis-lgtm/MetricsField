@@ -372,11 +372,27 @@ Pestaña **Seguimiento del club** en `/portal/<código>`, solo lectura:
   nuevos de la semana y mejores clientes (8 o más visitas), con nombre, celular, sellos y si
   aceptaron promociones.
 
-**Decisión del dueño (09/12/2026): los avisos a los clientes los hace el dueño en persona.**
-El sistema no envía mensajes ni se va a construir un canal de envío (WhatsApp, correo o push).
-Los segmentos están para que el dueño sepa a quién hablarle; a quien dijo que no a las
-promociones se le marca "No acepta" y la pantalla recuerda no escribirle publicidad.
+**Avisos a los socios (decisión del dueño, 10/12/2026 — reemplaza la del 09/12, que era "los avisos los hace
+el dueño en persona").** Los segmentos siguen sirviendo para que el dueño sepa a quién hablarle, y ahora
+además puede mandar un aviso por la Wallet desde la pestaña **Clientes → Avisos**:
 
+- **Apagado por defecto.** Con `LOYALTY_AVISOS_HABILITADOS` sin cargar (o distinta de `true`), la pestaña solo
+  explica cómo va a funcionar y el servidor rechaza cualquier envío. Se prende cuando termine la revisión legal
+  del texto de consentimiento y de los avisos (Ley 25.326).
+- **Solo a quien aceptó promociones.** La base vuelve a mirar el ÚLTIMO consentimiento de cada socio dentro de
+  la transacción del envío; lo que calculó la pantalla es una vista previa.
+- **Topes hechos por el servidor:** 2 avisos por socio cada 30 días, con 7 días de separación; 2 avisos por
+  local por semana; solo de 9:00 a 20:59 (Córdoba). Con candado por local: dos envíos a la vez no se pasan.
+- **El texto:** de 8 a 110 letras, sin links, sin MAYÚSCULAS gritadas, sin pedir ni premiar reseñas.
+- **Cómo llega:** Apple — el pase lleva un campo "Novedades" con `changeMessage`, y el iPhone muestra el texto
+  en la pantalla bloqueada cuando el pase se actualiza (solo los pases que ya se actualizaron después de
+  este cambio tienen el campo; el resto lo recibe en su próxima actualización). Google — un mensaje con
+  notificación en la tarjeta (`addMessage`, 3 por tarjeta cada 24 hs permitidos por Google; usamos mucho menos).
+- **Registro:** `avisos_club` (qué se dijo y a cuántos) y `avisos_envios` (a quién llegó), migración 026. Se
+  borran junto con el socio. Cada envío y cada rechazo quedan en `eventos_loyalty`.
+- **Lo que NO está hecho:** avisos automáticos (cumpleaños, "te extrañamos", "te falta 1 sello"), programar un
+  envío para después, medir cuántos volvieron después de un aviso, y que el socio se dé de baja de las
+  promociones sin borrar su tarjeta (hoy solo puede borrarse del club o no aceptar al registrarse).
 
 ### Caja (mostrador) y su seguridad
 
