@@ -4,21 +4,25 @@
 
 export const EVENTO_ESCANEAR = "portal:escanear";
 
-type ConPedido = Window & { __mfEscanearPendiente?: boolean };
+/** Para qué se escanea: sumar el sello de una compra, o entregar un premio. Son dos pantallas y dos
+ * escáneres distintos, así nadie entrega un premio queriendo sellar ni al revés. */
+export type ModoEscaneo = "sellar" | "canjear";
 
-export function pedirEscaneo(): void {
+type ConPedido = Window & { __mfEscanearPendiente?: ModoEscaneo | null };
+
+export function pedirEscaneo(modo: ModoEscaneo = "sellar"): void {
   if (typeof window === "undefined") return;
-  (window as ConPedido).__mfEscanearPendiente = true;
-  window.dispatchEvent(new CustomEvent(EVENTO_ESCANEAR));
+  (window as ConPedido).__mfEscanearPendiente = modo;
+  window.dispatchEvent(new CustomEvent(EVENTO_ESCANEAR, { detail: modo }));
 }
 
-/** true una sola vez por pedido: quien lo toma, lo consume. */
-export function tomarPedidoDeEscaneo(): boolean {
+/** true una sola vez por pedido y solo para el escáner del mismo modo: quien lo toma, lo consume. */
+export function tomarPedidoDeEscaneo(modo: ModoEscaneo): boolean {
   if (typeof window === "undefined") return false;
   const w = window as ConPedido;
-  const hay = Boolean(w.__mfEscanearPendiente);
-  w.__mfEscanearPendiente = false;
-  return hay;
+  if (w.__mfEscanearPendiente !== modo) return false;
+  w.__mfEscanearPendiente = null;
+  return true;
 }
 
 /** Ícono de visor: cuatro esquinas y una línea al medio. Mismo trazo que el resto de los íconos. */

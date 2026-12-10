@@ -55,7 +55,7 @@ export default function PanelCaja({
     <div className="space-y-6">
       <div>
         <h2 className="text-[15px] font-bold text-slate-900">Caja</h2>
-        <p className="mt-0.5 text-[13px] text-slate-600">Escaneá la tarjeta del socio para sumar su compra, o entregá un premio. Todo queda registrado con la hora y quién lo hizo.</p>
+        <p className="mt-0.5 text-[13px] text-slate-600">Son dos cosas separadas: sellar una compra y canjear un premio, cada una con su escáner. Todo queda registrado con la hora y quién lo hizo.</p>
       </div>
 
       {migracionPendiente && (
@@ -71,18 +71,24 @@ export default function PanelCaja({
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Card variant="glass">
-          <h3 className="text-sm font-semibold text-slate-900">Escanear la tarjeta del socio</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Sellar una compra</h3>
           <p className="mb-4 mt-0.5 text-xs text-slate-600">
-            Escaneá su QR (o buscalo por nombre): sumale 1 o 2 sellos por una compra, hasta {MAX_SELLOS_SOCIO_DIA} por día. Si ya le alcanza para un premio, lo entregás desde acá mismo.
+            Escaneá el QR del socio (o buscalo por nombre) y sumale 1 o 2 sellos por una compra, hasta {MAX_SELLOS_SOCIO_DIA} por día. Acá también confirmás sus misiones.
           </p>
-          <CajaSellos codigo={codigoAcceso} comercioId={comercioId} />
+          <CajaSellos codigo={codigoAcceso} comercioId={comercioId} modo="sellar" />
         </Card>
         <Card variant="glass">
-          <h3 className="text-sm font-semibold text-slate-900">Premio con código</h3>
-          <p className="mb-4 mt-0.5 text-xs text-slate-600">Si el cliente te muestra un código de 6 letras y números en vez del QR. Vale 15 minutos y se usa una sola vez.</p>
-          <CajaCanje codigo={codigoAcceso} comercioId={comercioId} />
+          <h3 className="text-sm font-semibold text-slate-900">Canjear un premio</h3>
+          <p className="mb-4 mt-0.5 text-xs text-slate-600">
+            Escaneá el QR del socio (o buscalo por nombre) y, si ya le alcanza, entregale el premio. Se le descuenta de la tarjeta y queda registrado a tu nombre.
+          </p>
+          <CajaSellos codigo={codigoAcceso} comercioId={comercioId} modo="canjear" />
+          <details className="mt-5 border-t border-[#EEF0F3] pt-4">
+            <summary className="cursor-pointer text-xs font-semibold text-slate-700">¿El cliente te muestra un código de 6 letras?</summary>
+            <p className="mb-3 mt-2 text-xs text-slate-600">Es la otra forma de canjear. El código vale 15 minutos y se usa una sola vez.</p>
+            <CajaCanje codigo={codigoAcceso} comercioId={comercioId} />
+          </details>
         </Card>
-
       </div>
 
       <Card variant="glass">
