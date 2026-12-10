@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 
 export const SITIO = "https://metricsfield.com";
-export const WA = "https://wa.me/5493515191716";
+export const WA = "https://wa.me/5493518578949";
 export const VERSION = "20261030";
 // Logo horizontal (public/brand/logo-horizontal.svg, 5057×982) a 32 px de alto.
 const LOGO_W = 165;
@@ -44,7 +44,7 @@ export const ORGANIZACION = {
   url: `${SITIO}/`,
   logo: `${SITIO}/brand/isotipo-512.png`,
   email: "info@metricsfield.com",
-  telephone: "+5493515191716",
+  telephone: "+5493518578949",
   address: { "@type": "PostalAddress", addressLocality: "Córdoba", addressRegion: "Córdoba", addressCountry: "AR" },
   areaServed: { "@type": "Country", name: "Argentina" },
   sameAs: ["https://instagram.com/metricsfield"],
@@ -185,12 +185,12 @@ function pie() {
     <div class="footer-grid">
       <div>
         <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal-blanco.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}"></a>
-        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Para que te elijan y para que vuelvan. Software para comercios de Argentina, hecho en Córdoba.</p>
+        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Reseñas en Google y club de clientes para comercios de Argentina, hechos en Córdoba.</p>
       </div>
       <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Menú y linktree</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a></div>
       <div><h2>Guías</h2><a href="/guias/como-conseguir-resenas-en-google">Reseñas en Google</a><a href="/guias/posicionamiento-en-google-maps">Google Maps</a><a href="/guias/seo-local-posicionamiento-web">SEO local</a><a href="/guias/geo-aparecer-en-respuestas-de-ia">GEO e IA</a><a href="/guias">Todas las guías</a></div>
       <div><h2>Más guías</h2><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
-      <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 519-1716</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
+      <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 857-8949</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
     </div>
     <p class="legal">MetricsField · Córdoba, Argentina · info@metricsfield.com<br><br>MetricsField no está afiliado con Google LLC, Apple Inc. Google, Google Maps, Google Business Profile, Google Wallet, y Apple Wallet son marcas de sus respectivos titulares.</p>
   </div>

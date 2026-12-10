@@ -235,7 +235,7 @@
     if (total) total.textContent = dinero(totalPiezas());
     var wa = document.querySelector("[data-cart-wa]");
     if (wa) {
-      wa.href = "https://wa.me/5493515191716?text=" + encodeURIComponent(mensaje());
+      wa.href = "https://wa.me/5493518578949?text=" + encodeURIComponent(mensaje());
       wa.classList.toggle("apagado", !cart.length);
       wa.setAttribute("aria-disabled", cart.length ? "false" : "true");
     }
