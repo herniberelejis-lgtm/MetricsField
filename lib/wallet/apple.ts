@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import forge from "node-forge";
 import JSZip from "jszip";
 import { ubicacionValida } from "@/lib/wallet/vista-tarjeta";
+import { paletaTarjeta } from "@/lib/loyalty-color";
 
 // Generación de pases de Apple Wallet (.pkpass). Con `urlServicio` y
 // `tokenAutenticacion` el pase se actualiza solo (servicio web + aviso por
@@ -49,6 +50,9 @@ export interface DatosPaseApple {
     premio?: string;
   };
   tira?: boolean;
+  /** Aviso vigente que el local le mandó a este socio (migración 026). Aparece al dorso del pase y,
+   * como el campo tiene changeMessage, el iPhone lo muestra en la pantalla bloqueada al actualizarse. */
+  aviso?: { texto: string };
   /** Con logo propio del local no se escribe el nombre al lado: el logo ya lo dice. */
   sinTextoLogo?: boolean;
   /** Dónde está el local, para que el iPhone muestre el pase en la pantalla bloqueada al pasar cerca. La
@@ -88,13 +92,9 @@ function rgbDe(hex?: string): string {
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
-/** Letra clara u oscura según la luminosidad del fondo. */
-function letraSobre(hex?: string): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
-  if (!m) return "rgb(255, 255, 255)";
-  const n = parseInt(m[1], 16);
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.6 ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)";
+function rgbDeHex(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 export function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
@@ -109,6 +109,12 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
   // Cambia solo cuando cambia el valor: Apple muestra este texto en la pantalla
   // del celular ("Tu tarjeta ahora tiene 3 / 8") al actualizarse el pase.
   const campoPrincipal = { key: "puntos", label: etiquetaPrincipal, value: valorPrincipal, changeMessage: "Tu tarjeta ahora tiene %@" };
+  // Novedades del local. Con un aviso vigente el campo lleva changeMessage: al cambiar su valor Apple
+  // muestra el texto en la pantalla bloqueada. Sin aviso NO lleva changeMessage, así que cuando el aviso
+  // vence y el campo vuelve a su texto de siempre, el celular no avisa nada.
+  const campoAviso = datos.aviso
+    ? { key: "novedades", label: "NOVEDADES", value: datos.aviso.texto, changeMessage: "%@" }
+    : { key: "novedades", label: "NOVEDADES", value: "Sin novedades por ahora." };
   const dorso = [
     ...(datos.linkTarjeta
       ? [{ key: "tarjeta", label: "Ver mis puntos y canjear", value: datos.linkTarjeta, attributedValue: `<a href='${datos.linkTarjeta}'>Abrir mi tarjeta</a>` }]
@@ -120,6 +126,9 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
         ? "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. Tus sellos se actualizan solos en este pase."
         : "Mostrá el código de esta tarjeta en la caja para sumar tus sellos. El saldo que ves es el del momento en que la guardaste: para ver el actual, abrí tu tarjeta.",
     },
+    // Va al final para no mover lo que ya estaba. Tiene que existir SIEMPRE: Apple solo avisa cuando cambia
+    // un campo que el pase ya tenía.
+    campoAviso,
   ];
   // Con la tira, el premio y cuánto falta van dibujados dentro de la imagen (con la tipografía de
   // la marca: los campos de Apple usan la del sistema y no se pueden cambiar). El pase queda sin
@@ -142,9 +151,11 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
     serialNumber: datos.serialNumber,
     organizationName: datos.nombreComercio,
     ...(datos.sinTextoLogo ? {} : { logoText: datos.nombreComercio }),
+    // Los colores del texto salen de la misma paleta que la tira y la tarjeta web (tinta del tono del fondo):
+    // antes el encabezado usaba otra fórmula y en colores intermedios no coincidía con el resto del pase.
     backgroundColor: rgbDe(datos.colorMarca),
-    foregroundColor: letraSobre(datos.colorMarca),
-    labelColor: letraSobre(datos.colorMarca),
+    foregroundColor: rgbDeHex(paletaTarjeta(datos.colorMarca).tinta),
+    labelColor: rgbDeHex(paletaTarjeta(datos.colorMarca).suave),
     description: `Tarjeta de fidelidad — ${datos.nombreComercio}`,
     ...(datos.codigoSocio
       ? {

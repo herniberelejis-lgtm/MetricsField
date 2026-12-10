@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 // Apple Wallet o Google Wallet. Sirve sin ningún cartel armado (se manda por WhatsApp, se pega en
 // Instagram o se imprime el QR). No suma sellos: esos los carga el local en la Caja.
 
-export default function LinkQrClub({ link, qr, nombreLocal }: { link: string; qr: string | null; nombreLocal: string }) {
+export default function LinkQrClub({ link, qr, nombreLocal, linkCartel }: { link: string; qr: string | null; nombreLocal: string; linkCartel?: string }) {
   const [aviso, setAviso] = useState<string | null>(null);
   const campo = useRef<HTMLInputElement>(null);
 
@@ -59,6 +59,11 @@ export default function LinkQrClub({ link, qr, nombreLocal }: { link: string; qr
             {qr && (
               <a href={qr} download={archivo} className="inline-flex min-h-[44px] items-center rounded-full border border-[#D6D9DE] bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-[#F7F9FC]">
                 Descargar QR
+              </a>
+            )}
+            {linkCartel && (
+              <a href={linkCartel} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center rounded-full border border-[#D6D9DE] bg-white px-5 text-sm font-semibold text-slate-800 transition hover:bg-[#F7F9FC]">
+                Cartel para imprimir
               </a>
             )}
             <span role="status" aria-live="polite" className="text-xs font-medium text-[#0B5E40]">{aviso}</span>

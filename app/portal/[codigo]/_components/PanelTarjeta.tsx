@@ -1,4 +1,5 @@
 import LinkQrClub from "@/components/portal/LinkQrClub";
+import CampaniaClub from "@/components/portal/CampaniaClub";
 import { Card } from "@/components/ui";
 import ConstructorTarjeta from "@/components/portal/ConstructorTarjeta";
 
@@ -44,6 +45,9 @@ export default function PanelTarjeta({
   appleListo,
   tarjetasConError,
   carteles,
+  linkCartel,
+  campania,
+  registrosCampania,
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -61,6 +65,10 @@ export default function PanelTarjeta({
   appleListo: boolean;
   tarjetasConError: number;
   carteles: CartelPrueba[];
+  /** Cartel del club para imprimir (/portal/<código>/cartel/<local>). */
+  linkCartel: string;
+  campania: { codigo: string | null; sellos: number };
+  registrosCampania: number;
 }) {
   return (
     <div className="space-y-6">
@@ -69,7 +77,16 @@ export default function PanelTarjeta({
         <p className="mt-0.5 text-[13px] text-slate-600">Armá cómo se ve y qué regala tu tarjeta. Los cambios llegan a tus clientes cuando guardás.</p>
       </div>
 
-      <LinkQrClub link={linkClub} qr={qrClub} nombreLocal={nombreLocal} />
+      <LinkQrClub link={linkClub} qr={qrClub} nombreLocal={nombreLocal} linkCartel={linkCartel} />
+
+      <CampaniaClub
+        codigo={codigoAcceso}
+        comercioId={comercioId}
+        linkClub={linkClub}
+        linkCartel={linkCartel}
+        inicial={campania}
+        registros30d={registrosCampania}
+      />
 
       <ConstructorTarjeta
         codigo={codigoAcceso}

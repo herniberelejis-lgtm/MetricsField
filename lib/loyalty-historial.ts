@@ -5,7 +5,7 @@ import { etiquetaMision } from "@/lib/loyalty-misiones";
 // probarlo sin Postgres. La consulta vive en lib/db/loyalty.ts y entrega filas crudas; acá se
 // convierten en frases que entiende el dueño, el cajero y el propio cliente.
 
-export type TipoMovimiento = "compra" | "mision" | "referido" | "canje" | "bienvenida" | "visita" | "deshecho" | "ajuste";
+export type TipoMovimiento = "compra" | "mision" | "referido" | "canje" | "bienvenida" | "visita" | "deshecho" | "premio_deshecho" | "ajuste";
 
 /** Una fila del libro de puntos con lo que hace falta para explicarla. */
 export interface MovimientoCrudo {
@@ -50,6 +50,7 @@ export function tipoDeMovimiento(m: Pick<MovimientoCrudo, "motivo" | "idemClave"
     case "visita":
       return "visita";
     case "ajuste_manual":
+      if (m.idemClave.startsWith("deshacer-premio:")) return "premio_deshecho";
       return m.idemClave.startsWith("deshacer:") ? "deshecho" : "ajuste";
     default:
       return "ajuste";
@@ -98,6 +99,10 @@ export function describirMovimiento(m: MovimientoCrudo, opciones: { puntosPorVis
     case "deshecho":
       titulo = "Operación corregida";
       detalle = "El local deshizo una compra que se había cargado por error.";
+      break;
+    case "premio_deshecho":
+      titulo = "Premio corregido";
+      detalle = "El local deshizo un premio que se había entregado por error y te devolvió los sellos.";
       break;
     default:
       titulo = "Ajuste del local";

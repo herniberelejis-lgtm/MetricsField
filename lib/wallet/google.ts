@@ -1,5 +1,6 @@
 import "server-only";
 import crypto from "node:crypto";
+import { COLOR_PREMIO_LISTO } from "@/lib/loyalty-sellos";
 
 // Integración con Google Wallet Issuer API. Sin dependencia nueva: la
 // Issuer API es HTTP + JWT firmado con RS256, y node:crypto firma RS256
@@ -137,22 +138,42 @@ function esProduccion(): boolean {
   return process.env.VERCEL_ENV === "production";
 }
 
-/** Logo de la tarjeta: el del comercio si subió uno (servido en 660×660 por
- * /api/loyalty/logo/<id>), si no el de MetricsField. */
-export function urlLogoTarjeta(comercioId: string, tieneLogoPropio: boolean): string {
+/** Logo de la tarjeta: lo sirve /api/loyalty/logo/<id> en 660×660. Con logo propio es el del
+ * comercio; sin logo es la inicial del local en un círculo, como en Apple Wallet (antes caía al
+ * logo de MetricsField y la tarjeta parecía de otro local).
+ *
+ * `version` cambia la URL: Google guarda la imagen y no la vuelve a bajar mientras la URL sea la misma, así
+ * que sin esto un logo o un color nuevo no llegaban nunca a las tarjetas ya guardadas. */
+export function urlLogoTarjeta(comercioId: string, version?: string | number): string {
   if (!esProduccion()) return LOGO_RESPALDO;
-  return tieneLogoPropio
-    ? `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`
-    : `${BASE_PRODUCCION}/wallet/logo-metricsfield.png`;
+  const url = `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`;
+  return version === undefined ? url : `${url}?v=${encodeURIComponent(String(version))}`;
 }
 
 const COLOR_CLASE_POR_DEFECTO = "#10131a";
 
+/** La tarjeta de Google con el premio listo: Google pinta el fondo desde la CLASE (una por local) y no deja
+ * cambiarlo en cada tarjeta, así que cada local tiene una segunda clase, igual pero verde, y la tarjeta del
+ * socio se pasa a esa cuando completa y vuelve cuando le entregan el premio. Su id es el de la clase normal
+ * más ".premio": los ids de los comercios no llevan puntos, así que no puede chocar con otro local. */
+export function idClasePremio(classId: string): string {
+  return `${classId}.premio`;
+}
+
+type DatosClase = { id: string; nombre: string; logoUrl?: string; colorHex?: string; premioListo?: boolean };
+
 /** El cuerpo de la LoyaltyClass. El color de fondo es el que el dueño eligió para su tarjeta
- * (#rrggbb); si no viene, o no es un color válido, el azul oscuro de siempre. Se exporta para
+ * (#rrggbb); si no viene, o no es un color válido, el azul oscuro de siempre. Con `premioListo`, la
+ * clase verde del local (`COLOR_PREMIO_LISTO`, el mismo verde de Apple y de la web). Se exporta para
  * poder probarlo sin pegarle a Google. */
-export function cuerpoClase(issuerId: string, comercio: { id: string; nombre: string; logoUrl?: string; colorHex?: string }): Record<string, unknown> {
-  const classId = `${issuerId}.${comercio.id}`;
+export function cuerpoClase(issuerId: string, comercio: DatosClase): Record<string, unknown> {
+  const base = `${issuerId}.${comercio.id}`;
+  const classId = comercio.premioListo ? idClasePremio(base) : base;
+  const color = comercio.premioListo
+    ? COLOR_PREMIO_LISTO
+    : comercio.colorHex && /^#[0-9a-fA-F]{6}$/.test(comercio.colorHex)
+      ? comercio.colorHex.toLowerCase()
+      : COLOR_CLASE_POR_DEFECTO;
   return {
     id: classId,
     issuerName: comercio.nombre,
@@ -161,15 +182,16 @@ export function cuerpoClase(issuerId: string, comercio: { id: string; nombre: st
       sourceUri: { uri: comercio.logoUrl ?? LOGO_RESPALDO },
       contentDescription: { defaultValue: { language: "es-AR", value: comercio.nombre } },
     },
-    hexBackgroundColor: comercio.colorHex && /^#[0-9a-fA-F]{6}$/.test(comercio.colorHex) ? comercio.colorHex.toLowerCase() : COLOR_CLASE_POR_DEFECTO,
+    hexBackgroundColor: color,
     reviewStatus: "UNDER_REVIEW",
   };
 }
 
 /** Da de alta (o actualiza) la LoyaltyClass de un comercio — una por
- * comercio, reusada por todas sus membresías. Idempotente: se puede llamar
- * en cada alta de comercio sin duplicar nada. */
-export async function crearClase(comercio: { id: string; nombre: string; logoUrl?: string; colorHex?: string }): Promise<string> {
+ * comercio, reusada por todas sus membresías (y su gemela verde, con
+ * `premioListo`). Idempotente: se puede llamar en cada alta de comercio sin
+ * duplicar nada. */
+export async function crearClase(comercio: DatosClase): Promise<string> {
   const { issuerId } = credenciales();
   const cuerpo = cuerpoClase(issuerId, comercio);
   await crearOActualizar("loyaltyClass", String(cuerpo.id), cuerpo);
@@ -256,6 +278,11 @@ export async function enviarAvisoConNotificacion(objectId: string, aviso: { head
   if (!resp.ok) {
     throw new Error(`Google Wallet addMessage falló (${resp.status}): ${await resp.text()}`);
   }
+}
+
+/** Pasa la tarjeta guardada a otra clase del mismo local (la normal o la verde): así cambia de color. */
+export async function cambiarClaseObjeto(objectId: string, classId: string): Promise<void> {
+  await modificar("loyaltyObject", objectId, { classId });
 }
 
 /** El cliente pidió la baja: la tarjeta queda inactiva en su Wallet. */

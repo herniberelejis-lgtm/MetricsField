@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
 import { calcularSellos, COLOR_PREMIO_LISTO } from "@/lib/loyalty-sellos";
+import { contraste } from "@/lib/loyalty-color";
 
 // La tarjeta web: verde al completar, sea cual sea el color del local, y de su color si no.
 
@@ -36,9 +37,19 @@ describe("TarjetaSellos", () => {
     }
   });
 
-  it("completa: el texto se lee (blanco sobre el verde) y dice que ya puede canjear", () => {
+  it("completa: el texto se lee sobre el verde (4,5:1 o más) y dice que ya puede canjear", () => {
     const html = pintar(8, "#f3d9c4");
-    expect(html).toContain("color:#ffffff");
+    const tinta = html.match(/<section[^>]*style="[^"]*;color:(#[0-9a-f]{6})/)?.[1];
+    expect(tinta).toBeDefined();
+    expect(contraste(tinta!, COLOR_PREMIO_LISTO)).toBeGreaterThanOrEqual(4.5);
     expect(html).toMatch(/Completaste la tarjeta/);
+  });
+
+  it("el último casillero es el regalo, y los que faltan se marcan como pendientes", () => {
+    const html = pintar(3, "#f1e7d3");
+    expect(html).toContain('aria-label="Premio"');
+    expect((html.match(/aria-label="Sello pendiente"/g) ?? []).length).toBe(4);
+    expect((html.match(/aria-label="Sello conseguido"/g) ?? []).length).toBe(3);
+    expect(pintar(8, "#f1e7d3")).toContain('aria-label="Premio conseguido"');
   });
 });

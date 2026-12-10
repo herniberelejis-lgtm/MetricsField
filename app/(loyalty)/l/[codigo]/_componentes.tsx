@@ -47,16 +47,20 @@ export function FormularioRegistro({
   comercioId,
   nombreComercio,
   referido,
+  campania,
 }: {
   comercioId: string;
   nombreComercio: string;
   referido: string;
+  /** Código del link de campaña (?c=); el servidor decide si vale. */
+  campania: string;
 }) {
   const [estado, enviar, enviando] = useActionState(accionRegistrarse, null);
   return (
     <form action={enviar} className="space-y-4">
       <input type="hidden" name="comercioId" value={comercioId} />
       <input type="hidden" name="ref" value={referido} />
+      <input type="hidden" name="campania" value={campania} />
       <input name="nombre" autoComplete="given-name" placeholder="Tu nombre" required maxLength={80} className={input} />
       <input
         name="telefono"
@@ -85,11 +89,12 @@ export function FormularioRegistro({
   );
 }
 
-export function FormularioUnirse({ comercioId, nombreComercio }: { comercioId: string; nombreComercio: string }) {
+export function FormularioUnirse({ comercioId, nombreComercio, campania }: { comercioId: string; nombreComercio: string; campania: string }) {
   const [estado, enviar, enviando] = useActionState(accionUnirse, null);
   return (
     <form action={enviar} className="space-y-4">
       <input type="hidden" name="comercioId" value={comercioId} />
+      <input type="hidden" name="campania" value={campania} />
       <Consentimientos nombreComercio={nombreComercio} />
       <MensajeError estado={estado} />
       <button type="submit" disabled={enviando} className={botonPrincipal}>

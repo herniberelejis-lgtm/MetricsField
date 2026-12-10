@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 
 export const SITIO = "https://metricsfield.com";
-export const WA = "https://wa.me/5493515191716";
+export const WA = "https://wa.me/5493518578949";
 export const VERSION = "20261030";
 // Logo horizontal (public/brand/logo-horizontal.svg, 5057×982) a 32 px de alto.
 const LOGO_W = 165;
@@ -17,6 +17,14 @@ const CSS = readFileSync(new URL("../../public/landing/assets/sitio.css", import
   .replace(/\/\*[\s\S]*?\*\//g, "")
   .replace(/\s*\n\s*/g, " ")
   .trim();
+
+/** CSS propio de una página (como la home), que se suma al general y va en línea igual. */
+function minificar(nombre) {
+  return readFileSync(new URL(`../../public/landing/assets/${nombre}`, import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/\s*\n\s*/g, " ")
+    .trim();
+}
 
 export function wa(texto) {
   return `${WA}?text=${encodeURIComponent(texto)}`;
@@ -36,7 +44,7 @@ export const ORGANIZACION = {
   url: `${SITIO}/`,
   logo: `${SITIO}/brand/isotipo-512.png`,
   email: "info@metricsfield.com",
-  telephone: "+5493515191716",
+  telephone: "+5493518578949",
   address: { "@type": "PostalAddress", addressLocality: "Córdoba", addressRegion: "Córdoba", addressCountry: "AR" },
   areaServed: { "@type": "Country", name: "Argentina" },
   sameAs: ["https://instagram.com/metricsfield"],
@@ -96,7 +104,7 @@ export function faqHtml(preguntas) {
     .join("")}</div>`;
 }
 
-export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [] }) {
+export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [], cssExtra = [] }) {
   const url = `${SITIO}${ruta}`;
   const activo = (href) => (ruta === href || (href !== "/" && ruta.startsWith(href + "/")) ? ' aria-current="page"' : "");
   return `<!doctype html>
@@ -126,7 +134,7 @@ export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "w
 <link rel="icon" type="image/png" href="/landing/assets/img/favicon.png" sizes="64x64">
 <link rel="apple-touch-icon" href="/apple-icon.png">
 <link rel="preload" href="/landing/assets/fonts/montserrat-variable-latin.woff2" as="font" type="font/woff2" crossorigin>
-<style>${CSS}</style>
+<style>${CSS}${cssExtra.map(minificar).join("")}</style>
 ${jsonLd([ORGANIZACION, ...ld])}
 </head>
 <body>
@@ -153,14 +161,14 @@ ${pie()}
   <div class="drawer-items" data-cart-items><p class="muted">Todavía no agregaste nada. Sumá piezas y el servicio desde la tienda.</p></div>
   <div class="cart-total">
     <div style="display:flex;justify-content:space-between"><b>Total piezas</b><b data-cart-total>$ 0</b></div>
-    <p class="muted" style="font-size:.76rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El servicio mensual se coordina aparte.</p>
+    <p class="muted" style="font-size:.8125rem;margin:4px 0 12px">Pago único. IVA y envío se confirman por WhatsApp. El servicio mensual se coordina aparte.</p>
     <div class="pedido-datos">
       <label>Tu nombre<input data-pedido="nombre" autocomplete="name" maxlength="80"></label>
       <label>Comercio<input data-pedido="comercio" autocomplete="organization" maxlength="80"></label>
       <label>Ciudad<input data-pedido="ciudad" autocomplete="address-level2" maxlength="80"></label>
     </div>
     <a class="btn dark" style="width:100%" data-cart-wa href="${wa("Hola, quiero hacer un pedido a MetricsField")}" target="_blank" rel="noopener">Enviar pedido por WhatsApp</a>
-    <p class="muted" style="font-size:.72rem;margin:8px 0 0">Acá no se cobra nada: te respondemos por WhatsApp para confirmar y coordinar el pago.</p>
+    <p class="muted" style="font-size:.8125rem;margin:8px 0 0">Acá no se cobra nada: te respondemos por WhatsApp para confirmar y coordinar el pago.</p>
   </div>
 </aside>
 <div class="toast" data-toast role="status">Agregado al carrito</div>
@@ -177,12 +185,12 @@ function pie() {
     <div class="footer-grid">
       <div>
         <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal-blanco.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}"></a>
-        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Para que te elijan y para que vuelvan. Software para comercios de Argentina, hecho en Córdoba.</p>
+        <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Reseñas en Google y club de clientes para comercios de Argentina, hechos en Córdoba.</p>
       </div>
       <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Menú y linktree</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a></div>
       <div><h2>Guías</h2><a href="/guias/como-conseguir-resenas-en-google">Reseñas en Google</a><a href="/guias/posicionamiento-en-google-maps">Google Maps</a><a href="/guias/seo-local-posicionamiento-web">SEO local</a><a href="/guias/geo-aparecer-en-respuestas-de-ia">GEO e IA</a><a href="/guias">Todas las guías</a></div>
       <div><h2>Más guías</h2><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
-      <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 519-1716</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
+      <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 857-8949</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
     </div>
     <p class="legal">MetricsField · Córdoba, Argentina · info@metricsfield.com<br><br>MetricsField no está afiliado con Google LLC, Apple Inc. Google, Google Maps, Google Business Profile, Google Wallet, y Apple Wallet son marcas de sus respectivos titulares.</p>
   </div>

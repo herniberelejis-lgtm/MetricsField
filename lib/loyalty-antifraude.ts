@@ -16,6 +16,8 @@ export type TipoEventoLoyalty =
   | "mision_completada"
   | "mision_creada"
   | "mision_editada"
+  | "mision_rechazada"
+  | "premio_deshecho"
   | "mision_activada"
   | "mision_pausada"
   | "canje_solicitado"
@@ -27,6 +29,11 @@ export type TipoEventoLoyalty =
   | "canje_rechazado"
   | "escaneo_rechazado"
   | "cooldown_bloqueado"
+  | "aviso_enviado"
+  | "aviso_rechazado"
+  | "aviso_sello"
+  | "ajustes_club"
+  | "promos_desactivadas"
   | "baja";
 
 /** Hash de IP para eventos_loyalty — nunca se guarda la IP en texto plano

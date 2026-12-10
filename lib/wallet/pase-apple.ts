@@ -1,17 +1,16 @@
 import "server-only";
-import path from "node:path";
-import { readFile } from "node:fs/promises";
 import sharp from "sharp";
 import { comercioConLoyalty, linkTarjeta, origenLoyalty } from "@/lib/loyalty";
 import { crearCodigoSocio } from "@/lib/loyalty-firma";
 import { calcularSellos, colorDeTarjeta, type EstadoSellos } from "@/lib/loyalty-sellos";
 import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId } from "@/lib/db/loyalty";
+import { getAvisoVigenteDeMembresia } from "@/lib/db/avisos";
 import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
 import { generarPkpass } from "@/lib/wallet/apple";
 import { tokenPaseApple, urlServicioApple } from "@/lib/wallet/apple-servicio";
 import { barraPng, tiraPng, ZONA_BAJO_TEXTO } from "@/lib/wallet/tira";
-import { componerTira, textoTiraPng } from "@/lib/wallet/texto-tira";
+import { avatarPng, componerTira, textoTiraPng } from "@/lib/wallet/texto-tira";
 import { fraseDelPase, textoDeCercania, ubicacionValida } from "@/lib/wallet/vista-tarjeta";
 
 export { fraseDelPase };
@@ -21,21 +20,22 @@ export { fraseDelPase };
 // celular el pase actualizado. Mismo código para los dos, así lo que el
 // cliente descarga y lo que se actualiza solo nunca difieren.
 
-async function assets(comercioId: string): Promise<{ archivos: Record<string, Buffer>; conLogo: boolean }> {
-  const base = await readFile(path.join(process.cwd(), "public", "wallet", "logo-metricsfield.png"));
+async function assets(comercioId: string, nombre: string, color: string): Promise<{ archivos: Record<string, Buffer>; conLogo: boolean }> {
   const logoComercio = await getLogoComercio(comercioId).catch(() => null);
-  const fuenteLogo = logoComercio ? Buffer.from(logoComercio.datos) : base;
-  const cuadrado = (px: number) => sharp(base).resize(px, px, { fit: "contain", background: "#ffffff" }).flatten({ background: "#ffffff" }).png().toBuffer();
-  const logo = (w: number, h: number) =>
-    sharp(fuenteLogo, { limitInputPixels: 4096 * 4096 }).resize(w, h, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+  const logo = logoComercio ? Buffer.from(logoComercio.datos) : null;
+  // El logo del pase es un avatar circular: el del local sobre blanco o, sin logo, su inicial. El ícono (el
+  // que sale en las notificaciones y la pantalla bloqueada) es el mismo avatar sobre blanco, cuadrado.
+  const avatar = (px: number) => avatarPng({ logo, nombre, color, px });
+  const icono = async (px: number) => sharp(await avatar(px)).flatten({ background: "#ffffff" }).png().toBuffer();
   return {
     conLogo: Boolean(logoComercio),
     archivos: {
-      "icon.png": await cuadrado(29),
-      "icon@2x.png": await cuadrado(58),
-      "icon@3x.png": await cuadrado(87),
-      "logo.png": await logo(160, 50),
-      "logo@2x.png": await logo(320, 100),
+      "icon.png": await icono(29),
+      "icon@2x.png": await icono(58),
+      "icon@3x.png": await icono(87),
+      "logo.png": await avatar(50),
+      "logo@2x.png": await avatar(100),
+      "logo@3x.png": await avatar(150),
     },
   };
 }
@@ -69,7 +69,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
     calcularSaldo(membresia.id),
     getBeneficios(membresia.comercioId, true),
     origenLoyalty(),
-    assets(membresia.comercioId),
+    assets(membresia.comercioId, ctx.comercio.nombre, ctx.programa.colorMarca),
   ]);
   const premio = beneficios[0] ?? null;
   const estado = calcularSellos({ saldo, puntosPorVisita: ctx.programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
@@ -112,6 +112,8 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   }
 
   const urlServicio = urlServicioApple(origen);
+  // El aviso del local que todavía no venció; si falla la consulta, el pase sale igual, sin aviso.
+  const aviso = await getAvisoVigenteDeMembresia(membresia.id).catch(() => null);
   const pkpass = await generarPkpass(
     {
       serialNumber: membresia.id,
@@ -124,8 +126,10 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       ...(urlServicio ? { urlServicio, tokenAutenticacion: tokenPaseApple(membresia.id) } : {}),
       sellos: { modo: estado.modo, conseguidos: estado.conseguidos, meta: estado.meta, progreso: progresoDelPase(estado, saldo, premio?.costoPuntos ?? null), premio: premio?.nombre },
       tira: conTira,
-      // Si el local subió su logo, ya trae el nombre: repetirlo al lado se corta ("La…").
-      sinTextoLogo: imagenes.conLogo,
+      ...(aviso ? { aviso: { texto: aviso.texto } } : {}),
+      // Con la tira no hay campos en el encabezado: el nombre entra al lado del avatar. Sin tira, si el local
+      // subió su logo ya trae el nombre y repetirlo al lado se corta ("La…").
+      sinTextoLogo: imagenes.conLogo && !conTira,
       // El iPhone muestra el pase en la pantalla bloqueada al pasar cerca del local (lo detecta el propio celular).
       ...(ubicacion ? { ubicacion: { ...ubicacion, texto: textoDeCercania(ctx.comercio.nombre, estado, fraseDelPase(estado, saldo, premio?.costoPuntos ?? null)) } } : {}),
     },

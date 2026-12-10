@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
 import { barraPng, svgBarra, svgTira, tiraPng, TIRA_ALTO, TIRA_ANCHO } from "@/lib/wallet/tira";
+import { contraste, paletaTarjeta } from "@/lib/loyalty-color";
+import { COLOR_MARCA_DEFAULT } from "@/lib/loyalty-sellos";
 
 // La tira de sellos va dentro del pase de Apple. Se dibuja desde datos que ya
 // vienen validados, pero igual se prueba que nada raro llegue al SVG.
 
 const base = { conseguidos: 3, meta: 8, color: "#0f766e", icono: "taza" };
 const circulos = (svg: string) => (svg.match(/<circle /g) ?? []).length;
-const llenos = (svg: string) => (svg.match(/<circle [^>]*fill="#(?:ffffff|111827)"/g) ?? []).length;
+// Cada casillero marca su estado: así el test no depende de qué tono exacto tenga la tinta.
+const llenos = (svg: string) => (svg.match(/data-sello="(?:lleno|premio-logrado)"/g) ?? []).length;
 
 describe("svgTira", () => {
   it("dibuja un casillero por sello de la meta y llena los conseguidos", () => {
@@ -31,9 +34,25 @@ describe("svgTira", () => {
     expect(circulos(svgTira({ ...base, meta: 0, conseguidos: 0 }))).toBe(1);
   });
 
-  it("el texto de los íconos va en blanco sobre fondo oscuro y en oscuro sobre fondo claro", () => {
-    expect(svgTira({ ...base, color: "#10131a" })).toContain('fill="#ffffff"');
-    expect(svgTira({ ...base, color: "#fde68a" })).toContain('fill="#111827"');
+  it("los sellos llenos contrastan con el fondo (4,5:1), sea claro u oscuro, y no son blanco ni negro puros", () => {
+    for (const color of ["#10131a", "#fde68a", "#f1e7d3", "#1f4e80"]) {
+      const m = svgTira({ ...base, color }).match(/fill="(#[0-9a-f]{6})" data-sello="lleno"/);
+      expect(m, color).not.toBeNull();
+      expect(contraste(m![1], color), color).toBeGreaterThanOrEqual(4.5);
+      expect(["#ffffff", "#000000"]).not.toContain(m![1]);
+    }
+  });
+
+  it("el último casillero es el regalo: se ve a dónde se llega", () => {
+    expect((svgTira({ ...base, conseguidos: 3 }).match(/data-sello="premio"/g) ?? []).length).toBe(1);
+    expect((svgTira({ ...base, conseguidos: 8 }).match(/data-sello="premio-logrado"/g) ?? []).length).toBe(1);
+    // con meta 1, el único casillero es el premio
+    expect(svgTira({ ...base, meta: 1, conseguidos: 0 })).toContain('data-sello="premio"');
+  });
+
+  it("los que faltan son un hueco con borde punteado", () => {
+    const svg = svgTira({ ...base, conseguidos: 3 });
+    expect((svg.match(/stroke-dasharray="[^"]*" data-sello="vacio"/g) ?? []).length).toBe(4);
   });
 
   it("un color inválido cae al de la marca y no entra al dibujo", () => {
@@ -126,7 +145,7 @@ describe("barra de progreso (tarjetas por puntos)", () => {
   it("un color inválido no entra al dibujo", () => {
     const svg = svgBarra(0.4, '"><script>x</script>');
     expect(svg).not.toContain("script");
-    expect(svg).toContain("#ffffff");
+    expect(svg).toContain(paletaTarjeta(COLOR_MARCA_DEFAULT).tinta);
   });
 
   it("el PNG tiene el tamaño de la tira, a 1x y 2x", async () => {

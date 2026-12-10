@@ -24,6 +24,7 @@ export default function PanelCaja({
   pv,
   rechazosHora,
   identificado,
+  esDuena,
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -36,6 +37,8 @@ export default function PanelCaja({
   rechazosHora: number;
   /** true si el portal pide ingreso con Google: cada movimiento queda a nombre de una persona. */
   identificado: boolean;
+  /** La dueña o el dueño (no un empleado): es quien puede deshacer un premio entregado por error. */
+  esDuena: boolean;
 }) {
   const ahora = Date.now();
   const filas: FilaVista[] = movimientos.map((m) => ({
@@ -93,8 +96,8 @@ export default function PanelCaja({
 
       <Card variant="glass">
         <h3 className="text-sm font-semibold text-slate-900">Premios entregados</h3>
-        <p className="mb-4 mt-0.5 text-xs text-slate-600">Qué premio se dio, a quién, cuándo y quién lo entregó. Es un registro aparte de las compras: un premio no se puede deshacer.</p>
-        <PremiosEntregados premios={premiosEntregados} pv={pv} />
+        <p className="mb-4 mt-0.5 text-xs text-slate-600">Qué premio se dio, a quién, cuándo y quién lo entregó. Es un registro aparte de las compras. Si un premio se entregó por error, la dueña o el dueño puede deshacerlo el mismo día: no se borra nada, se devuelven los sellos.</p>
+        <PremiosEntregados premios={premiosEntregados} pv={pv} acciones={{ codigo: codigoAcceso, comercioId, esDuena, inicioDelDia }} />
       </Card>
 
       <Card variant="glass">
