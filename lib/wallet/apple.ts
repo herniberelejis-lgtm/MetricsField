@@ -2,6 +2,7 @@ import "server-only";
 import crypto from "node:crypto";
 import forge from "node-forge";
 import JSZip from "jszip";
+import { ubicacionValida } from "@/lib/wallet/vista-tarjeta";
 
 // Generación de pases de Apple Wallet (.pkpass). Con `urlServicio` y
 // `tokenAutenticacion` el pase se actualiza solo (servicio web + aviso por
@@ -50,6 +51,9 @@ export interface DatosPaseApple {
   tira?: boolean;
   /** Con logo propio del local no se escribe el nombre al lado: el logo ya lo dice. */
   sinTextoLogo?: boolean;
+  /** Dónde está el local, para que el iPhone muestre el pase en la pantalla bloqueada al pasar cerca. La
+   * detección es del propio celular: nosotros nunca recibimos la ubicación de nadie. */
+  ubicacion?: { lat: number; lng: number; texto: string };
 }
 
 /** icon.png (mínimo obligatorio por la spec de Apple) y opcionalmente
@@ -96,6 +100,9 @@ function letraSobre(hex?: string): string {
 export function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
   const { teamId, passTypeId } = credenciales();
   const actualiza = Boolean(datos.urlServicio && datos.tokenAutenticacion);
+  // Un valor inválido rompe el pase entero: solo se manda la ubicación si las coordenadas sirven.
+  const punto = datos.ubicacion ? ubicacionValida(datos.ubicacion.lat, datos.ubicacion.lng) : null;
+  const ubicacion = punto && datos.ubicacion?.texto ? { ...punto, texto: datos.ubicacion.texto } : null;
   const e = datos.sellos;
   const valorPrincipal = e && e.modo === "sellos" ? `${e.conseguidos} / ${e.meta}` : String(datos.saldo);
   const etiquetaPrincipal = e && e.modo === "sellos" ? "SELLOS" : "PUNTOS";
@@ -147,6 +154,7 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
         }
       : {}),
     ...(actualiza ? { webServiceURL: datos.urlServicio, authenticationToken: datos.tokenAutenticacion } : {}),
+    ...(ubicacion ? { locations: [{ latitude: ubicacion.lat, longitude: ubicacion.lng, relevantText: ubicacion.texto }] } : {}),
     storeCard: tarjeta,
   };
 }

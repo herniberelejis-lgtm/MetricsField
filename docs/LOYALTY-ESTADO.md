@@ -528,3 +528,14 @@ Pruebas: `test/loyalty-misiones.test.ts`, `test/misiones.db.test.ts` (edición, 
 historia de punta a punta) y casos nuevos en `scripts/prueba-permisos.mjs`. Sin migraciones: `misiones.tipo`
 es texto libre y no hace falta tocar la base.
 
+## Ubicación en el pase y tarjeta de Google con sellos (diciembre 2026)
+
+- **Pase de Apple con ubicación:** si el comercio tiene coordenadas válidas, el iPhone muestra el pase en la
+  pantalla bloqueada al pasar cerca del local, con un texto que dice cuánto falta (o que el premio lo espera).
+  Lo detecta el propio celular: no recibimos la ubicación de nadie. Probado con base real.
+- **Tarjeta de Google con sellos, premio, ubicación y aviso de premio listo:** hecho pero **apagado**
+  (`GOOGLE_WALLET_TARJETA_SELLOS=1`), porque no se puede probar contra Google desde el desarrollo. Con la
+  variable sin cargar, Google se comporta como siempre; los campos nuevos nunca pueden romper lo que anda.
+- Todo el detalle, las dudas que solo se resuelven probando y lo que falta para los avisos a un grupo:
+  `docs/WALLET-UBICACION-Y-AVISOS.md`.
+

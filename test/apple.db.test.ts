@@ -252,6 +252,24 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
       }
     });
 
+    it("con las coordenadas del local el pase avisa al pasar cerca; con una geocodificación fallida (0,0), no", async () => {
+      const antes = (await sql`SELECT lat, lng FROM comercios WHERE id = ${A}`)[0];
+      try {
+        await sql`UPDATE comercios SET lat = -31.4201, lng = -64.1888 WHERE id = ${A}`;
+        const { pass } = await passJson(await pedirPase(mem));
+        expect(pass.locations).toHaveLength(1);
+        expect(pass.locations[0]).toMatchObject({ latitude: -31.4201, longitude: -64.1888 });
+        expect(pass.locations[0].relevantText).toMatch(/Estás cerca de|Tu premio te espera/);
+        expect(String(pass.locations[0].relevantText).length).toBeLessThanOrEqual(100);
+        await sql`UPDATE comercios SET lat = 0, lng = 0 WHERE id = ${A}`;
+        expect((await passJson(await pedirPase(mem))).pass.locations).toBeUndefined();
+        await sql`UPDATE comercios SET lat = NULL, lng = NULL WHERE id = ${A}`;
+        expect((await passJson(await pedirPase(mem))).pass.locations).toBeUndefined();
+      } finally {
+        await sql`UPDATE comercios SET lat = ${antes.lat}, lng = ${antes.lng} WHERE id = ${A}`;
+      }
+    });
+
     it("sin ningún premio cargado, el pase sale con el formato simple (sin tira)", async () => {
       await sql`UPDATE beneficios SET activo = false WHERE id = ${benef[0]}`;
       try {

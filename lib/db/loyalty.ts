@@ -38,6 +38,9 @@ export interface ComercioLoyalty {
   estadoRaiz: string;
   googleReviewUrl: string;
   tieneLogo: boolean;
+  /** Dónde está el local (la geocodificación de su dirección), o null si todavía no se calculó. */
+  lat: number | null;
+  lng: number | null;
 }
 
 /** Lo mínimo para la landing de Loyalty: no usa getCliente() de lib/db.ts a
@@ -45,7 +48,7 @@ export interface ComercioLoyalty {
  * de admin). Acá alcanza con una consulta chica y propia. */
 export async function getComercioLoyalty(comercioId: string): Promise<ComercioLoyalty | null> {
   const rows = await sql`
-    SELECT co.id, co.nombre, co.tiene_loyalty, co.estado, co.google_review_url,
+    SELECT co.id, co.nombre, co.tiene_loyalty, co.estado, co.google_review_url, co.lat, co.lng,
            COALESCE(padre.estado, co.estado) AS estado_raiz,
            EXISTS (SELECT 1 FROM comercio_logos l WHERE l.comercio_id = co.id) AS tiene_logo
     FROM comercios co
@@ -62,6 +65,8 @@ export async function getComercioLoyalty(comercioId: string): Promise<ComercioLo
     estadoRaiz: (r.estado_raiz as string) ?? "",
     googleReviewUrl: (r.google_review_url as string) ?? "",
     tieneLogo: Boolean(r.tiene_logo),
+    lat: r.lat === null || r.lat === undefined ? null : Number(r.lat),
+    lng: r.lng === null || r.lng === undefined ? null : Number(r.lng),
   };
 }
 
