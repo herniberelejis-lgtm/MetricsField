@@ -600,4 +600,28 @@ ol.ciclo{padding:0;margin:0}
 .pagina-hero .lead{font-size:clamp(1.12rem,2.2vw,1.35rem);line-height:1.5}
 .feature p,.guia-card p{font-size:1.0625rem;line-height:1.6}
 .cta .btn{min-height:54px}
-.feature h3,.guia-card h3{font-size:1.25rem;letter-spacing:-.03em}
+.feature h3,.guia-card h3,.guia-card h2{font-size:1.25rem;letter-spacing:-.03em;line-height:1.3;margin:0}
+
+/* ---- Mismo lenguaje que la home en todas las páginas ---- */
+.feature,.guia-card,.aparte,.calc,.captura{border:2px solid var(--ink);border-radius:24px}
+.calc{background:#fff}
+.shop-card{border:2px solid var(--ink);border-radius:24px;background:#fff}
+.ciclo{border:2px solid var(--ink);border-radius:24px;overflow:hidden}
+.ciclo li{border-right:2px solid var(--ink)}
+.ciclo li:last-child{border-right:0}
+.section-head:not(.con-foto){grid-template-columns:1fr;gap:12px;margin-bottom:38px}
+.section-head:not(.con-foto) h2{max-width:20ch}
+.section-head:not(.con-foto) p{max-width:56ch}
+.pagina-hero h1{font-size:clamp(2.4rem,5.2vw,4.3rem)}
+.cta h2{font-size:clamp(2.4rem,5.4vw,4.6rem);letter-spacing:-.055em;line-height:1}
+.cta-grid{align-items:center}
+.guia-card:hover,.feature:hover{border-color:var(--link)}
+@media(min-width:901px){.pagina-hero.con-celular{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}}
+@media(max-width:900px){.pagina-hero.con-celular{grid-template-columns:1fr}}
+.h-escena-int{min-height:560px;animation:none}
+@media(max-width:900px){
+  .ciclo li{border-right:0;border-bottom:2px solid var(--ink)}
+  .ciclo li:last-child{border-bottom:0}
+  .h-escena-int{min-height:480px}
+}
+.h-escena-int .h-ej{bottom:0;right:0}

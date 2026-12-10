@@ -94,7 +94,7 @@ export const DEMOS = {
     bajada: "Así funciona el club de beneficios con la tarjeta en Google Wallet, del primer toque al canje.",
     pasos: [
       ["El problema", "mejorar", "La mayoría no vuelve, y no sabés quiénes son", "Todos los días entran clientes nuevos, pero sin una forma de reconocerlos no sabés quién volvió, cada cuánto ni qué los trae de nuevo.", "loy-problema"],
-      ["Cómo funciona", "dato", "Se suman con un toque y guardan la tarjeta", "El cliente toca el cartel, acepta sumarse al club y guarda la tarjeta en Google Wallet. No hay app que instalar y no se pierde como la de cartón.", "loy-alta"],
+      ["Cómo funciona", "dato", "Se suman con un toque y guardan la tarjeta", "El cliente toca el cartel, acepta sumarse al club y guarda la tarjeta en Google Wallet, sin instalar ninguna app y sin el riesgo de perderla como la de cartón.", "loy-alta"],
       ["Cómo funciona", "dato", "Junta sellos y canjea en el mostrador", "Cada visita suma un sello. Cuando llega al beneficio, muestra un QR que sirve una sola vez: no se puede canjear dos veces con una captura.", "loy-canje"],
       ["Qué ganás", "bien", "Sabés quién vuelve y qué funciona", "Ves cuántos clientes tiene el club, cuántos vuelven y cada cuánto, y podés probar qué beneficio trae más visitas.", "loy-gana"],
     ],

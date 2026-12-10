@@ -32,8 +32,8 @@ function escribir(ruta, html) {
 
 const ext = (href, texto, clase = "btn") => `<a class="${clase}" href="${href}" target="_blank" rel="noopener">${texto}</a>`;
 
-function tarjetaGuia(g) {
-  return `<a class="guia-card" href="/guias/${g.slug}"><span class="tema">${esc(g.tema)}</span><h3>${esc(g.h1)}</h3><p>${esc(g.descripcion)}</p></a>`;
+function tarjetaGuia(g, nivel = 3) {
+  return `<a class="guia-card" href="/guias/${g.slug}"><span class="tema">${esc(g.tema)}</span><h${nivel}>${esc(g.h1)}</h${nivel}><p>${esc(g.descripcion)}</p></a>`;
 }
 
 function encabezado(eyebrow, h2, texto = "", foto = "") {
@@ -322,13 +322,26 @@ ${tienda()}
 
 // ---------------------------------------------------------------- verticales
 
+/** El celular con la tarjeta del club sumando sellos (2, 4, 6 y 8), solo con CSS. */
+function celularCiclo() {
+  const imgs = ["2", "4", "6", "8"]
+    .map(
+      (n, i) =>
+        `<img data-impeccable-ignore="buried-raster" src="/landing/assets/img/home/tarjeta-${n}.webp" alt="${i === 3 ? "Tarjeta de sellos completa: el premio está listo" : "Tarjeta de sellos del club en el celular"}" width="540" height="1038" decoding="async" style="--i:${i}">`,
+    )
+    .join("");
+  return `<div class="h-cel h-cicla"><div class="h-cel-in">${imgs}</div></div>`;
+}
+
 function vertical(v) {
   const m = migas([["/", "Inicio"], [v.ruta, v.nombre]]);
   const cuerpo = `${m.html}
 ${(() => {
-  const fotoHero = v.fotoLocal ? foto("local", v.fotoLocal, "foto-local") : null;
+  const fotoHero = v.celular
+    ? `<div class="h-escena h-escena-int" aria-label="La tarjeta del club en un celular, sumando sellos">${celularCiclo()}<span class="h-ej">Datos de ejemplo</span></div>`
+    : v.fotoLocal ? foto("local", v.fotoLocal, "foto-local") : null;
   const textos = `<div class="eyebrow">${v.eyebrow}</div><h1>${v.h1}</h1><p class="lead">${v.lead}</p><div class="actions" style="margin-top:24px">${v.ctas.join("")}</div>`;
-  return fotoHero ? `<header class="pagina-hero wrap con-foto"><div>${textos}</div>${fotoHero}</header>` : `<header class="pagina-hero wrap">${textos}</header>`;
+  return fotoHero ? `<header class="pagina-hero wrap con-foto${v.celular ? " con-celular" : ""}"><div>${textos}</div>${fotoHero}</header>` : `<header class="pagina-hero wrap">${textos}</header>`;
 })()}
 ${v.fotoLocal && FOTOS.local ? "" : v.captura ? `<div class="wrap"><figure class="captura" style="margin:0"><img src="${v.captura.src}" alt="${esc(v.captura.alt)}" width="${v.captura.w}" height="${v.captura.h}" loading="lazy"></figure></div>` : ""}
 ${v.demo ? demoHtml(v.demo, encabezado) : ""}
@@ -351,6 +364,7 @@ ${v.extra ?? ""}
     descripcion: v.descripcion,
     cuerpo,
     scripts: v.demo ? SCRIPTS_DEMO : [],
+    cssExtra: v.celular ? ["home.css"] : [],
     ld: [
       m.ld,
       {
@@ -416,6 +430,7 @@ const VERTICALES = [
   },
   {
     ruta: "/loyalty",
+    celular: true,
     nombre: "Club de clientes",
     demo: "loyalty",
     nombreLd: "MetricsField: club de clientes",
@@ -517,7 +532,7 @@ function indiceGuias() {
   const m = migas([["/", "Inicio"], ["/guias", "Guías"]]);
   const cuerpo = `${m.html}
 <header class="pagina-hero wrap"><div class="eyebrow">Guías · actualizadas en 2026</div><h1>Todo lo que hay que saber para que te encuentren, te elijan y vuelvan.</h1><p class="lead">Reseñas de Google, posicionamiento en Maps, SEO local, GEO, fidelización, Google Wallet, clientes recurrentes, CRM y el ciclo de vida del cliente. Sin cifras inventadas y con las reglas de cada plataforma citadas.</p></header>
-<section style="padding-top:20px"><div class="wrap"><div class="guias-grid">${GUIAS.map(tarjetaGuia).join("")}</div></div></section>`;
+<section style="padding-top:20px"><div class="wrap"><div class="guias-grid">${GUIAS.map((g) => tarjetaGuia(g, 2)).join("")}</div></div></section>`;
   return pagina({
     ruta: "/guias",
     titulo: "Guías de reseñas, Google Maps y SEO local | MetricsField",
