@@ -55,7 +55,7 @@ export default function PanelTarjeta({
   linkClub: string;
   /** QR del link del club, como imagen PNG en data URL (null si no se pudo generar). */
   qrClub: string | null;
-  inicial: { color: string; icono: string; premio: string; sellosMeta: number; sellosBienvenida: number };
+  inicial: { color: string; icono: string; premio: string; sellosMeta: number; sellosBienvenida: number; intermedio: string; sellosIntermedio: number };
   puntosPorVisita: number;
   tieneLogo: boolean;
   logoSrc: string | null;

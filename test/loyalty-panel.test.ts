@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { costoBeneficioValido, nombreBeneficioValido } from "@/lib/loyalty-panel";
+import { costoBeneficioValido, nombreBeneficioValido, premioIntermedioValido } from "@/lib/loyalty-panel";
 
 // Lo que el dueño carga desde el portal mueve valor del comercio y la
 // credencial es el código del portal: los topes son la última defensa si ese
@@ -38,5 +38,25 @@ describe("constructor de tarjeta", () => {
     expect(tipoImagenReal(new TextEncoder().encode("<svg onload=alert(1)>"))).toBeNull();
     expect(tipoImagenReal(new TextEncoder().encode("<html>"))).toBeNull();
     expect(tipoImagenReal(new Uint8Array())).toBeNull();
+  });
+});
+
+describe("premio intermedio del constructor", () => {
+  it("vacío = sin intermedio (apaga el que hubiera)", () => {
+    expect(premioIntermedioValido("", "", 8)).toEqual({ ok: true, intermedio: null });
+    expect(premioIntermedioValido("   ", "5", 8)).toEqual({ ok: true, intermedio: null });
+    expect(premioIntermedioValido(undefined, undefined, 8)).toEqual({ ok: true, intermedio: null });
+  });
+
+  it("con nombre, los sellos tienen que llegar antes que el premio final", () => {
+    expect(premioIntermedioValido("20 % off", "5", 10)).toEqual({ ok: true, intermedio: { nombre: "20 % off", sellos: 5 } });
+    expect(premioIntermedioValido("20 % off", "1", 2)).toEqual({ ok: true, intermedio: { nombre: "20 % off", sellos: 1 } });
+    for (const malo of ["0", "10", "11", "", "2.5", "abc"]) expect(premioIntermedioValido("20 % off", malo, 10).ok).toBe(false);
+  });
+
+  it("el nombre se limpia y tiene largo razonable", () => {
+    expect(premioIntermedioValido("  Postre   gratis ", "3", 8)).toEqual({ ok: true, intermedio: { nombre: "Postre gratis", sellos: 3 } });
+    expect(premioIntermedioValido("x", "3", 8).ok).toBe(false);
+    expect(premioIntermedioValido("x".repeat(81), "3", 8).ok).toBe(false);
   });
 });

@@ -28,7 +28,7 @@ function Fila({ b, codigo, comercioId, alTerminar }: { b: BeneficioLoyalty; codi
           aria-label="Costo en puntos"
           className={`${campo} w-24`}
         />
-        <span className="text-xs text-slate-500">puntos</span>
+        <span className="text-xs text-slate-500">{b.intermedio ? "puntos · intermedio, no descuenta" : "puntos"}</span>
       </div>
       <div className="flex gap-2">
         {cambio && (

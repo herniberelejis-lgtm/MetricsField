@@ -628,7 +628,23 @@ todo esto queda apagado y el portal avisa al guardar.
 Reglas puras y sus tests: `lib/loyalty-automaticos.ts`, `test/loyalty-automaticos.test.ts`. Permisos (empleado y
 otro local no cambian ajustes ni ven el cartel): casos nuevos al final de `scripts/prueba-permisos.mjs`.
 
-**Pendiente de una decisión — premios intermedios** ("a los 5 sellos 20 % off, a los 10 un servicio
-gratis"): con el libro de puntos de hoy, canjear el premio chico descuenta sus sellos y el socio vuelve a
-empezar. Para que el intermedio NO descuente hay que tocar el canje, que es la parte que mueve valor: se
-decide antes de programarlo.
+## Premio intermedio (10/12/2026)
+
+"A los 5 sellos, 20 % off; a los 10, el servicio gratis." Lo arma la dueña o el dueño en el constructor de la
+tarjeta (portal → Tarjeta del club → "Premio intermedio", opcional). **Migración 028 (a mano en Neon):**
+`db/migrations/028_premio_intermedio.sql` agrega `beneficios.intermedio`. Sin ella el club anda igual y el
+constructor avisa al guardar un intermedio.
+
+- **No descuenta sellos.** La tarjeta sigue sumando hacia el premio final; el canje queda con costo 0.
+- **Una vez por vuelta de tarjeta:** vuelve a estar disponible recién después de que el socio canjea un premio
+  final (no deshecho). Lo controla `canjearPremioCaja` dentro de la transacción, con los mismos candados y topes
+  que cualquier premio (cuenta para el tope de 2 premios por socio por día).
+- **Solo con el QR**, desde "Canjear un premio" de la Caja: el código de 6 letras no sirve para un intermedio.
+- **Nunca es la meta:** `getBeneficios` trae los finales primero, así todo lo que toma `[0]` como premio de la
+  tarjeta (web, Apple, Google, Caja, avisos, campaña) sigue tomando el final.
+- Deshacerlo (la dueña, el mismo día) no devuelve sellos (no descontó) y lo deja disponible otra vez.
+- Tarjeta web: su casillero lleva el regalo y una línea dice a cuántos sellos está. Apple y Google muestran la
+  meta final como siempre.
+
+Pruebas: `test/loyalty-panel.test.ts` (la regla del constructor) y casos al final de `scripts/prueba-permisos.mjs`
+(no descuenta, no se repite en la vuelta, vuelve después del premio final, no llega sin los sellos).

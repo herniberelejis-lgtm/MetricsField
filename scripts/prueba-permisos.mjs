@@ -1313,6 +1313,54 @@ if (MODO === "produccion") {
   r = await verCartel("e2e-rn9x3c5v", "barberia-guemes");
   registrar("código de B", "abrir el cartel del local de A", "404", `HTTP ${r.status}`, r.status === 404);
 
+  // ---------- Premio intermedio (migración 028) ----------
+  // La dueña lo arma en el constructor; la Caja lo entrega SIN descontar sellos y una sola vez por vuelta
+  // de tarjeta: vuelve a estar disponible recién después de canjear el premio final.
+  await sql`DELETE FROM membresias WHERE id = 'mem-int-a'`;
+  await sql`DELETE FROM clientes_finales WHERE id = 'cf-int'`;
+  await accionArgs("accionGuardarTarjetaPortal", ["e2e-bg7k2m4p", "barberia-guemes", {
+    color: "#10131a", icono: "estrella", premio: "Café", sellosMeta: "8", sellosBienvenida: "0", intermedio: "20 off", sellosIntermedio: "9",
+  }], { cookie: cookieDuenaA });
+  const intermedioDe = async () => (await sql`SELECT id, costo_puntos FROM beneficios WHERE comercio_id = 'barberia-guemes' AND intermedio AND activo`)[0] ?? null;
+  registrar("dueña de A", "premio intermedio a más sellos que el premio final", "rechazado", `intermedio = ${JSON.stringify(await intermedioDe())}`, (await intermedioDe()) === null);
+  await accionArgs("accionGuardarTarjetaPortal", ["e2e-bg7k2m4p", "barberia-guemes", {
+    color: "#10131a", icono: "estrella", premio: "Café", sellosMeta: "8", sellosBienvenida: "0", intermedio: "20 off", sellosIntermedio: "3",
+  }], { cookie: cookieDuenaA });
+  const inter = await intermedioDe();
+  registrar("dueña de A", "armar un premio intermedio a los 3 sellos (control positivo)", "guardado", `intermedio = ${JSON.stringify(inter)}`, Number(inter?.costo_puntos) === 3);
+
+  if (inter) {
+    const finalA = (await sql`SELECT id FROM beneficios WHERE comercio_id = 'barberia-guemes' AND NOT intermedio AND activo ORDER BY costo_puntos LIMIT 1`)[0].id;
+    await sql`INSERT INTO clientes_finales (id, telefono, nombre) VALUES ('cf-int', '3510000099', 'Inter')`;
+    await sql`INSERT INTO membresias (id, cliente_final_id, comercio_id) VALUES ('mem-int-a', 'cf-int', 'barberia-guemes')`;
+    await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES ('mem-int-a', 5, 'ajuste_manual', 'prueba-int-1')`;
+    const entregar = (beneficioId) => accionArgs("accionEntregarPremioPortal", ["e2e-bg7k2m4p", "barberia-guemes", "mem-int-a", beneficioId, crypto.randomUUID()], { cookie: cookieEmpleadoA });
+    const canjesInter = async () => Number((await uno(sql`SELECT count(*)::int AS n FROM canjes WHERE membresia_id = 'mem-int-a' AND beneficio_id = ${inter.id} AND validado`)).n);
+
+    await entregar(inter.id);
+    registrar("empleado de A", "entregar el premio intermedio con 5 sellos", "se entrega sin descontar", `canjes = ${await canjesInter()}, saldo = ${await saldoDe("mem-int-a")}`,
+      (await canjesInter()) === 1 && (await saldoDe("mem-int-a")) === 5);
+    await entregar(inter.id);
+    registrar("empleado de A", "entregar el mismo intermedio otra vez en la misma vuelta", "rechazado", `canjes = ${await canjesInter()}`, (await canjesInter()) === 1);
+
+    await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES ('mem-int-a', 3, 'ajuste_manual', 'prueba-int-2')`;
+    await entregar(finalA);
+    registrar("empleado de A", "entregar el premio final con 8 sellos", "descuenta los 8", `saldo = ${await saldoDe("mem-int-a")}`, (await saldoDe("mem-int-a")) === 0);
+
+    // Lo de recién pasa a ayer (el orden entre canjes se mantiene) para no chocar con el tope de 2 premios por día.
+    await sql`UPDATE canjes SET validado_en = validado_en - interval '1 day' WHERE membresia_id = 'mem-int-a'`;
+    await entregar(inter.id);
+    registrar("empleado de A", "entregar el intermedio sin llegar a sus sellos (vuelta nueva, saldo 0)", "rechazado", `canjes = ${await canjesInter()}`, (await canjesInter()) === 1);
+    await sql`INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave) VALUES ('mem-int-a', 3, 'ajuste_manual', 'prueba-int-3')`;
+    await entregar(inter.id);
+    registrar("empleado de A", "entregar el intermedio en la vuelta nueva", "se entrega otra vez, sin descontar", `canjes = ${await canjesInter()}, saldo = ${await saldoDe("mem-int-a")}`,
+      (await canjesInter()) === 2 && (await saldoDe("mem-int-a")) === 3);
+
+    await sql`DELETE FROM membresias WHERE id = 'mem-int-a'`;
+    await sql`DELETE FROM clientes_finales WHERE id = 'cf-int'`;
+  }
+  await sql`DELETE FROM beneficios WHERE comercio_id = 'barberia-guemes' AND intermedio`;
+
   // El script corre dos veces sobre la misma base (preview y producción): se deja A como estaba antes de
   // este bloque, sin cuentas de Google, o las pruebas "solo con el código" de la segunda vuelta fallan.
   await sql`DELETE FROM portal_usuarios WHERE comercio_id = 'barberia-guemes'`;
