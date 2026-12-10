@@ -9,7 +9,8 @@ import SelloIcono, { RegaloIcono } from "./SelloIcono";
 // Los colores salen de la paleta del fondo (lib/loyalty-color.ts), la misma que
 // usa el pase de Apple: la tinta de los sellos y del texto es del tono del fondo,
 // los sellos que faltan son un hueco con borde punteado, y el último casillero
-// es siempre el regalo, para que se vea a dónde se llega.
+// es siempre el regalo, para que se vea a dónde se llega. Si el local tiene un premio intermedio, su casillero
+// también lleva el regalo, para que se vea la parada en el camino.
 
 export default function TarjetaSellos({
   nombreComercio,
@@ -20,6 +21,7 @@ export default function TarjetaSellos({
   sellos,
   saldo,
   nombreBeneficio,
+  hito = null,
 }: {
   nombreComercio: string;
   nombreCliente: string;
@@ -30,7 +32,10 @@ export default function TarjetaSellos({
   sellos: EstadoSellos;
   saldo: number;
   nombreBeneficio: string | null;
+  /** Premio intermedio: a cuántos sellos y cuál. No descuenta sellos (ver lib/db/loyalty.ts). */
+  hito?: { sellos: number; nombre: string } | null;
 }) {
+  const conHito = sellos.modo === "sellos" && hito !== null && hito.sellos >= 1 && hito.sellos < sellos.meta ? hito : null;
   // Al completar la tarjeta se pone verde sola, sea cual sea el color del local.
   const color = colorDeTarjeta(colorMarca, sellos.completa);
   const { tinta, suave, hueco, borde } = paletaTarjeta(color);
@@ -77,9 +82,10 @@ export default function TarjetaSellos({
             {Array.from({ length: sellos.meta }, (_, i) => {
               const lleno = i < sellos.conseguidos;
               const esPremio = i === sellos.meta - 1;
+              const esHito = conHito !== null && i === conHito.sellos - 1;
               const estilo = lleno
                 ? { background: tinta, color, boxShadow: `inset 0 0 0 3px ${color}55` }
-                : esPremio
+                : esPremio || esHito
                   ? { background: hueco, color: tinta, border: `1.5px solid ${tinta}` }
                   : { background: hueco, border: `1.5px dashed ${borde}` };
               return (
@@ -87,9 +93,11 @@ export default function TarjetaSellos({
                   key={i}
                   className="flex aspect-square items-center justify-center rounded-full text-[1.35rem]"
                   style={estilo}
-                  aria-label={esPremio ? (lleno ? "Premio conseguido" : "Premio") : lleno ? "Sello conseguido" : "Sello pendiente"}
+                  aria-label={
+                    esPremio ? (lleno ? "Premio conseguido" : "Premio") : esHito ? (lleno ? "Premio intermedio conseguido" : "Premio intermedio") : lleno ? "Sello conseguido" : "Sello pendiente"
+                  }
                 >
-                  {esPremio ? (
+                  {esPremio || (esHito && !lleno) ? (
                     <RegaloIcono />
                   ) : lleno ? (
                     <SelloIcono id={icono} />
@@ -107,6 +115,13 @@ export default function TarjetaSellos({
               ? `¡Completaste la tarjeta! Mostrá tu QR en la caja y canjeá ${nombreBeneficio ?? "tu premio"}.`
               : `${sellos.faltan === 1 ? "Te falta 1 sello" : `Te faltan ${sellos.faltan} sellos`}${nombreBeneficio ? ` para ${nombreBeneficio}` : ""}.`}
           </p>
+          {conHito && !sellos.completa && (
+            <p className="mt-1 text-xs" style={{ color: suave }}>
+              {sellos.conseguidos >= conHito.sellos
+                ? `Ya llegaste a ${conHito.nombre}: pedíselo al local con tu QR (no te descuenta sellos).`
+                : `A los ${conHito.sellos} sellos: ${conHito.nombre}, sin perder tus sellos.`}
+            </p>
+          )}
         </>
       ) : (
         <div className="mt-5">

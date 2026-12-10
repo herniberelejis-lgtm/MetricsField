@@ -42,7 +42,14 @@ function Fila({ p, pv, conFecha, acciones }: { p: PremioEntregado; pv: number; c
           {hora(p.entregadoEn)}
         </p>
         <p className="text-xs text-slate-500 tabular-nums">
-          {p.deshecho ? "Sellos devueltos" : `−${sellos} ${sellos === 1 ? "sello" : "sellos"}`}
+          {/* Un premio intermedio se entrega sin descontar: queda con costo 0. */}
+          {p.costoPuntos === 0
+            ? p.deshecho
+              ? "Vuelve a estar disponible"
+              : "Intermedio, sin descontar"
+            : p.deshecho
+              ? "Sellos devueltos"
+              : `−${sellos} ${sellos === 1 ? "sello" : "sellos"}`}
         </p>
         {reversible && acciones && <DeshacerPremio codigo={acciones.codigo} comercioId={acciones.comercioId} canjeId={p.id} cliente={p.cliente} />}
       </div>

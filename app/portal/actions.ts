@@ -68,9 +68,11 @@ import {
   contarRechazosCanje,
   deshacerCompraCaja,
   crearBeneficio,
+  guardarPremioIntermedio,
   crearMision,
   getMisiones,
   getMisionesPendientesPorSocio,
+  getIntermediosCobrados,
   setMisionActiva,
   getBeneficio,
   getBeneficios,
@@ -105,6 +107,7 @@ import {
   MAX_BENEFICIOS,
   costoBeneficioValido,
   nombreBeneficioValido,
+  premioIntermedioValido,
 } from "@/lib/loyalty-panel";
 
 // Server actions públicas del portal: no hay sesión de admin, el código de
@@ -595,7 +598,7 @@ export type ResultadoTarjeta =
 export async function accionGuardarTarjetaPortal(
   codigo: string,
   comercioId: string,
-  datos: { color: string; icono: string; premio: string; sellosMeta: string; sellosBienvenida: string },
+  datos: { color: string; icono: string; premio: string; sellosMeta: string; sellosBienvenida: string; intermedio?: string; sellosIntermedio?: string },
 ): Promise<ResultadoTarjeta> {
   try {
     const comercio = await autorizarClub(codigo, comercioId, "portal-tarjeta");
@@ -611,6 +614,9 @@ export async function accionGuardarTarjetaPortal(
     if (!meta) return { ok: false, error: "La meta tiene que ser de 2 a 12 sellos." };
     const bienvenida = sellosBienvenidaValida(datos?.sellosBienvenida, meta);
     if (bienvenida === null) return { ok: false, error: `Los sellos de bienvenida van de 0 a ${meta - 1}: la tarjeta no puede nacer completa.` };
+    // Premio intermedio opcional: se valida antes de escribir nada, así un error no deja la tarjeta a medias.
+    const intermedio = premioIntermedioValido(datos?.intermedio, datos?.sellosIntermedio, meta);
+    if (!intermedio.ok) return { ok: false, error: intermedio.error };
 
     await guardarProgramaLoyalty(comercio.id, {
       puntosBienvenida: bienvenida,
@@ -620,9 +626,15 @@ export async function accionGuardarTarjetaPortal(
       iconoSello: icono,
     });
     const activos = await getBeneficios(comercio.id, true);
-    const principal = activos[0];
+    // El premio final (la meta). Nunca el intermedio, aunque fuera el único activo.
+    const principal = activos.find((b) => !b.intermedio);
     if (principal) await actualizarBeneficio(comercio.id, principal.id, premio, meta);
     else await crearBeneficio(comercio.id, premio, meta);
+    // Con 1 sello = 1 punto, los sellos del intermedio son su costo (lo que hay que alcanzar, no lo que descuenta).
+    await guardarPremioIntermedio(
+      comercio.id,
+      intermedio.intermedio ? { nombre: intermedio.intermedio.nombre, costoPuntos: intermedio.intermedio.sellos } : null,
+    );
 
     let google: "ok" | "error" | "omitido" = "omitido";
     if (walletGoogleConfigurado()) {
@@ -699,7 +711,7 @@ const RECHAZOS_BLOQUEO_HORA = Math.max(RECHAZOS_ALERTA_HORA * 4, 20);
  * puntos según la tarjeta; `pedido` es lo que conviene pedirle al socio que muestre. */
 export type MisionPendienteVista = { id: string; etiqueta: string; puntos: number; valor: string; pedido: string };
 /** Un premio que el socio ya puede cobrar: el cajero lo entrega con el QR, sin pedirle ningún código. */
-export type PremioCajaVista = { id: string; nombre: string; costoPuntos: number; sellos: number };
+export type PremioCajaVista = { id: string; nombre: string; costoPuntos: number; sellos: number; intermedio: boolean };
 /** Lo que el cajero tiene que saber antes de entregar: si es el primero, si ya canjeó otros, si hay algo raro. */
 export type CanjesSocioVista = { total: number; avisos: AvisoCanje[]; pideConfirmacionExtra: boolean };
 export type SocioCajaVista = {
@@ -736,6 +748,12 @@ async function vistaDeSocios(comercioId: string, encontrados: SocioCajaDb[]): Pr
   ]);
   const ahora = Date.now();
   const enSellos = calcularSellos({ saldo: 0, puntosPorVisita: pv, costoMasBarato: beneficios[0]?.costoPuntos ?? null }).modo === "sellos";
+  // Los intermedios que cada socio ya cobró en esta vuelta de tarjeta no se le vuelven a ofrecer (el servidor
+  // igual lo vuelve a controlar al entregar). Solo se consulta si el local tiene alguno.
+  const hayIntermedios = beneficios.some((b) => b.intermedio);
+  const cobrados = new Map<string, Set<string>>(
+    hayIntermedios ? await Promise.all(ids.map(async (id) => [id, await getIntermediosCobrados(id)] as const)) : [],
+  );
   return {
     meta,
     socios: encontrados.map((s) => {
@@ -749,8 +767,8 @@ async function vistaDeSocios(comercioId: string, encontrados: SocioCajaDb[]): Pr
         sellos: meta > 0 ? Math.min(meta, Math.floor(Math.max(0, s.saldo) / pv)) : 0,
         misiones: (pendientes.get(s.membresiaId) ?? []).map((m) => ({ id: m.id, etiqueta: etiquetaMision(m), puntos: m.puntos, valor: valorDeMision(m.puntos, pv, enSellos), pedido: pedidoDelCajero(m.tipo) })),
         premios: beneficios
-          .filter((b) => b.costoPuntos <= s.saldo)
-          .map((b) => ({ id: b.id, nombre: b.nombre, costoPuntos: b.costoPuntos, sellos: Math.ceil(b.costoPuntos / pv) })),
+          .filter((b) => b.costoPuntos <= s.saldo && !(b.intermedio && cobrados.get(s.membresiaId)?.has(b.id)))
+          .map((b) => ({ id: b.id, nombre: b.nombre, costoPuntos: b.costoPuntos, sellos: Math.ceil(b.costoPuntos / pv), intermedio: b.intermedio })),
         canjes: { total: resumen?.total ?? 0, avisos: evaluacion.avisos, pideConfirmacionExtra: evaluacion.pideConfirmacionExtra },
       };
     }),

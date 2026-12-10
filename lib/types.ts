@@ -299,6 +299,9 @@ export interface BeneficioLoyalty {
   nombre: string;
   costoPuntos: number;
   activo: boolean;
+  /** Premio intermedio (migración 028): se entrega al llegar a `costoPuntos` SIN descontar sellos, una sola
+   * vez por vuelta de tarjeta (hasta el próximo canje de un premio final). Nunca es la meta de la tarjeta. */
+  intermedio: boolean;
 }
 
 /** Solo las misiones que hoy se pueden ofrecer sin OAuth de terceros (ver

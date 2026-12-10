@@ -396,7 +396,8 @@ CREATE TABLE IF NOT EXISTS beneficios (
   nombre        TEXT NOT NULL,
   costo_puntos  INTEGER NOT NULL,
   activo        BOOLEAN NOT NULL DEFAULT TRUE,
-  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now()
+  creado_en     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  intermedio    BOOLEAN NOT NULL DEFAULT FALSE   -- migración 028: no descuenta sellos, una vez por vuelta
 );
 CREATE INDEX IF NOT EXISTS idx_beneficios_comercio ON beneficios(comercio_id);
 CREATE INDEX IF NOT EXISTS idx_beneficios_comercio_costo ON beneficios(comercio_id, costo_puntos);
