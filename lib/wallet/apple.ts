@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import forge from "node-forge";
 import JSZip from "jszip";
 import { ubicacionValida } from "@/lib/wallet/vista-tarjeta";
+import { paletaTarjeta } from "@/lib/loyalty-color";
 
 // Generación de pases de Apple Wallet (.pkpass). Con `urlServicio` y
 // `tokenAutenticacion` el pase se actualiza solo (servicio web + aviso por
@@ -91,13 +92,9 @@ function rgbDe(hex?: string): string {
   return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
-/** Letra clara u oscura según la luminosidad del fondo. */
-function letraSobre(hex?: string): string {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex ?? "");
-  if (!m) return "rgb(255, 255, 255)";
-  const n = parseInt(m[1], 16);
-  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
-  return lum > 0.6 ? "rgb(17, 24, 39)" : "rgb(255, 255, 255)";
+function rgbDeHex(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
 }
 
 export function construirPassJson(datos: DatosPaseApple): Record<string, unknown> {
@@ -154,9 +151,11 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
     serialNumber: datos.serialNumber,
     organizationName: datos.nombreComercio,
     ...(datos.sinTextoLogo ? {} : { logoText: datos.nombreComercio }),
+    // Los colores del texto salen de la misma paleta que la tira y la tarjeta web (tinta del tono del fondo):
+    // antes el encabezado usaba otra fórmula y en colores intermedios no coincidía con el resto del pase.
     backgroundColor: rgbDe(datos.colorMarca),
-    foregroundColor: letraSobre(datos.colorMarca),
-    labelColor: letraSobre(datos.colorMarca),
+    foregroundColor: rgbDeHex(paletaTarjeta(datos.colorMarca).tinta),
+    labelColor: rgbDeHex(paletaTarjeta(datos.colorMarca).suave),
     description: `Tarjeta de fidelidad — ${datos.nombreComercio}`,
     ...(datos.codigoSocio
       ? {

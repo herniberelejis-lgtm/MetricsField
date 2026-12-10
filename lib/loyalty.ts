@@ -105,7 +105,7 @@ export async function sincronizarClaseGoogle(comercio: ComercioLoyalty, colorMar
   const classId = await crearClase({
     id: comercio.id,
     nombre: comercio.nombre,
-    logoUrl: urlLogoTarjeta(comercio.id, comercio.tieneLogo),
+    logoUrl: urlLogoTarjeta(comercio.id),
     colorHex: colorMarca,
   });
   await setGoogleClassId(comercio.id, classId);

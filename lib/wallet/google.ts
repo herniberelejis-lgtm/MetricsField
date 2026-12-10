@@ -137,13 +137,12 @@ function esProduccion(): boolean {
   return process.env.VERCEL_ENV === "production";
 }
 
-/** Logo de la tarjeta: el del comercio si subió uno (servido en 660×660 por
- * /api/loyalty/logo/<id>), si no el de MetricsField. */
-export function urlLogoTarjeta(comercioId: string, tieneLogoPropio: boolean): string {
+/** Logo de la tarjeta: lo sirve /api/loyalty/logo/<id> en 660×660. Con logo propio es el del
+ * comercio; sin logo es la inicial del local en un círculo, como en Apple Wallet (antes caía al
+ * logo de MetricsField y la tarjeta parecía de otro local). */
+export function urlLogoTarjeta(comercioId: string): string {
   if (!esProduccion()) return LOGO_RESPALDO;
-  return tieneLogoPropio
-    ? `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`
-    : `${BASE_PRODUCCION}/wallet/logo-metricsfield.png`;
+  return `${BASE_PRODUCCION}/api/loyalty/logo/${encodeURIComponent(comercioId)}`;
 }
 
 const COLOR_CLASE_POR_DEFECTO = "#10131a";

@@ -25,6 +25,10 @@ export const ICONOS_SELLO = [
   { id: "diamante", nombre: "Diamante", trazo: "M6 4h12l3 5-9 11L3 9zM3 9h18" },
 ] as const;
 
+/** El regalo que ocupa el último casillero de la tarjeta: es el premio al que se llega. No se puede elegir
+ * (todos los locales lo comparten): en una grilla de 24 x 24, para pintar con `stroke`. */
+export const TRAZO_PREMIO = "M5 11.5V20h14v-8.5M4 7.5h16v4H4zM12 7.5V20M12 7.5C10.4 4 7 4.2 8 6.3c.6 1.2 4 1.2 4 1.2zM12 7.5c1.6-3.5 5-3.3 4-1.2-.6 1.2-4 1.2-4 1.2z";
+
 export type IconoSelloId = (typeof ICONOS_SELLO)[number]["id"];
 export const ICONO_SELLO_DEFAULT: IconoSelloId = "estrella";
 

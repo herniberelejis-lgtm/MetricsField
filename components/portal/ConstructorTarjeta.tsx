@@ -8,12 +8,13 @@ import SelloIcono from "@/components/loyalty/SelloIcono";
 import { ICONOS_SELLO, colorMarcaValido, type EstadoSellos } from "@/lib/loyalty-sellos";
 import { MAX_SELLOS_META, MIN_SELLOS_META } from "@/lib/loyalty-panel";
 import { Card, btnPortal, btnPortalSec } from "@/components/ui";
+import { PRESETS_COLOR } from "@/lib/loyalty-color";
 
 // El dueño arma su tarjeta: cómo se ve (logo, color, sello) y qué regala (premio,
 // meta, sellos de bienvenida). A la derecha, la tarjeta tal como la ve su cliente,
 // que cambia mientras escribe. Nada se guarda hasta tocar "Guardar".
 
-const COLORES = ["#1F4E80", "#10131a", "#3b2f2a", "#8c2b2b", "#1f5f46", "#5b3f8c", "#b4691f", "#f2d98a"];
+const COLORES = PRESETS_COLOR;
 
 const campo =
   "w-full rounded-xl border border-[#D6D9DE] bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-[#4F7AA8] focus:ring-2 focus:ring-[#A9C5E6]";
@@ -136,13 +137,14 @@ export default function ConstructorTarjeta({
           <div className="mb-5 flex flex-wrap items-center gap-2">
             {COLORES.map((c) => (
               <button
-                key={c}
+                key={c.id}
                 type="button"
-                onClick={() => setColor(c)}
-                aria-label={`Color ${c}`}
-                aria-pressed={c === color}
+                onClick={() => setColor(c.hex)}
+                aria-label={`Color ${c.nombre}`}
+                title={c.nombre}
+                aria-pressed={c.hex.toLowerCase() === (color ?? "").toLowerCase()}
                 className="h-9 w-9 rounded-full border border-white"
-                style={{ background: c, boxShadow: c === color ? "0 0 0 2px #1F4E80" : "0 0 0 1px #D6D9DE" }}
+                style={{ background: c.hex, boxShadow: c.hex.toLowerCase() === (color ?? "").toLowerCase() ? "0 0 0 2px #1F4E80" : "0 0 0 1px #D6D9DE" }}
               />
             ))}
             <label className="ml-1 flex items-center gap-2 text-xs text-slate-700">
