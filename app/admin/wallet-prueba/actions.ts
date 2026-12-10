@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import QRCode from "qrcode";
 import { emailAdminActual, requireAdmin } from "@/lib/auth";
 import { registrarAuditoria } from "@/lib/db";
-import { actualizarTarjeta, crearClase, crearOActualizarObjeto, generarLinkGuardar, tarjetaGoogleRicaActiva } from "@/lib/wallet/google";
+import { actualizarTarjeta, cambiarClaseObjeto, crearClase, crearOActualizarObjeto, generarLinkGuardar, tarjetaGoogleRicaActiva } from "@/lib/wallet/google";
 import { calcularSellos } from "@/lib/loyalty-sellos";
 import { camposTarjetaGoogle, fraseDelPase } from "@/lib/wallet/vista-tarjeta";
 
@@ -18,7 +18,7 @@ import { camposTarjetaGoogle, fraseDelPase } from "@/lib/wallet/vista-tarjeta";
 export type PruebaTarjetaRica = { ok: true } | { ok: false; error: string } | null;
 
 export type ResultadoPaseDemo =
-  | { ok: true; link: string; qr: string; tarjetaRica: PruebaTarjetaRica }
+  | { ok: true; link: string; qr: string; tarjetaRica: PruebaTarjetaRica; premioVerde: { ok: true } | { ok: false; error: string } }
   | { ok: false; error: string; pista: string | null }
   | null;
 
@@ -71,11 +71,23 @@ export async function accionPaseDemoWallet(): Promise<ResultadoPaseDemo> {
         tarjetaRica = { ok: false, error: e instanceof Error ? e.message : String(e) };
       }
     }
+    // La tarjeta verde de premio listo: se crea la clase gemela y la tarjeta de prueba se pasa a ella, el
+    // mismo camino que sigue la de un socio que completa (lib/loyalty.ts, colorDePremioEnGoogle). Por eso
+    // la tarjeta de prueba se guarda verde.
+    let premioVerde: { ok: true } | { ok: false; error: string };
+    try {
+      const clasePremio = await crearClase({ ...COMERCIO_PRUEBA, premioListo: true });
+      await cambiarClaseObjeto(objectId, clasePremio);
+      datos.classId = clasePremio;
+      premioVerde = { ok: true };
+    } catch (e) {
+      premioVerde = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
     const link = generarLinkGuardar({ ...datos, objectId });
     // El JWT entra entero en el QR: pesa ~1 KB, por eso corrección baja.
     const qr = await QRCode.toDataURL(link, { errorCorrectionLevel: "L", margin: 2, width: 360 });
     await registrarAuditoria(await emailAdminActual(), "prueba_wallet", objectId);
-    return { ok: true, link, qr, tarjetaRica };
+    return { ok: true, link, qr, tarjetaRica, premioVerde };
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
     console.error("accionPaseDemoWallet:", error);

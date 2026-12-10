@@ -545,3 +545,13 @@ CREATE TABLE IF NOT EXISTS avisos_envios (
   PRIMARY KEY (aviso_id, membresia_id)
 );
 CREATE INDEX IF NOT EXISTS idx_avisos_envios_membresia ON avisos_envios(membresia_id, creado_en DESC);
+
+-- ---------- Ajustes del club (migración 027) ----------
+CREATE TABLE IF NOT EXISTS club_ajustes (
+  comercio_id      TEXT PRIMARY KEY REFERENCES comercios(id) ON DELETE CASCADE,
+  aviso_sello      BOOLEAN NOT NULL DEFAULT FALSE,
+  aviso_extranamos BOOLEAN NOT NULL DEFAULT FALSE,
+  campania_codigo  TEXT CHECK (campania_codigo IS NULL OR campania_codigo ~ '^[a-z0-9-]{2,30}$'),
+  campania_sellos  INTEGER NOT NULL DEFAULT 0 CHECK (campania_sellos BETWEEN 0 AND 11),
+  actualizado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
+);

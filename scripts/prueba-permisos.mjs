@@ -1277,6 +1277,48 @@ if (MODO === "produccion") {
   registrar("anónimo", "Apple: el log acepta basura sin romperse", "200", `HTTP ${r.status}`, r.status === 200);
 }
 
+// ---------- Ajustes del club: avisos automáticos, campaña y cartel (migración 027) ----------
+// Solo la dueña de A cambia los ajustes de A; ni su empleado ni otro código. El cartel para imprimir
+// se ve solo con las credenciales de dueña del local. Va al final porque deja el programa de A en
+// 1 sello por visita y sin bienvenida (para que entre una campaña).
+{
+  // Más arriba se borran las cuentas del portal de A (servicios por comercio): se vuelven a cargar, y queda
+  // un solo premio activo de 8 sellos, así la meta es conocida.
+  await sql`INSERT INTO portal_usuarios (comercio_id, email, rol) VALUES ('barberia-guemes', ${DUENA_A}, 'dueno'), ('barberia-guemes', ${EMPLEADO_A}, 'empleado')
+            ON CONFLICT DO NOTHING`;
+  await sql`UPDATE programas_loyalty SET puntos_bienvenida = 0, puntos_por_visita = 1, activo = true WHERE comercio_id = 'barberia-guemes'`;
+  await sql`UPDATE beneficios SET activo = (id = 'ben-barberia-guemes') WHERE comercio_id = 'barberia-guemes'`;
+  await sql`UPDATE beneficios SET costo_puntos = 8 WHERE id = 'ben-barberia-guemes'`;
+  await sql`DELETE FROM club_ajustes WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+  const ajustesA = async () => (await sql`SELECT aviso_sello, campania_codigo, campania_sellos FROM club_ajustes WHERE comercio_id = 'barberia-guemes'`)[0] ?? null;
+
+  await accionArgs("accionGuardarAvisosAutoPortal", ["e2e-bg7k2m4p", "barberia-guemes", { avisoSello: true, avisoExtranamos: false }], { cookie: cookieEmpleadoA });
+  registrar("empleado de A", "prender los avisos automáticos (es de la dueña)", "denegado", `fila = ${JSON.stringify(await ajustesA())}`, (await ajustesA()) === null);
+
+  await accionArgs("accionGuardarCampaniaPortal", ["e2e-rn9x3c5v", "barberia-guemes", { codigo: "intrusa", sellos: "2", activa: true }]);
+  registrar("código de B", "crear una campaña en el local de A", "denegado", `fila = ${JSON.stringify(await ajustesA())}`, (await ajustesA()) === null);
+
+  await accionArgs("accionGuardarCampaniaPortal", ["e2e-bg7k2m4p", "barberia-guemes", { codigo: "instagram", sellos: "8", activa: true }], { cookie: cookieDuenaA });
+  registrar("dueña de A", "una campaña que haría nacer la tarjeta completa", "rechazada", `fila = ${JSON.stringify(await ajustesA())}`, (await ajustesA()) === null);
+
+  await accionArgs("accionGuardarCampaniaPortal", ["e2e-bg7k2m4p", "barberia-guemes", { codigo: "instagram", sellos: "2", activa: true }], { cookie: cookieDuenaA });
+  const conCampania = await ajustesA();
+  registrar("dueña de A", "crear la campaña de su local (control positivo)", "guardada", `fila = ${JSON.stringify(conCampania)}`, conCampania?.campania_codigo === "instagram" && Number(conCampania?.campania_sellos) === 2);
+
+  const verCartel = (codigo, comercioId, cookie) => fetch(`${BASE}/portal/${codigo}/cartel/${comercioId}`, { headers: { "x-real-ip": ipNueva(), ...(cookie ? { cookie } : {}) } });
+  r = await verCartel("e2e-bg7k2m4p", "barberia-guemes", cookieDuenaA);
+  registrar("dueña de A", "abrir el cartel para imprimir de su local (control positivo)", "200", `HTTP ${r.status}`, r.status === 200);
+  r = await verCartel("e2e-bg7k2m4p", "barberia-guemes", cookieEmpleadoA);
+  registrar("empleado de A", "abrir el cartel para imprimir (es de la dueña)", "404", `HTTP ${r.status}`, r.status === 404);
+  r = await verCartel("e2e-rn9x3c5v", "barberia-guemes");
+  registrar("código de B", "abrir el cartel del local de A", "404", `HTTP ${r.status}`, r.status === 404);
+
+  // El script corre dos veces sobre la misma base (preview y producción): se deja A como estaba antes de
+  // este bloque, sin cuentas de Google, o las pruebas "solo con el código" de la segunda vuelta fallan.
+  await sql`DELETE FROM portal_usuarios WHERE comercio_id = 'barberia-guemes'`;
+  await sql`DELETE FROM club_ajustes WHERE comercio_id IN ('barberia-guemes', 'resto-nueva-cordoba')`;
+}
+
 // ---------- Reporte ----------
 await sql.end();
 const fallas = resultados.filter((x) => !x.ok);

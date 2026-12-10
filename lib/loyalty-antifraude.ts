@@ -31,6 +31,8 @@ export type TipoEventoLoyalty =
   | "cooldown_bloqueado"
   | "aviso_enviado"
   | "aviso_rechazado"
+  | "aviso_sello"
+  | "ajustes_club"
   | "promos_desactivadas"
   | "baja";
 

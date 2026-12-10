@@ -39,13 +39,15 @@ pedido rechazado. Eso se ve en la propia consola o con el soporte de Google Wall
 
 ## Antes de enviar el pedido: hay que arreglar o revisar esto
 
-1. **El botón "Guardar en Google Wallet" es de armado propio y la guía de marca de Google lo prohíbe.**
-   Dice que hay que usar el botón oficial "Add to Google Wallet" sin alterarlo (ni la tipografía, ni el
-   color, ni el radio, ni el relleno), con una altura mínima de 48 dp, y que si hay otros botones en la
-   página este tiene que ser igual o más grande. Hoy `app/(loyalty)/l/[codigo]/page.tsx` muestra un botón
-   negro propio. **Qué hace falta:** bajar el botón oficial (versión en español) del sitio de marca de Google
-   y ponerlo en `public/wallet/`. Después se cambia el `<a>` por la imagen oficial. Es chico, pero conviene
-   hacerlo **antes** de mandar las capturas, porque las capturas van a mostrar ese botón.
+1. **Botón oficial: hecho (10/12/2026).** La tarjeta del cliente usa el botón oficial "Agregar a Google
+   Wallet" en español de Latinoamérica, sin modificar: `public/wallet/agregar-a-google-wallet.svg`
+   (`es419_add_to_google_wallet_add-wallet-badge.svg` del paquete oficial
+   <https://developers.google.com/static/wallet/download-assets/add-to-wallet-svg.zip>), a 56 px de alto
+   (mínimo 48) y con 8 px de aire alrededor. No lo reemplaces por un botón propio ni le cambies color o forma.
+   **Logo que no se actualizaba: arreglado (10/12/2026).** Google guarda la imagen del logo y no la
+   vuelve a bajar si la URL es la misma: un logo o un color nuevo no llegaban a las tarjetas. Ahora cada
+   actualización de la clase manda la URL con una versión (`?v=`), y subir o quitar el logo (desde el
+   portal o desde el panel) actualiza la clase.
 2. **El logo se recorta en círculo.** Google dice que el logo debe quedar con un margen del 15 % para que
    no se corte, y que el mínimo recomendado para una de las páginas es 660×660 px. Los logos que suben los
    comercios son libres: revisar que el del comercio de prueba se vea bien dentro de un círculo.

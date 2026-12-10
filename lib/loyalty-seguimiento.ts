@@ -108,3 +108,32 @@ export function haceCuanto(diasSinVenir: number | null): string {
   if (diasSinVenir === 1) return "ayer";
   return `hace ${diasSinVenir} días`;
 }
+
+/** Los mejores clientes por cantidad de visitas (desempata la visita más reciente). Solo quien vino al menos
+ * una vez. Sin teléfono: es para que el dueño los reconozca, no para contactarlos (eso está en los segmentos). */
+export function topClientes(socios: SocioSeguimiento[], n = 10): { membresiaId: string; nombre: string; visitas: number; ultimaVisita: string | null }[] {
+  const t = (iso: string | null) => (iso ? new Date(iso).getTime() || 0 : 0);
+  return socios
+    .filter((s) => s.visitas > 0)
+    .sort((a, b) => b.visitas - a.visitas || t(b.ultimaVisita) - t(a.ultimaVisita) || a.nombre.localeCompare(b.nombre))
+    .slice(0, n)
+    .map((s) => ({ membresiaId: s.membresiaId, nombre: s.nombre, visitas: s.visitas, ultimaVisita: s.ultimaVisita }));
+}
+
+/** Quiénes vinieron en los últimos 30 días: socios nuevos (se sumaron en esos 30 días) contra recurrentes
+ * (ya eran socios antes y volvieron). Es lo que muestra si el club trae gente nueva o hace volver a la de siempre. */
+export function nuevosVsRecurrentes(socios: SocioSeguimiento[], ahora = Date.now()): { nuevos: number; recurrentes: number } {
+  const desde = ahora - 30 * DIA_MS;
+  let nuevos = 0;
+  let recurrentes = 0;
+  for (const s of socios) {
+    const alta = new Date(s.alta).getTime();
+    if (Number.isFinite(alta) && alta >= desde) {
+      nuevos++;
+      continue;
+    }
+    const ultima = s.ultimaVisita ? new Date(s.ultimaVisita).getTime() : NaN;
+    if (s.visitas > 0 && Number.isFinite(ultima) && ultima >= desde) recurrentes++;
+  }
+  return { nuevos, recurrentes };
+}

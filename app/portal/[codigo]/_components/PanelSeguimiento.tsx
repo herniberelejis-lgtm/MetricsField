@@ -2,7 +2,7 @@ import { Card } from "@/components/ui";
 import TiraMetricas from "@/components/portal/TiraMetricas";
 import SegmentosClub from "@/components/portal/SegmentosClub";
 import type { MetricasLoyalty } from "@/lib/db/loyalty";
-import { anchos, cubosFrecuencia, porcentaje, type Segmento } from "@/lib/loyalty-seguimiento";
+import { anchos, cubosFrecuencia, haceCuanto, nuevosVsRecurrentes, porcentaje, topClientes, type Segmento, type SocioSeguimiento } from "@/lib/loyalty-seguimiento";
 
 // Seguimiento del club: cómo viene el programa y a quiénes hablarles. Solo lectura.
 
@@ -35,6 +35,7 @@ export default function PanelSeguimiento({
   segmentos,
   meta,
   conCartel,
+  socios,
 }: {
   metricas: MetricasLoyalty;
   toques30d: number;
@@ -45,7 +46,11 @@ export default function PanelSeguimiento({
   segmentos: Segmento[];
   meta: number;
   conCartel: boolean;
+  socios: SocioSeguimiento[];
 }) {
+  const top = topClientes(socios);
+  const mezcla = nuevosVsRecurrentes(socios);
+  const ahora = Date.now();
   const retorno = porcentaje(metricas.retorno30d.volvieron, metricas.retorno30d.base);
   const cubos = cubosFrecuencia(frecuencia);
   const maxDia = Math.max(0, ...visitasPorDia);
@@ -127,6 +132,48 @@ export default function PanelSeguimiento({
           </div>
           <p className="mt-4 rounded-xl bg-[#F4F7FB] px-4 py-3 text-xs text-slate-700">
             {mejorDia ? `Tu día más fuerte es el ${mejorDia}.` : "Cuando haya visitas, acá ves qué días vienen más."}
+          </p>
+        </Card>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Card variant="glass">
+          <h3 className="text-sm font-semibold text-slate-900">Tus 10 mejores clientes</h3>
+          <p className="mb-4 mt-0.5 text-xs text-slate-600">Los que más veces vinieron desde que se sumaron. Reconocelos cuando vengan.</p>
+          {top.length === 0 ? (
+            <p className="rounded-xl bg-[#F4F7FB] px-4 py-3 text-sm text-slate-700">Todavía nadie sumó una visita.</p>
+          ) : (
+            <ol className="divide-y divide-[#EEF0F3]">
+              {top.map((s, i) => (
+                <li key={s.membresiaId} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0 truncate text-slate-800">
+                    <span className="mr-2 inline-block w-5 text-right tabular-nums text-slate-500">{i + 1}</span>
+                    {s.nombre}
+                  </span>
+                  <span className="shrink-0 text-right text-xs text-slate-600">
+                    <b className="font-semibold tabular-nums text-slate-900">{s.visitas}</b> {s.visitas === 1 ? "visita" : "visitas"} · {haceCuanto(s.ultimaVisita ? Math.floor((ahora - new Date(s.ultimaVisita).getTime()) / 86_400_000) : null)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Card>
+
+        <Card variant="glass">
+          <h3 className="text-sm font-semibold text-slate-900">Nuevos y recurrentes</h3>
+          <p className="mb-4 mt-0.5 text-xs text-slate-600">Últimos 30 días: socios que se sumaron contra socios de antes que volvieron.</p>
+          <Barras
+            filas={[
+              { etiqueta: "Nuevos", valor: mezcla.nuevos },
+              { etiqueta: "Volvieron (de antes)", valor: mezcla.recurrentes },
+            ]}
+          />
+          <p className="mt-4 rounded-xl bg-[#F4F7FB] px-4 py-3 text-xs text-slate-700">
+            {mezcla.nuevos + mezcla.recurrentes === 0
+              ? "Cuando haya movimiento, acá ves si el club te trae gente nueva o hace volver a la de siempre."
+              : mezcla.recurrentes >= mezcla.nuevos
+                ? "Tu club está haciendo volver a tus clientes: es la señal que buscás."
+                : "Tu club está sumando gente nueva. El próximo paso es que vuelvan: probá los avisos automáticos."}
           </p>
         </Card>
       </div>
