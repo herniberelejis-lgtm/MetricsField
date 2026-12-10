@@ -794,7 +794,9 @@ export default async function PortalPage({
     // Tarjeta del club (constructor + prueba). El premio de la meta es el
     // beneficio activo más barato; sin ninguno se ofrece un borrador.
     const activosLoyalty = beneficiosLoyalty.filter((b) => b.activo).sort((a, b) => a.costoPuntos - b.costoPuntos);
-    const principal = activosLoyalty[0] ?? null;
+    // El premio de la meta es el final más barato; el intermedio (si hay) es una parada en el camino.
+    const principal = activosLoyalty.find((b) => !b.intermedio) ?? null;
+    const intermedioActivo = activosLoyalty.find((b) => b.intermedio) ?? null;
     const prog = programaLoyalty ?? loyalty.programa;
     const [versionLogo, erroresTarjeta] = await Promise.all([getLogoActualizadoEn(activo.id), contarTarjetasConError(activo.id).catch(() => 0)]);
     const origen = await origenLoyalty();
@@ -833,6 +835,8 @@ export default async function PortalPage({
           premio: principal?.nombre ?? "",
           sellosMeta: principal ? Math.min(12, Math.max(2, Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)))) : 8,
           sellosBienvenida: Math.min(11, Math.floor(prog.puntosBienvenida / Math.max(1, prog.puntosPorVisita))),
+          intermedio: intermedioActivo?.nombre ?? "",
+          sellosIntermedio: intermedioActivo ? Math.ceil(intermedioActivo.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0,
         }}
         puntosPorVisita={prog.puntosPorVisita}
         tieneLogo={loyalty.comercio.tieneLogo}

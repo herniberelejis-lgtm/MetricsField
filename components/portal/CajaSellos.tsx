@@ -178,8 +178,11 @@ export default function CajaSellos({ codigo, comercioId, modo = "sellar" }: { co
                       {entregando?.socio.membresiaId === s.membresiaId ? (
                         <div className="mt-3 rounded-lg bg-white p-3">
                           <p className="text-sm text-slate-800">
-                            ¿Entregar <b className="font-semibold">{entregando.premio.nombre}</b> a {s.nombre}? Se descuentan {entregando.premio.sellos} {entregando.premio.sellos === 1 ? "sello" : "sellos"} de su tarjeta y
-                            queda registrado con tu nombre. No se puede repetir.
+                            ¿Entregar <b className="font-semibold">{entregando.premio.nombre}</b> a {s.nombre}?{" "}
+                            {entregando.premio.intermedio
+                              ? "Es un premio intermedio: NO descuenta sellos, la tarjeta sigue sumando hacia el premio final. Se entrega una sola vez por vuelta de tarjeta"
+                              : `Se descuentan ${entregando.premio.sellos} ${entregando.premio.sellos === 1 ? "sello" : "sellos"} de su tarjeta`}{" "}
+                            y queda registrado con tu nombre. No se puede repetir.
                           </p>
                           {s.canjes.pideConfirmacionExtra && (
                             <label className="mt-3 flex items-start gap-2 text-xs text-[#8A3F00]">
@@ -219,7 +222,10 @@ export default function CajaSellos({ codigo, comercioId, modo = "sellar" }: { co
                           {s.premios.map((pr) => (
                             <li key={pr.id} className="flex items-center justify-between gap-3">
                               <span className="text-sm text-slate-800">
-                                {pr.nombre} <span className="text-slate-500">· {pr.sellos} {pr.sellos === 1 ? "sello" : "sellos"}</span>
+                                {pr.nombre}{" "}
+                                <span className="text-slate-500">
+                                  · {pr.intermedio ? `intermedio, a los ${pr.sellos} (no descuenta)` : `${pr.sellos} ${pr.sellos === 1 ? "sello" : "sellos"}`}
+                                </span>
                               </span>
                               <button
                                 type="button"

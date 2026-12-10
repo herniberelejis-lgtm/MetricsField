@@ -167,13 +167,25 @@ function mapBeneficio(r: Record<string, unknown>): BeneficioLoyalty {
     nombre: r.nombre as string,
     costoPuntos: Number(r.costo_puntos),
     activo: Boolean(r.activo),
+    intermedio: Boolean(r.intermedio),
   };
 }
 
+/** Los premios del local. Los finales van PRIMERO (del más barato al más caro) y los intermedios al final:
+ * todo el código toma `[0]` como el premio de la meta de la tarjeta, y un intermedio nunca lo es. */
 export async function getBeneficios(comercioId: string, soloActivos = false): Promise<BeneficioLoyalty[]> {
-  const rows = soloActivos
-    ? await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} AND activo ORDER BY costo_puntos, nombre`
-    : await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} ORDER BY activo DESC, costo_puntos, nombre`;
+  let rows;
+  try {
+    rows = soloActivos
+      ? await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} AND activo ORDER BY intermedio, costo_puntos, nombre`
+      : await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} ORDER BY activo DESC, intermedio, costo_puntos, nombre`;
+  } catch (e) {
+    if (!faltaColumna(e)) throw e;
+    // Sin la migración 028 no hay intermedios: el orden de siempre.
+    rows = soloActivos
+      ? await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} AND activo ORDER BY costo_puntos, nombre`
+      : await sql`SELECT * FROM beneficios WHERE comercio_id = ${comercioId} ORDER BY activo DESC, costo_puntos, nombre`;
+  }
   return rows.map(mapBeneficio);
 }
 
@@ -187,6 +199,38 @@ export async function crearBeneficio(comercioId: string, nombre: string, costoPu
     INSERT INTO beneficios (id, comercio_id, nombre, costo_puntos)
     VALUES (${crypto.randomUUID()}, ${comercioId}, ${nombre}, ${costoPuntos})
   `;
+}
+
+export class FaltaMigracionIntermedio extends Error {
+  constructor() {
+    super("Para el premio intermedio falta correr la migración 028 en la base. Pedíselo al equipo de MetricsField.");
+  }
+}
+
+/** Deja el premio intermedio del local como se pide: lo crea, lo actualiza o (con null) apaga el que hubiera.
+ * Uno solo por local, desde el constructor. */
+export async function guardarPremioIntermedio(comercioId: string, intermedio: { nombre: string; costoPuntos: number } | null): Promise<void> {
+  try {
+    const actual = await sql`SELECT id FROM beneficios WHERE comercio_id = ${comercioId} AND intermedio AND activo ORDER BY costo_puntos LIMIT 1`;
+    if (!intermedio) {
+      await sql`UPDATE beneficios SET activo = FALSE WHERE comercio_id = ${comercioId} AND intermedio`;
+      return;
+    }
+    if (actual.length > 0) {
+      await sql`UPDATE beneficios SET nombre = ${intermedio.nombre}, costo_puntos = ${intermedio.costoPuntos} WHERE id = ${actual[0].id as string} AND comercio_id = ${comercioId}`;
+    } else {
+      await sql`
+        INSERT INTO beneficios (id, comercio_id, nombre, costo_puntos, intermedio)
+        VALUES (${crypto.randomUUID()}, ${comercioId}, ${intermedio.nombre}, ${intermedio.costoPuntos}, TRUE)`;
+    }
+  } catch (e) {
+    if (faltaColumna(e)) {
+      // Sin la columna no hay intermedios que apagar: pedir "ninguno" no es un error.
+      if (!intermedio) return;
+      throw new FaltaMigracionIntermedio();
+    }
+    throw e;
+  }
 }
 
 export async function contarBeneficios(comercioId: string): Promise<number> {
@@ -667,6 +711,41 @@ function codigoCanje(): string {
 /** Candado de saldo por membresía (vive hasta el fin de la transacción).
  * Toda escritura que depende del saldo — pedir un canje, validarlo — lo toma
  * antes de leer SUM(delta), así dos operaciones concurrentes se ordenan. */
+/** ¿El premio (alias de tabla `alias`) es intermedio? Por to_jsonb y no por la columna: sin la migración 028
+ * la columna no existe y la consulta tiene que seguir andando (da false). */
+function esIntermedioSql(tx: postgres.Sql | postgres.TransactionSql, alias: "b" | "b2") {
+  return tx`COALESCE((to_jsonb(${tx.unsafe(alias)})->>'intermedio')::boolean, FALSE)`;
+}
+
+/** El intermedio ya se entregó en esta vuelta de tarjeta: hay un canje suyo (no deshecho) posterior al último
+ * premio FINAL canjeado (no deshecho) por el socio. Canjear un premio final abre una vuelta nueva. */
+function intermedioCobradoEnVuelta(tx: postgres.Sql | postgres.TransactionSql, membresiaId: string, beneficioId: string) {
+  return tx`
+    SELECT 1 FROM canjes c
+    WHERE c.membresia_id = ${membresiaId} AND c.beneficio_id = ${beneficioId} AND c.validado
+      AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer-premio:' || c.id)
+      AND c.validado_en > COALESCE((
+        SELECT MAX(c2.validado_en) FROM canjes c2 JOIN beneficios b2 ON b2.id = c2.beneficio_id
+        WHERE c2.membresia_id = ${membresiaId} AND c2.validado AND NOT ${esIntermedioSql(tx, "b2")}
+          AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u2 WHERE u2.idem_clave = 'deshacer-premio:' || c2.id)
+      ), '-infinity'::timestamptz)
+    LIMIT 1`;
+}
+
+/** Los premios intermedios que este socio ya cobró en la vuelta de tarjeta actual (ids de beneficio). */
+export async function getIntermediosCobrados(membresiaId: string): Promise<Set<string>> {
+  const rows = await sql`
+    SELECT DISTINCT c.beneficio_id FROM canjes c JOIN beneficios b ON b.id = c.beneficio_id
+    WHERE c.membresia_id = ${membresiaId} AND c.validado AND ${esIntermedioSql(sql, "b")}
+      AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer-premio:' || c.id)
+      AND c.validado_en > COALESCE((
+        SELECT MAX(c2.validado_en) FROM canjes c2 JOIN beneficios b2 ON b2.id = c2.beneficio_id
+        WHERE c2.membresia_id = ${membresiaId} AND c2.validado AND NOT ${esIntermedioSql(sql, "b2")}
+          AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u2 WHERE u2.idem_clave = 'deshacer-premio:' || c2.id)
+      ), '-infinity'::timestamptz)`;
+  return new Set(rows.map((r) => r.beneficio_id as string));
+}
+
 async function bloquearSaldo(tx: postgres.TransactionSql, membresiaId: string): Promise<void> {
   await tx`SELECT pg_advisory_xact_lock(hashtext(${`saldo:${membresiaId}`}))`;
   // Y la fila de la membresía en modo "clave compartida": un borrado (baja,
@@ -692,6 +771,9 @@ export async function crearCanje(
 ): Promise<{ ok: true; canje: CanjePendiente } | { ok: false; error: string }> {
   // Todo bajo el candado de saldo de la membresía: dos pedidos simultáneos
   // no pueden dejar dos códigos vivos (cada uno anula al anterior en orden).
+  if (beneficio.intermedio) {
+    return { ok: false, error: "Este premio te lo entrega el local escaneando tu QR: mostráselo en la caja." };
+  }
   return sql.begin(async (tx) => {
     await bloquearSaldo(tx, membresiaId);
     const saldoRows = await tx`
@@ -765,16 +847,18 @@ export async function validarCanje(comercioId: string, codigoCrudo: string, quie
   const codigo = String(codigoCrudo ?? "").slice(0, 40).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (codigo.length !== 6) return { ok: false, error: "El código tiene 6 letras y números." };
   return sql.begin(async (tx): Promise<ResultadoValidacion> => {
-    // Orden de candados igual que crearCanje: primero el de saldo de la
-    // membresía, después la fila del canje. Al revés, un cliente que pide un
-    // código nuevo mientras el cajero valida el anterior se trababa con él
-    // (deadlock).
+    // Orden de candados: el del local (el mismo que toma canjearPremioCaja, para los topes del día), el de
+    // saldo de la membresía (como crearCanje) y recién después la fila del canje. Con otro orden, un cliente
+    // que pide un código nuevo mientras el cajero valida el anterior, o un canje con QR al mismo tiempo, se
+    // trababan entre sí (deadlock).
     const duenio = await tx`SELECT membresia_id FROM canjes WHERE id = ${codigo} AND comercio_id = ${comercioId}`;
     if (duenio.length === 0) return { ok: false, error: "Ese código no existe en este local." };
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
     await bloquearSaldo(tx, duenio[0].membresia_id as string);
     const rows = await tx`
       SELECT c.id, c.membresia_id, c.validado, c.expira_en > now() AS vigente, c.costo_puntos,
-             b.nombre AS beneficio, cf.nombre AS cliente, m.google_object_id
+             b.nombre AS beneficio, b.activo AS premio_activo, cf.nombre AS cliente, m.google_object_id,
+             ${esIntermedioSql(tx, "b")} AS intermedio
       FROM canjes c
       JOIN beneficios b ON b.id = c.beneficio_id
       JOIN membresias m ON m.id = c.membresia_id
@@ -785,10 +869,28 @@ export async function validarCanje(comercioId: string, codigoCrudo: string, quie
     if (rows.length === 0) return { ok: false, error: "Ese código no existe en este local." };
     const c = rows[0];
     if (c.validado) return { ok: false, error: "Ese código ya se usó." };
+    // Los intermedios se entregan solo con el QR (canjearPremioCaja), que controla la vuelta de tarjeta.
+    if (c.intermedio) return { ok: false, error: "Ese premio se entrega escaneando el QR del socio, en Canjear un premio." };
     // El vencimiento se compara con el reloj de la base (el mismo que lo fijó).
     if (!c.vigente) {
       return { ok: false, error: "Ese código venció. Pedile al cliente que genere uno nuevo." };
     }
+    // Un premio que el dueño pausó después de que el cliente pidió el código ya no se entrega.
+    if (!c.premio_activo) return { ok: false, error: "Ese premio está pausado: el local lo sacó de la lista." };
+    // Mismos topes del día que el canje con QR (antes, por este camino se podían entregar premios sin límite).
+    const hoySocio = await tx`
+      SELECT COUNT(*)::int AS n FROM canjes cc
+      WHERE cc.membresia_id = ${c.membresia_id as string} AND cc.validado
+        AND cc.validado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})
+        AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer-premio:' || cc.id)`;
+    const hoyLocal = await tx`
+      SELECT COUNT(*)::int AS n FROM canjes cc
+      WHERE cc.comercio_id = ${comercioId} AND cc.validado
+        AND cc.validado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})
+        AND NOT EXISTS (SELECT 1 FROM movimientos_puntos u WHERE u.idem_clave = 'deshacer-premio:' || cc.id)`;
+    const tope = verificarTopesCanje({ canjesSocioHoy: Number(hoySocio[0].n), canjesLocalHoy: Number(hoyLocal[0].n) });
+    // El rechazo lo anota quien llama (accionValidarCanjePortal): acá no, para no contarlo dos veces.
+    if (!tope.ok) return { ok: false, error: tope.error };
     const costo = Number(c.costo_puntos);
     const saldoRows = await tx`
       SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${c.membresia_id as string}
@@ -1191,15 +1293,28 @@ export async function canjearPremioCaja(datos: {
         return { ok: true, repetido: true, saldo: Number(s[0].saldo), beneficio: ya[0].nombre as string, cliente: nombre, costoPuntos: Number(ya[0].costo_puntos), membresiaId };
       }
 
-      const premio = await tx`SELECT id, nombre, costo_puntos FROM beneficios WHERE id = ${beneficioId} AND comercio_id = ${comercioId} AND activo`;
+      const premio = await tx`
+        SELECT b.id, b.nombre, b.costo_puntos, ${esIntermedioSql(tx, "b")} AS intermedio
+        FROM beneficios b WHERE b.id = ${beneficioId} AND b.comercio_id = ${comercioId} AND b.activo`;
       if (premio.length === 0) return { ok: false, error: "Ese premio no existe o está pausado." };
       const costo = Number(premio[0].costo_puntos);
+      // Un premio intermedio se alcanza con `costo` pero NO lo descuenta: se cobra 0 y una sola vez por vuelta.
+      const intermedio = Boolean(premio[0].intermedio);
+      const cobro = intermedio ? 0 : costo;
 
       const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
       const saldo = Number(s[0].saldo);
       if (saldo < costo) {
         await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_rechazado', 'saldo')`;
         return { ok: false, error: `Al socio no le alcanzan los puntos (tiene ${saldo}, el premio cuesta ${costo}).` };
+      }
+
+      if (intermedio) {
+        const yaEnLaVuelta = await intermedioCobradoEnVuelta(tx, membresiaId, beneficioId);
+        if (yaEnLaVuelta.length > 0) {
+          await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_rechazado', 'intermedio_repetido')`;
+          return { ok: false, error: "Ese premio ya se le entregó en esta vuelta de tarjeta. Vuelve a estar disponible cuando canjee el premio final." };
+        }
       }
 
       // Un premio deshecho no cuenta para el tope: se corrigió y se puede volver a entregar bien.
@@ -1219,16 +1334,20 @@ export async function canjearPremioCaja(datos: {
         return { ok: false, error: tope.error };
       }
 
-      // Los códigos que el cliente tuviera pendientes dejan de valer: este premio ya se entregó.
-      await tx`UPDATE canjes SET expira_en = now() WHERE membresia_id = ${membresiaId} AND NOT validado AND expira_en > now()`;
+      // Los códigos que el cliente tuviera pendientes dejan de valer: este premio ya se entregó. Un intermedio
+      // no gasta sellos, así que no anula los códigos de un premio final que el cliente haya pedido.
+      if (!intermedio) await tx`UPDATE canjes SET expira_en = now() WHERE membresia_id = ${membresiaId} AND NOT validado AND expira_en > now()`;
+      // costo_puntos del canje = lo que se descontó (0 en un intermedio): deshacerlo devuelve eso y nada más.
       await tx`
         INSERT INTO canjes (id, membresia_id, beneficio_id, comercio_id, costo_puntos, validado, validado_en, admin_email, expira_en)
-        VALUES (${canjeId}, ${membresiaId}, ${beneficioId}, ${comercioId}, ${costo}, TRUE, now(), ${actor}, now())`;
-      await tx`
-        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
-        VALUES (${membresiaId}, ${-costo}, 'canje', ${claveIdem}, ${actor})`;
-      await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_validado', 'qr')`;
-      return { ok: true, repetido: false, saldo: saldo - costo, beneficio: premio[0].nombre as string, cliente: nombre, costoPuntos: costo, membresiaId };
+        VALUES (${canjeId}, ${membresiaId}, ${beneficioId}, ${comercioId}, ${cobro}, TRUE, now(), ${actor}, now())`;
+      if (cobro > 0) {
+        await tx`
+          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
+          VALUES (${membresiaId}, ${-cobro}, 'canje', ${claveIdem}, ${actor})`;
+      }
+      await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_validado', ${intermedio ? "qr_intermedio" : "qr"})`;
+      return { ok: true, repetido: false, saldo: saldo - cobro, beneficio: premio[0].nombre as string, cliente: nombre, costoPuntos: cobro, membresiaId };
     });
   } catch (e) {
     if (esColumnaFaltante(e)) return { ok: false, error: MSG_FALTA_018 };
@@ -1468,7 +1587,9 @@ export async function deshacerPremioEntregado(datos: {
       }
       if (!c.es_de_hoy) return { ok: false, error: "Solo se pueden deshacer los premios entregados hoy." };
       const costo = Number(c.costo_puntos);
-      if (!Number.isFinite(costo) || costo <= 0) return { ok: false, error: "Ese premio no tiene un costo válido para devolver." };
+      if (!Number.isFinite(costo) || costo < 0) return { ok: false, error: "Ese premio no tiene un costo válido para devolver." };
+      // Un premio intermedio se entregó sin descontar (costo 0): el movimiento de 0 deja la marca de "deshecho"
+      // (el premio vuelve a estar disponible en la vuelta) sin tocar el saldo.
       await tx`
         INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
         VALUES (${membresiaId}, ${costo}, 'ajuste_manual', ${claveIdem}, ${actor})`;
@@ -1483,7 +1604,7 @@ export async function deshacerPremioEntregado(datos: {
 
 export type ConsultaCanje =
   | { ok: true; codigo: string; cliente: string; beneficio: string; costoPuntos: number; saldo: number; segundosRestantes: number }
-  | { ok: false; error: string; motivo: "formato" | "no_existe" | "usado" | "vencido" | "saldo" };
+  | { ok: false; error: string; motivo: "formato" | "no_existe" | "usado" | "vencido" | "saldo" | "pausado" };
 
 /** Mira un código de canje SIN consumirlo: el cajero ve de quién es y qué premio es antes de entregarlo. */
 export async function consultarCanje(comercioId: string, codigoCrudo: string): Promise<ConsultaCanje> {
@@ -1491,7 +1612,7 @@ export async function consultarCanje(comercioId: string, codigoCrudo: string): P
   if (codigo.length !== 6) return { ok: false, motivo: "formato", error: "El código tiene 6 letras y números." };
   const rows = await sql`
     SELECT c.validado, c.costo_puntos, GREATEST(0, extract(epoch FROM (c.expira_en - now())))::int AS segundos,
-           c.expira_en > now() AS vigente, b.nombre AS beneficio, cf.nombre AS cliente,
+           c.expira_en > now() AS vigente, b.nombre AS beneficio, b.activo AS premio_activo, cf.nombre AS cliente,
            COALESCE((SELECT SUM(delta) FROM movimientos_puntos mp WHERE mp.membresia_id = c.membresia_id), 0) AS saldo
     FROM canjes c
     JOIN beneficios b ON b.id = c.beneficio_id
@@ -1502,6 +1623,7 @@ export async function consultarCanje(comercioId: string, codigoCrudo: string): P
   const c = rows[0];
   if (c.validado) return { ok: false, motivo: "usado", error: "Ese código ya se usó." };
   if (!c.vigente) return { ok: false, motivo: "vencido", error: "Ese código venció. Pedile al cliente que genere uno nuevo." };
+  if (!c.premio_activo) return { ok: false, motivo: "pausado", error: "Ese premio está pausado: el local lo sacó de la lista." };
   const costo = Number(c.costo_puntos);
   const saldo = Number(c.saldo);
   if (saldo < costo) return { ok: false, motivo: "saldo", error: `Al cliente no le alcanzan los puntos (tiene ${saldo}).` };
