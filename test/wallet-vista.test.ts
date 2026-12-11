@@ -68,9 +68,10 @@ describe("camposTarjetaGoogle: lo que se le suma a la tarjeta de Google", () => 
     ...o,
   });
 
-  it("muestra los sellos como '3 / 8' y no como puntos", () => {
+  it("muestra los sellos (no los puntos) y siempre como entero: Google no deja mezclar int y string", () => {
     const c = camposTarjetaGoogle(vista());
-    expect(c.loyaltyPoints).toEqual({ label: "Sellos", balance: { string: "3 / 8" } });
+    expect(c.loyaltyPoints).toEqual({ label: "Sellos", balance: { int: 3 } });
+    expect(JSON.stringify(c.loyaltyPoints)).not.toContain("string");
   });
   it("en tarjetas por puntos sigue mostrando el saldo", () => {
     const c = camposTarjetaGoogle(vista({ estado: sellos(8, 500), saldo: 8 }));
