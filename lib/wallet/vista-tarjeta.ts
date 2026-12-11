@@ -50,13 +50,17 @@ export interface VistaGoogle {
   ubicacion: Ubicacion | null;
 }
 
-/** Los campos que se le suman a la tarjeta de Google: "Sellos 3 / 8", el premio y cuánto falta, y la
- * ubicación del local para los avisos de cercanía (los dispara Google, no nosotros). */
+/** Los campos que se le suman a la tarjeta de Google: "Sellos 3", el premio y cuánto falta, y la ubicación
+ * del local para los avisos de cercanía (los dispara Google, no nosotros).
+ *
+ * El saldo va SIEMPRE como entero: la tarjeta nace con `balance.int` y Google rechaza (400, "More than one
+ * type of loyalty point balances cannot be set") un PATCH que le agregue `balance.string`, porque fusiona el
+ * balance en vez de reemplazarlo. El "de 8" ya lo dice la frase del módulo de progreso ("Te faltan 5 sellos"). */
 export function camposTarjetaGoogle(v: VistaGoogle): Record<string, unknown> {
   const sellos = v.estado.modo === "sellos";
   const campos: Record<string, unknown> = {
     loyaltyPoints: sellos
-      ? { label: "Sellos", balance: { string: `${v.estado.conseguidos} / ${v.estado.meta}` } }
+      ? { label: "Sellos", balance: { int: v.estado.conseguidos } }
       : { label: "Puntos", balance: { int: v.saldo } },
   };
   if (v.premio) {
