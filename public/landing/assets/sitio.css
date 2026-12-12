@@ -562,6 +562,7 @@ ol.ciclo{padding:0;margin:0}
 @media(max-width:600px){
   .wrap{width:min(100% - 32px,var(--max))}
   .nav-in{min-height:60px;gap:12px}
+  .nav .brand{min-height:44px}
   .actions .ocultar-movil,.nav .actions [data-cart-open]{display:none}
   .hero h1{font-size:clamp(2.5rem,12vw,3.4rem)}
   .portal-title{display:block}.portal-title p{margin-top:10px}
@@ -577,6 +578,8 @@ ol.ciclo{padding:0;margin:0}
   .mobile-bar{display:grid;grid-template-columns:repeat(3,1fr);position:fixed;z-index:45;bottom:0;left:0;right:0;height:58px;background:#fff;border-top:1px solid var(--ink)}
   .mobile-bar a,.mobile-bar button{border:0;border-right:1px solid var(--line);background:#fff;text-decoration:none;display:flex;align-items:center;justify-content:center;gap:6px;font-size:.8125rem;font-weight:700;color:var(--ink)}
   .footer{padding-bottom:130px}
+  .footer a{display:flex;align-items:center;min-height:44px;margin:0}
+  .footer .brand{min-height:44px}
   .calc .fila{grid-template-columns:1fr}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}.js [data-revelar]{opacity:1;transform:none}}

@@ -44,7 +44,9 @@
   var animables = document.querySelectorAll("[data-animar]");
   var revelables = document.querySelectorAll("[data-revelar]");
   if ("IntersectionObserver" in window) {
+    var ioVivo = false;
     var obs = new IntersectionObserver(function (entradas) {
+      ioVivo = true;
       entradas.forEach(function (e) {
         if (!e.isIntersecting) return;
         obs.unobserve(e.target);
@@ -54,6 +56,9 @@
     }, { threshold: 0.15 });
     Array.prototype.forEach.call(animables, function (el) { obs.observe(el); });
     Array.prototype.forEach.call(revelables, function (el) { obs.observe(el); });
+    setTimeout(function () {
+      if (!ioVivo) Array.prototype.forEach.call(revelables, function (el) { el.classList.add("visto"); });
+    }, 2500);
   } else {
     Array.prototype.forEach.call(revelables, function (el) { el.classList.add("visto"); });
   }
