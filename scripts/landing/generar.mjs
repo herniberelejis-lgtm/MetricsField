@@ -91,7 +91,7 @@ const pesos = (n) => "$" + n.toLocaleString("es-AR");
 // mensual o una prueba). Lo usan la tienda y las páginas de producto.
 // El servicio es UNO: reseñas, club de clientes y carta, con el panel integrado.
 const SOFTWARE = {
-  servicio: { nombre: "Servicio MetricsField", detalle: "$35.000/mes + IVA, panel integrado, sin permanencia", precio: "$35.000/mes + IVA", texto: "Reseñas en Google, club de clientes, menú y linktree, con un solo panel.", href: "/#como-funciona" },
+  servicio: { nombre: "Servicio MetricsField", detalle: "$35.000/mes + IVA, panel integrado, sin permanencia", precio: "$35.000/mes + IVA", texto: "Reseñas en Google, club de clientes, menú y Connect, con un solo panel.", href: "/#como-funciona" },
 };
 const sumarSoftware = (id, texto = "Sumar a mi pedido", clase = "btn") => {
   const sw = SOFTWARE[id];
@@ -108,7 +108,7 @@ function tienda() {
     (p) => `<article class="shop-card">${foto(p.foto, `${p.nombre} de MetricsField con NFC y QR`) ?? `<div class="device" aria-hidden="true">${p.dibujo}</div>`}<h3>${p.nombre}</h3><p class="muted">${p.texto}</p><div class="price">${pesos(p.precio)}</div><small>Pago único · IVA no incluido</small><button class="btn dark" type="button" data-add="${p.nombre}" data-price="${p.precio}">Agregar al carrito</button></article>`,
   ).join("")}</div>
   <p class="tienda-sub">El servicio · sumalo al mismo pedido</p>
-  <article class="servicio-card"><h3>${sv.nombre}</h3><span class="precio-grande">$35.000<small> /mes + IVA</small></span><p class="muted" style="margin:0">Un solo panel para tus reseñas en Google y tu club de clientes. Sin permanencia.</p><ul><li>Reseñas en Google: toques al cartel, reseñas nuevas con respuesta sugerida y tu visibilidad.</li><li>Club de clientes con tarjeta en el celular y seguimiento de quién vuelve (hoy en piloto).</li><li>Menú y linktree que cambiás cuando quieras, sin reimprimir.</li></ul>${sumarSoftware("servicio", "Sumar el servicio a mi pedido", "btn dark")}<small class="muted">Los menús con fotos de tus platos son un servicio aparte: <a href="${wa("Hola, quiero consultar por un menú con fotos de mis platos")}" target="_blank" rel="noopener">consultanos por WhatsApp</a>.</small></article>
+  <article class="servicio-card"><h3>${sv.nombre}</h3><span class="precio-grande">$35.000<small> /mes + IVA</small></span><p class="muted" style="margin:0">Un solo panel para tus reseñas en Google y tu club de clientes. Sin permanencia.</p><ul><li>Reseñas en Google: toques al cartel, reseñas nuevas con respuesta sugerida y tu visibilidad.</li><li>Club de clientes con tarjeta en el celular y seguimiento de quién vuelve (hoy en piloto).</li><li>Menú y Connect (tu página con tus links) que cambiás cuando quieras, sin reimprimir.</li></ul>${sumarSoftware("servicio", "Sumar el servicio a mi pedido", "btn dark")}<small class="muted">Los menús con fotos de tus platos son un servicio aparte: <a href="${wa("Hola, quiero consultar por un menú con fotos de mis platos")}" target="_blank" rel="noopener">consultanos por WhatsApp</a>.</small></article>
 </div></section>`;
 }
 
@@ -139,8 +139,8 @@ const PUERTAS = [
   {
     href: "#carta",
     estado: ["ready", "Disponible"],
-    nombre: "Menú y linktree",
-    texto: "Tu menú y tu linktree siempre al día, sin reimprimir nada.",
+    nombre: "Menú y Connect",
+    texto: "Tu menú y tu página Connect siempre al día, sin reimprimir nada.",
     vis: `<div class="vis vis-car"><i style="width:82%"></i><i style="width:64%"></i><i style="width:74%"></i><span class="premio">Siempre actualizada</span></div>`,
   },
 ];
@@ -153,7 +153,7 @@ const CICLO = [
 ];
 
 const FAQ_HOME = [
-  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a posicionarse mejor en Google y a darles a sus clientes una razón para volver. Un sticker o una tarjeta NFC lleva a tus clientes a dejarte una reseña en Google; otra pieza los suma a tu club de clientes con una tarjeta en el celular; y tu menú digital y tu linktree los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis."],
+  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a posicionarse mejor en Google y a darles a sus clientes una razón para volver. Un sticker o una tarjeta NFC lleva a tus clientes a dejarte una reseña en Google; otra pieza los suma a tu club de clientes con una tarjeta en el celular; y tu menú digital y tu página Connect (con tus links) los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis."],
   ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta PVC $10.000 y sticker NFC $15.000, más IVA. El servicio, con el panel integrado, cuesta $35.000 por mes + IVA, sin permanencia. Los menús con fotos de tus platos son un servicio aparte: consultanos."],
   ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR. La tarjeta del club se guarda en Apple Wallet o se usa desde el navegador; Google Wallet está en camino."],
   ["¿Es seguro para mi ficha de Google?", "Sí. La pieza lleva a todos los clientes al mismo link público de Google para dejar su reseña, sin filtrar por calificación y sin premios a cambio, que es lo que piden las políticas de Google."],
@@ -277,7 +277,7 @@ ${tienda()}
     <p class="m-eyebrow">Menú y links</p>
     <h2 class="m-h2">Tu menú,<br><span class="m-azul">sin reimprimir.</span></h2>
     <p class="m-lead">El QR de la mesa siempre abre la versión de hoy. Un plato nuevo, un precio que cambió, el menú del día.</p>
-    <p class="m-p">Con un linktree propio: tu menú, tus redes, tu ubicación y tu WhatsApp en un solo link. ¿Querés fotos de tus platos? Las sacamos nosotros.</p>
+    <p class="m-p">Con Connect, tu página propia: tu menú, tus redes, tu ubicación y tu WhatsApp en un solo link. ¿Querés fotos de tus platos? Las sacamos nosotros.</p>
     <div class="m-acciones">${ext(wa("Hola, quiero consultar por un menú con fotos de mis platos"), "Consultar por el menú con fotos", "m-btn m-btn-pri")}</div>
   </div>
   <div data-pre><div class="h-carta" aria-label="Ejemplo de carta con un precio que cambia">
@@ -312,7 +312,7 @@ ${tienda()}
     ruta: "/",
     titulo: "MetricsField: reseñas en Google y club de clientes para tu local | Córdoba, Argentina",
     descripcion:
-      "Un sticker NFC para recibir reseñas en Google y una tarjeta de sellos en el celular de tus clientes para darles una razón para volver. Un solo panel, y un menú y un linktree que cambiás cuando quieras. Córdoba, Argentina.",
+      "Un sticker NFC para recibir reseñas en Google y una tarjeta de sellos en el celular de tus clientes para darles una razón para volver. Un solo panel, y un menú y una página Connect que cambiás cuando quieras. Córdoba, Argentina.",
     cuerpo,
     cssExtra: ["home.css"],
     scripts: ["/landing/assets/home.js"],

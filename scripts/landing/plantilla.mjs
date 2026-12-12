@@ -66,7 +66,7 @@ export const ORGANIZACION = {
 const NAV = [
   ["/reputacion", "Reseñas"],
   ["/loyalty", "Club"],
-  ["/#carta", "Menú y linktree"],
+  ["/#carta", "Menú y Connect"],
   ["/herramientas", "Herramientas"],
   ["/guias", "Guías"],
 ];
@@ -187,7 +187,7 @@ function pie() {
         <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal-blanco.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}"></a>
         <p style="font-size:.82rem;max-width:300px">Del contacto al dato. Del dato a una mejor decisión. Reseñas en Google y club de clientes para comercios de Argentina, hechos en Córdoba.</p>
       </div>
-      <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Menú y linktree</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a></div>
+      <div><h2>MetricsField</h2><a href="/reputacion">Reseñas en Google</a><a href="/loyalty">Club de clientes</a><a href="/#carta">Menú y Connect</a><a href="/herramientas">Calculadoras gratis</a><a href="/#tienda">Piezas y precios</a></div>
       <div><h2>Guías</h2><a href="/guias/como-conseguir-resenas-en-google">Reseñas en Google</a><a href="/guias/posicionamiento-en-google-maps">Google Maps</a><a href="/guias/seo-local-posicionamiento-web">SEO local</a><a href="/guias/geo-aparecer-en-respuestas-de-ia">GEO e IA</a><a href="/guias">Todas las guías</a></div>
       <div><h2>Más guías</h2><a href="/guias/fidelizacion-de-clientes">Fidelización</a><a href="/guias/tarjeta-de-fidelidad-google-wallet">Google Wallet</a><a href="/guias/ciclo-de-vida-del-cliente">Ciclo del cliente</a></div>
       <div><h2>Contacto y legal</h2><a href="${WA}" target="_blank" rel="noopener">WhatsApp +54 9 351 857-8949</a><a href="mailto:info@metricsfield.com">info@metricsfield.com</a><a href="https://instagram.com/metricsfield" target="_blank" rel="noopener">Instagram</a><a href="/privacy">Privacidad</a><a href="/terms">Términos</a></div>
