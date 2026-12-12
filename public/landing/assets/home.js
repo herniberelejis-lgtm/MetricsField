@@ -4,71 +4,148 @@
 (function () {
   "use strict";
   var reducido = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (s, c) { return (c || document).querySelector(s); };
+  var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
+  var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
 
-  // 1) Aparición suave de los bloques al bajar. Solo se esconde lo que está debajo del
-  //    pliegue: lo que ya se ve al cargar no parpadea.
-  // El HTML marca esos bloques con data-pre y se ven siempre; recién acá, con JavaScript
-  // andando, se esconden los que están bajo el pliegue para revelarlos al llegar.
-  var bloques = document.querySelectorAll("[data-pre]");
+  // 1) Aparición suave de los bloques al bajar. Solo se esconde lo que está debajo del pliegue: lo que
+  //    ya se ve al cargar no parpadea. El HTML se ve completo; recién acá, con JavaScript andando, se
+  //    esconden los que faltan para revelarlos al llegar.
+  var bloques = $$("[data-pre]");
   if (!reducido && "IntersectionObserver" in window) {
     var alto = window.innerHeight || 800;
     var obs = new IntersectionObserver(function (items) {
       items.forEach(function (it) {
-        if (it.isIntersecting) {
-          it.target.classList.add("h-in");
-          obs.unobserve(it.target);
-        }
+        if (it.isIntersecting) { it.target.classList.add("h-in"); obs.unobserve(it.target); }
       });
     }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
-    Array.prototype.forEach.call(bloques, function (b, i) {
+    bloques.forEach(function (b, i) {
       if (b.getBoundingClientRect().top < alto) return;
       b.classList.add("h-pre");
-      // Escalonado corto entre hermanos, sin pasarse.
       b.style.transitionDelay = Math.min(i % 4, 3) * 70 + "ms";
       obs.observe(b);
     });
   }
 
-  // 2) El club: al bajar, la tarjeta suma sellos y el paso activo cambia.
-  var club = document.querySelector("[data-club]");
-  if (!club) return;
-  var pista = club.querySelector(".h-club-pista");
-  var imgs = club.querySelectorAll("img[data-sellos]");
-  var pasos = club.querySelectorAll(".h-paso");
-  var escritorio = window.matchMedia("(min-width: 900px) and (min-height: 760px)");
-  var actual = -1;
-
-  function mostrar(i) {
-    if (i === actual) return;
-    actual = i;
-    Array.prototype.forEach.call(imgs, function (im, k) { im.style.opacity = k === i ? "1" : "0"; });
-    // Los tres pasos del texto acompañan a la tarjeta: 2 → paso 1, 4 y 6 → paso 2, 8 → paso 3.
-    var paso = i === 0 ? 0 : i === 3 ? 2 : 1;
-    Array.prototype.forEach.call(pasos, function (p, k) { p.classList.toggle("act", k === paso); });
+  // 2) La tarjeta del club de ejemplo: n sellos (0 a 8), el texto y el verde al completar.
+  function ponerTarjeta(card, n) {
+    if (!card) return;
+    n = clamp(Math.round(n), 0, 8);
+    if (card.getAttribute("data-n") === String(n)) return;
+    card.setAttribute("data-n", String(n));
+    $$(".f-s", card).forEach(function (s, i) { s.classList.toggle("on", i < n); });
+    var c = $("[data-cuenta-n]", card); if (c) c.textContent = n;
+    var t = $("[data-card-txt]", card);
+    if (t) {
+      var f = 8 - n;
+      t.textContent = n >= 8 ? "¡Tarjeta completa! Tu café gratis te espera." : "Te falta" + (f === 1 ? "" : "n") + " " + f + " sello" + (f === 1 ? "" : "s") + " para tu café gratis.";
+    }
+    card.classList.toggle("listo", n >= 8);
   }
 
-  if (reducido) { club.classList.remove("vivo"); mostrar(3); return; }
-
-  var pendiente = false;
-  function medir() {
-    pendiente = false;
-    if (!escritorio.matches) { return; } // en el celular la tarjeta se queda quieta y se lee el texto
-    var r = pista.getBoundingClientRect();
-    var recorrido = r.height - window.innerHeight;
-    if (recorrido <= 0) return;
-    var p = Math.max(0, Math.min(1, -r.top / recorrido));
-    mostrar(Math.min(3, Math.floor(p * 4)));
+  // 3) Primera pantalla: la tarjeta se llena sola en bucle, con el aviso de "+1 sello" y el de premio
+  //    listo; se mueve con el puntero y con el scroll. Se pausa cuando no se ve.
+  var hero = $("[data-hero]");
+  if (hero) {
+    var cardHero = $("[data-card=hero]", hero);
+    var toastSello = $("[data-sello]", hero);
+    var toastPremio = $("[data-premio]", hero);
+    var visible = true, n = 5, timer = 0;
+    var destello = function (el, ms) {
+      if (!el) return;
+      el.classList.add("pop");
+      setTimeout(function () { el.classList.remove("pop"); }, ms);
+    };
+    var paso = function () {
+      clearTimeout(timer);
+      if (!visible || document.hidden) { timer = setTimeout(paso, 600); return; }
+      if (n >= 8) {
+        // Premio listo: se queda un rato en verde y vuelve a empezar.
+        destello(toastPremio, 2600);
+        timer = setTimeout(function () { n = 0; ponerTarjeta(cardHero, n); timer = setTimeout(paso, 900); }, 3200);
+        n = 9; return;
+      }
+      n += 1;
+      ponerTarjeta(cardHero, n);
+      if (n < 8) destello(toastSello, 1100);
+      timer = setTimeout(paso, n >= 8 ? 300 : 1250);
+    };
+    if (!reducido) {
+      if ("IntersectionObserver" in window) {
+        new IntersectionObserver(function (e) { visible = e[0].isIntersecting; }).observe(hero);
+      }
+      timer = setTimeout(paso, 1400);
+      var escena = $("[data-escena]", hero);
+      if (escena && window.matchMedia("(hover: hover)").matches) {
+        hero.addEventListener("pointermove", function (e) {
+          var r = hero.getBoundingClientRect();
+          hero.style.setProperty("--mx", ((e.clientX - r.left) / r.width * 2 - 1).toFixed(3));
+          hero.style.setProperty("--my", ((e.clientY - r.top) / r.height * 2 - 1).toFixed(3));
+        });
+        hero.addEventListener("pointerleave", function () { hero.style.setProperty("--mx", "0"); hero.style.setProperty("--my", "0"); });
+      }
+    } else {
+      ponerTarjeta(cardHero, 5);
+    }
   }
-  function alScroll() {
-    if (!pendiente) { pendiente = true; window.requestAnimationFrame(medir); }
+
+  // 4) Movimiento atado al scroll: cada bloque con data-prog recibe --p (0 a 1) según cuánto subió en
+  //    la pantalla. El CSS lo usa para encender estrellas, crecer barras y dibujar la línea. La
+  //    tarjeta del club (data-prog-card) suma un sello por tramo. Sin JavaScript --p vale 1.
+  var progs = $$("[data-prog]");
+  var vistos = new Set();
+  if (progs.length && "IntersectionObserver" in window) {
+    var ver = new IntersectionObserver(function (items) {
+      items.forEach(function (it) { if (it.isIntersecting) vistos.add(it.target); else vistos.delete(it.target); });
+      pedir();
+    }, { rootMargin: "20% 0px 20% 0px" });
+    progs.forEach(function (el) { ver.observe(el); });
+  }
+  var esperando = false;
+  function pedir() { if (!esperando) { esperando = true; requestAnimationFrame(tick); } }
+  function tick() {
+    esperando = false;
+    var vh = window.innerHeight || 800;
+    if (hero) hero.style.setProperty("--sy", clamp(window.scrollY / Math.max(hero.offsetHeight, 1), 0, 1).toFixed(3));
+    vistos.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      // 0 cuando el bloque asoma por abajo, 1 cuando ya está casi arriba.
+      var p = clamp(1 - (r.top - vh * 0.12) / (vh * 0.72), 0, 1);
+      el.style.setProperty("--p", p.toFixed(3));
+      if (el.hasAttribute("data-prog-card")) ponerTarjeta($("[data-card]", el), clamp(p * 9, 0, 8.4));
+    });
+  }
+  if (!reducido && progs.length) {
+    // Antes del primer tick, lo que está "por entrar" arranca en su estado inicial, no en el final.
+    progs.forEach(function (el) { el.style.setProperty("--p", "0"); });
+    var tarjetaClub = $("[data-prog-card] [data-card]");
+    if (tarjetaClub) ponerTarjeta(tarjetaClub, 0);
+    window.addEventListener("scroll", pedir, { passive: true });
+    window.addEventListener("resize", pedir);
+    pedir();
+  } else {
+    var tc = $("[data-prog-card] [data-card]");
+    if (tc) ponerTarjeta(tc, 8);
   }
 
-  club.classList.add("vivo");
-  window.addEventListener("scroll", alScroll, { passive: true });
-  window.addEventListener("resize", alScroll);
-  escritorio.addEventListener && escritorio.addEventListener("change", function () {
-    // Al pasar de escritorio a celular dejamos todo visible y a la tarjeta en su estado final.
-    if (!escritorio.matches) { club.classList.remove("vivo"); mostrar(3); } else { club.classList.add("vivo"); alScroll(); }
-  });
-  if (!escritorio.matches) { club.classList.remove("vivo"); mostrar(3); } else { medir(); }
+  // 5) Las cifras del panel cuentan hasta su valor cuando se ven.
+  var cuentas = $$("[data-cuenta]");
+  function contar(el) {
+    var fin = parseInt(el.getAttribute("data-cuenta"), 10) || 0;
+    if (reducido) { el.textContent = fin; return; }
+    var t0 = null;
+    (function frame(t) {
+      if (t0 === null) t0 = t;
+      var k = clamp((t - t0) / 1400, 0, 1);
+      el.textContent = Math.round(fin * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(frame);
+    })(performance.now());
+  }
+  if (cuentas.length && "IntersectionObserver" in window && !reducido) {
+    cuentas.forEach(function (el) { el.textContent = "0"; });
+    var oc = new IntersectionObserver(function (items) {
+      items.forEach(function (it) { if (it.isIntersecting) { contar(it.target); oc.unobserve(it.target); } });
+    }, { threshold: 0.6 });
+    cuentas.forEach(function (el) { oc.observe(el); });
+  }
 })();

@@ -104,7 +104,7 @@ export function faqHtml(preguntas) {
     .join("")}</div>`;
 }
 
-export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [], cssExtra = [] }) {
+export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "website", scripts = [], cssExtra = [], claseBody = "" }) {
   const url = `${SITIO}${ruta}`;
   const activo = (href) => (ruta === href || (href !== "/" && ruta.startsWith(href + "/")) ? ' aria-current="page"' : "");
   return `<!doctype html>
@@ -137,11 +137,11 @@ export function pagina({ ruta, titulo, descripcion, cuerpo, ld = [], tipoOg = "w
 <style>${CSS}${cssExtra.map(minificar).join("")}</style>
 ${jsonLd([ORGANIZACION, ...ld])}
 </head>
-<body>
+<body${claseBody ? ` class="${claseBody}"` : ""}>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 <header class="nav">
   <div class="wrap nav-in">
-    <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/logo-horizontal.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}" fetchpriority="high"></a>
+    <a class="brand" href="/" aria-label="MetricsField, inicio"><img src="/brand/${claseBody.includes("oscuro") ? "logo-horizontal-blanco" : "logo-horizontal"}.svg" alt="MetricsField" width="${LOGO_W}" height="${LOGO_H}" fetchpriority="high"></a>
     <nav class="links" aria-label="Principal">${NAV.map(([href, nombre]) => `<a href="${href}"${activo(href)}>${nombre}</a>`).join("")}</nav>
     <div class="actions">
       <a class="btn ocultar-movil" href="${wa("Hola, quiero conocer MetricsField")}" target="_blank" rel="noopener">WhatsApp</a>
