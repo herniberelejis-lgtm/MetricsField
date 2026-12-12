@@ -122,13 +122,24 @@ export async function avatarPng(args: { logo?: Buffer | null; nombre: string; co
   const { px } = args;
   const circulo = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}" fill="#ffffff"/></svg>`);
   if (args.logo) {
-    const lado = Math.round(px * 0.72);
+    // El logo ocupa casi todo el círculo (antes 72 %, y en el celular se veía chico). Las esquinas de un
+    // logo cuadrado que sobresalen del círculo se recortan con la máscara, para no dejar un rectángulo.
+    const lado = Math.round(px * 0.9);
     const dentro = await sharp(args.logo, { limitInputPixels: 4096 * 4096 })
       .resize(lado, lado, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
       .png()
       .toBuffer();
     const margen = Math.round((px - lado) / 2);
-    return sharp(circulo).composite([{ input: dentro, left: margen, top: margen }]).png().toBuffer();
+    // Si el logo es un cuadrado lleno (esquina opaca), el círculo se pinta de ese color: sin esto, un logo
+    // oscuro dejaba cuatro medialunas blancas en los bordes. Con esquina transparente o blanca queda blanco.
+    const { data: esquina } = await sharp(dentro).extract({ left: 0, top: 0, width: 1, height: 1 }).raw().toBuffer({ resolveWithObject: true });
+    const lleno = esquina.length >= 4 && esquina[3] === 255;
+    const fondo = lleno ? `rgb(${esquina[0]},${esquina[1]},${esquina[2]})` : "#ffffff";
+    const base = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}" fill="${fondo}"/></svg>`);
+    return sharp(base)
+      .composite([{ input: dentro, left: margen, top: margen }, { input: circulo, blend: "dest-in" }])
+      .png()
+      .toBuffer();
   }
   const { seminegrita } = await cargarFuentes();
   const p = paletaTarjeta(args.color);
