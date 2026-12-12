@@ -50,13 +50,13 @@ export default function TarjetaSellos({
     >
       <div className="flex items-center gap-3">
         <span
-          className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-base font-semibold"
+          className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white text-lg font-semibold"
           style={{ color: paletaTarjeta(colorMarca).modo === "oscuro" ? paletaTarjeta(colorMarca).fondo : paletaTarjeta(colorMarca).tinta }}
         >
           {nombreComercio.trim().charAt(0).toUpperCase()}
           {logoSrc && (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoSrc} alt="" className="absolute inset-0 h-full w-full bg-white object-contain p-1.5" />
+            <img src={logoSrc} alt="" className="absolute inset-0 h-full w-full bg-white object-contain p-0.5" />
           )}
         </span>
         <div className="min-w-0 flex-1">
