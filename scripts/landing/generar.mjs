@@ -91,7 +91,7 @@ const pesos = (n) => "$" + n.toLocaleString("es-AR");
 // mensual o una prueba). Lo usan la tienda y las páginas de producto.
 // El servicio es UNO: reseñas, club de clientes y carta, con el panel integrado.
 const SOFTWARE = {
-  servicio: { nombre: "Servicio MetricsField", detalle: "$35.000/mes + IVA, panel integrado, sin permanencia", precio: "$35.000/mes + IVA", texto: "Reseñas en Google, club de clientes, menú y linktree, con un solo panel.", href: "/#como-funciona" },
+  servicio: { nombre: "Servicio MetricsField", detalle: "$35.000/mes + IVA, panel integrado, sin permanencia", precio: "$35.000/mes + IVA", texto: "Reseñas en Google, club de clientes, menú y Connect, con un solo panel.", href: "/#como-funciona" },
 };
 const sumarSoftware = (id, texto = "Sumar a mi pedido", clase = "btn") => {
   const sw = SOFTWARE[id];
@@ -101,21 +101,21 @@ const sumarSoftware = (id, texto = "Sumar a mi pedido", clase = "btn") => {
 function tienda() {
   const sv = SOFTWARE.servicio;
   return `<section id="tienda"><div class="wrap">${encabezado(
-    "Piezas NFC + QR y el servicio",
-    "Elegí dónde empieza el contacto.",
-    "Cada pieza lleva chip NFC y QR impreso, y se paga una vez. El servicio, con el panel integrado, es mensual y sin permanencia.",
+    "Las piezas",
+    "Tres piezas.<br>El mismo toque.",
+    "Cada pieza lleva chip NFC y QR impreso y se paga una sola vez. ¿La querés con tu marca? Consultanos por WhatsApp y la diseñamos con vos. El servicio, con el panel integrado, es mensual y sin permanencia.",
   )}<div class="shop-grid" data-revelar>${PIEZAS.map(
     (p) => `<article class="shop-card">${foto(p.foto, `${p.nombre} de MetricsField con NFC y QR`) ?? `<div class="device" aria-hidden="true">${p.dibujo}</div>`}<h3>${p.nombre}</h3><p class="muted">${p.texto}</p><div class="price">${pesos(p.precio)}</div><small>Pago único · IVA no incluido</small><button class="btn dark" type="button" data-add="${p.nombre}" data-price="${p.precio}">Agregar al carrito</button></article>`,
   ).join("")}</div>
   <p class="tienda-sub">El servicio · sumalo al mismo pedido</p>
-  <article class="servicio-card"><h3>${sv.nombre}</h3><span class="precio-grande">$35.000<small> /mes + IVA</small></span><p class="muted" style="margin:0">Un solo panel para tus reseñas en Google y tu club de clientes. Sin permanencia.</p><ul><li>Reseñas en Google: toques al cartel, reseñas nuevas con respuesta sugerida y tu visibilidad.</li><li>Club de clientes con tarjeta en Google Wallet y seguimiento de quién vuelve (hoy en piloto).</li><li>Menú y linktree que cambiás cuando quieras, sin reimprimir.</li></ul>${sumarSoftware("servicio", "Sumar el servicio a mi pedido", "btn dark")}<small class="muted">Los menús con fotos de tus platos son un servicio aparte: <a href="${wa("Hola, quiero consultar por un menú con fotos de mis platos")}" target="_blank" rel="noopener">consultanos por WhatsApp</a>.</small></article>
+  <article class="servicio-card"><h3>${sv.nombre}</h3><span class="precio-grande">$35.000<small> /mes + IVA</small></span><p class="muted" style="margin:0">Un solo panel para tus reseñas en Google y tu club de clientes. Sin permanencia.</p><ul><li>Reseñas en Google: toques al cartel, reseñas nuevas con respuesta sugerida y tu visibilidad.</li><li>Club de clientes con tarjeta en el celular y seguimiento de quién vuelve (hoy en piloto).</li><li>Menú y Connect (tu página con tus links) que cambiás cuando quieras, sin reimprimir.</li></ul>${sumarSoftware("servicio", "Sumar el servicio a mi pedido", "btn dark")}<small class="muted">Los menús con fotos de tus platos son un servicio aparte: <a href="${wa("Hola, quiero consultar por un menú con fotos de mis platos")}" target="_blank" rel="noopener">consultanos por WhatsApp</a>.</small></article>
 </div></section>`;
 }
 
 // ---------------------------------------------------------------- home
 
 // MetricsField es UNA marca y un panel. Lo que se vende: que te elijan (reseñas
-// en Google) y que vuelvan (club de clientes en Google Wallet), más una carta con
+// en Google) y que vuelvan (club de clientes con tarjeta en el celular), más una carta con
 // links que se cambia sin reimprimir.
 // Cada cosa dice en qué estado está: no se promete lo que no existe todavía.
 const barras = (alturas) => `<div class="mini-barras">${alturas.map((h, i) => `<i style="--h:${h}%;--i:${i}"></i>`).join("")}</div>`;
@@ -139,8 +139,8 @@ const PUERTAS = [
   {
     href: "#carta",
     estado: ["ready", "Disponible"],
-    nombre: "Menú y linktree",
-    texto: "Tu menú y tu linktree siempre al día, sin reimprimir nada.",
+    nombre: "Menú y Connect",
+    texto: "Tu menú y tu página Connect siempre al día, sin reimprimir nada.",
     vis: `<div class="vis vis-car"><i style="width:82%"></i><i style="width:64%"></i><i style="width:74%"></i><span class="premio">Siempre actualizada</span></div>`,
   },
 ];
@@ -153,9 +153,9 @@ const CICLO = [
 ];
 
 const FAQ_HOME = [
-  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a posicionarse mejor en Google y a darles a sus clientes una razón para volver. Un sticker o una tarjeta NFC lleva a tus clientes a dejarte una reseña en Google; otra pieza los suma a tu club de clientes en Google Wallet; y tu menú digital y tu linktree los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis."],
+  ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a posicionarse mejor en Google y a darles a sus clientes una razón para volver. Un sticker o una tarjeta NFC lleva a tus clientes a dejarte una reseña en Google; otra pieza los suma a tu club de clientes con una tarjeta en el celular; y tu menú digital y tu página Connect (con tus links) los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis."],
   ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta PVC $10.000 y sticker NFC $15.000, más IVA. El servicio, con el panel integrado, cuesta $35.000 por mes + IVA, sin permanencia. Los menús con fotos de tus platos son un servicio aparte: consultanos."],
-  ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR, y la tarjeta del club vive en Google Wallet, que ya viene en Android."],
+  ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR. La tarjeta del club se guarda en Apple Wallet o se usa desde el navegador; Google Wallet está en camino."],
   ["¿Es seguro para mi ficha de Google?", "Sí. La pieza lleva a todos los clientes al mismo link público de Google para dejar su reseña, sin filtrar por calificación y sin premios a cambio, que es lo que piden las políticas de Google."],
   ["¿El club de clientes ya se puede contratar?", "Está en etapa piloto: lo estamos probando con pocos comercios antes de abrirlo. Si te interesa, escribinos y te sumamos a la lista."],
   ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles (los que están cerca del premio, los que hace tiempo no vuelven, los nuevos) y los contactás vos, solo si aceptaron recibir promociones."],
@@ -188,54 +188,57 @@ function home() {
   // Una idea por pantalla, mucho aire y un solo visual por bloque. Todo lo que se ve acá existe
   // hoy; lo que todavía no (Google Wallet abierto al público, avisos a los socios) no se promete.
   const cuerpo = `
-<section class="m-hero"><div class="wrap">
-  <ul class="m-chips" aria-label="Lo que ofrece MetricsField">
-    <li><a href="/reputacion">Reseñas en Google</a></li>
-    <li><a href="/loyalty">Club de clientes</a></li>
-    <li><a href="#carta">Menú y links</a></li>
-  </ul>
-  <h1 class="m-h1 m-h1-largo">Posicionate mejor en Google.<br><span class="m-azul">Dale a tus clientes una razón para volver.</span></h1>
-  <ul class="m-dos">
-    <li><b>Para posicionarte</b>Un sticker NFC lleva a tu cliente a dejarte una reseña en Google, con un toque.</li>
-    <li><b>Para que vuelva</b>Una tarjeta de sellos en su celular, con tu logo y tu premio.</li>
-  </ul>
-  <div class="m-acciones">${ext(wa("Hola, quiero una DEMO de MetricsField"), "Pedí tu demo gratis", "m-btn m-btn-pri")}<a class="m-link" href="#uso">Cómo funciona${flecha}</a></div>
-  <div class="m-escena" aria-label="La tarjeta del club en un celular, sumando sellos">
-    ${cel(["2", "4", "6", "8"].map((n, i) => img(`tarjeta-${n}`, i === 3 ? "Tarjeta de sellos completa: el premio está listo" : "Tarjeta de sellos del club en el celular", ` style="--i:${i}"${i === 0 ? ' fetchpriority="high"' : ""}`)).join(""), "h-cicla")}
-    <span class="m-ej">Datos de ejemplo</span>
+<section class="m-hero"><div class="wrap m-hero-grid">
+  <div class="m-hero-txt">
+    <ul class="m-chips" aria-label="Lo que ofrece MetricsField">
+      <li><a href="/reputacion">Reseñas en Google</a></li>
+      <li><a href="/loyalty">Club de clientes</a></li>
+      <li><a href="#carta">Menú y links</a></li>
+    </ul>
+    <h1 class="m-h1 m-h1-largo">Posicionate mejor en Google.<br><span class="m-azul">Dale a tus clientes una razón para volver.</span></h1>
+    <ul class="m-dos">
+      <li><b>Para posicionarte</b>Un sticker NFC lleva a tu cliente a dejarte una reseña en Google, con un toque.</li>
+      <li><b>Para que vuelva</b>Una tarjeta de sellos en su celular, con tu logo y tu premio.</li>
+    </ul>
+    <div class="m-acciones">${ext(wa("Hola, quiero una DEMO de MetricsField"), "Pedí tu demo gratis", "m-btn m-btn-pri")}<a class="m-link" href="#uso">Cómo funciona${flecha}</a></div>
+  </div>
+  <div class="m-vis" role="group" aria-label="El cartel del club en un mostrador, su tarjeta en el Wallet y un sticker para reseñas">
+    <img class="v-main" src="/landing/assets/img/home/cartel-club.webp" width="760" height="1013" fetchpriority="high" decoding="async" alt="Cartel del club de clientes de un comercio, en un soporte de acrílico sobre el mostrador, con el QR para sumarse">
+    <span class="v-pill v-pill-club">Club de clientes</span>
+    <figure class="v-wallet"><img src="/landing/assets/img/home/wallet-club.webp" width="664" height="352" decoding="async" alt="La tarjeta de sellos del club guardada en el Wallet del celular: el premio y los sellos que lleva"></figure>
+    <figure class="v-sticker"><img src="/landing/assets/img/productos/sticker-400.webp" srcset="/landing/assets/img/productos/sticker-400.webp 400w, /landing/assets/img/productos/sticker-560.webp 560w" sizes="220px" width="400" height="300" decoding="async" alt="Sticker NFC de MetricsField para pedir la reseña en Google"><span class="v-pill">Reseñas en Google</span></figure>
   </div>
 </div></section>
 
 <section class="m-sec m-uso" id="uso"><div class="wrap">
-  <p class="m-eyebrow" data-pre>Así de simple</p>
-  <h2 class="m-h2" data-pre>Un toque.<br>Y ya está.</h2>
-  <ol class="m-pasos">
-    ${PASOS.map(([n, t, d]) => `<li data-pre><span class="m-n">${n}</span><h3>${t}</h3><p>${d}</p></li>`).join("")}
-  </ol>
-</div></section>
-
-<section class="m-sec m-gancho" aria-label="El problema"><div class="wrap">
-  <p class="m-frase" data-pre>Todavía anotás las visitas en una libreta. <span class="m-tenue">Qué moderno.</span></p>
-</div></section>
-
-<section class="m-sec m-prod" id="productos"><div class="wrap">
-  <p class="m-eyebrow" data-pre>Lo que podés tener</p>
-  <h2 class="m-h2" data-pre>Tres cosas.<br>Un solo panel.</h2>
-  <div class="m-tiles">
-    <article class="m-tile m-tile-resenas" data-pre>
-      <div class="m-tile-txt"><h3>Más reseñas<br>en Google.</h3><p>Un toque y tu cliente cae directo en la pantalla para opinar. Sin apps y sin filtros.</p><a class="m-mas" href="/reputacion">Ver reseñas${flecha}</a></div>
-      <div class="m-tile-vis">${foto("sticker", "Sticker NFC de MetricsField listo para apoyar el celular", "m-foto") ?? ""}</div>
+  <p class="m-eyebrow" data-pre>Cómo funciona</p>
+  <h2 class="m-h2" data-pre>Así funciona,<br>paso a paso.</h2>
+  <div class="m-flujos">
+    <article class="m-flujo" data-pre>
+      <div class="m-flujo-vis"><img src="/landing/assets/img/productos/local-720.webp" srcset="/landing/assets/img/productos/local-560.webp 560w, /landing/assets/img/productos/local-720.webp 720w, /landing/assets/img/productos/local-960.webp 960w" sizes="(max-width: 900px) calc(100vw - 80px), 520px" width="960" height="720" loading="lazy" decoding="async" alt="Un mozo le acerca a un cliente la tarjeta NFC para que deje su reseña en Google"></div>
+      <p class="m-flujo-sub">Para posicionarte</p>
+      <h3>Reseñas en Google</h3>
+      <ol class="m-pasos-s">
+        <li><b>1</b><span>Tu cliente apoya el celular en tu sticker, tarjeta o standee, o escanea el QR.</span></li>
+        <li><b>2</b><span>Se abre directo la pantalla de Google para dejar su reseña. Sin apps y sin filtros: el mismo link para todos.</span></li>
+        <li><b>3</b><span>Vos ves en tu panel cuánta gente toca cada pieza y cómo van tus reseñas.</span></li>
+      </ol>
+      <a class="m-mas" href="#tienda">Ver las piezas${flecha}</a>
     </article>
-    <article class="m-tile m-tile-club" data-pre>
-      <div class="m-tile-txt"><h3>Un club que<br>da gusto llenar.</h3><p>Tu tarjeta de sellos, con tu logo y tus colores, en el celular de cada cliente.</p><a class="m-mas" href="/loyalty">Ver el club${flecha}</a></div>
-      <div class="m-tile-vis m-tile-cel">${cel(img("tarjeta-6", "Tarjeta de sellos del club con seis sellos"))}</div>
-    </article>
-    <article class="m-tile m-tile-menu" data-pre>
-      <div class="m-tile-txt"><h3>Tu carta,<br>siempre al día.</h3><p>Un QR que no cambia y un menú que sí. Cambiás un precio y ya está.</p><a class="m-mas" href="#carta">Ver cómo${flecha}</a></div>
-      <div class="m-tile-vis"><div class="m-minicarta" aria-hidden="true"><div class="h-linea"><span>Café con leche</span><span class="h-precio"><span class="viejo">$3.200</span><span class="nuevo">$3.500</span></span></div><div class="h-linea"><span>Medialunas x 3</span><span class="h-precio"><span>$2.900</span></span></div><div class="h-linea"><span>Tostado</span><span class="h-precio"><span>$5.800</span></span></div></div></div>
+    <article class="m-flujo" data-pre>
+      <div class="m-flujo-vis m-flujo-wallet"><img src="/landing/assets/img/home/wallet-club.webp" width="664" height="352" loading="lazy" decoding="async" alt="La tarjeta de sellos del club en el Wallet del celular, con el premio y los sellos que lleva"></div>
+      <p class="m-flujo-sub">Para que vuelvan</p>
+      <h3>Club de clientes</h3>
+      <ol class="m-pasos-s">
+        <li><b>1</b><span>Tu cliente escanea el QR de tu cartel, pone su nombre y su celular y guarda su tarjeta en el Wallet.</span></li>
+        <li><b>2</b><span>En cada compra, tu cajero escanea su QR y suma un sello. Queda anotado quién lo cargó.</span></li>
+        <li><b>3</b><span>Al completar la tarjeta, canjea su premio con el mismo QR.</span></li>
+      </ol>
+      <a class="m-mas" href="#club">Ver el club${flecha}</a>
     </article>
   </div>
 </div></section>
+${tienda()}
 
 <section class="h-club" id="club" data-club data-impeccable-ignore="cramped-padding"><div class="h-club-pista"><div class="h-club-pin"><div class="wrap h-club-grid">
   <div>
@@ -253,14 +256,16 @@ function home() {
 
 <section class="m-sec m-panel" id="panel"><div class="wrap m-panel-grid">
   <div data-pre>
-    <p class="m-eyebrow">Para vos, atrás del mostrador</p>
-    <h2 class="m-h2">Dejá de adivinar.<br><span class="m-azul">Medí quién vuelve.</span></h2>
-    <p class="m-lead">Reseñas y club en el mismo panel, con lo importante arriba y sin planillas.</p>
+    <p class="m-eyebrow">Tu panel</p>
+    <h2 class="m-h2">Medí cómo te va<br><span class="m-azul">contra tu competencia.</span></h2>
+    <p class="m-lead">Reseñas y club en un solo panel, con reportes que te llegan solos.</p>
     <ul class="m-datos">
-      <li><b>Cuántos vuelven</b><span>y cada cuánto</span></li>
-      <li><b>Qué premios piden</b><span>los que más mueven a tu gente</span></li>
-      <li><b>A quién hablarle</b><span>cerca del premio o hace tiempo que no vienen</span></li>
-      <li><b>Cada uno con su cuenta</b><span>la caja sella, vos ves todo</span></li>
+      <li><b>Tu competencia, a la vista</b><span>Sumá a tus competidores y compará tu calificación y las reseñas que captás contra las suyas.</span></li>
+      <li><b>Un informe cada lunes</b><span>El resumen de tu semana en Google: cómo te encontraron, tus reseñas y cómo te fue contra la competencia.</span></li>
+      <li><b>El resumen del mes</b><span>Para ver cómo evolucionás de un mes al otro.</span></li>
+      <li><b>Toques, pieza por pieza</b><span>Poné una pieza en cada caja o con cada mozo y mirá cuánta gente toca cada una.</span></li>
+      <li><b>Cuántos vuelven y cada cuánto</b><span>Los socios del club, sus visitas y a quién conviene hablarle.</span></li>
+      <li><b>Cada uno con su cuenta</b><span>La caja sella, vos ves todo el negocio.</span></li>
     </ul>
     <span class="m-ej m-ej-fijo">Datos de ejemplo</span>
   </div>
@@ -272,7 +277,7 @@ function home() {
     <p class="m-eyebrow">Menú y links</p>
     <h2 class="m-h2">Tu menú,<br><span class="m-azul">sin reimprimir.</span></h2>
     <p class="m-lead">El QR de la mesa siempre abre la versión de hoy. Un plato nuevo, un precio que cambió, el menú del día.</p>
-    <p class="m-p">Con un linktree propio: tu menú, tus redes, tu ubicación y tu WhatsApp en un solo link. ¿Querés fotos de tus platos? Las sacamos nosotros.</p>
+    <p class="m-p">Con Connect, tu página propia: tu menú, tus redes, tu ubicación y tu WhatsApp en un solo link. ¿Querés fotos de tus platos? Las sacamos nosotros.</p>
     <div class="m-acciones">${ext(wa("Hola, quiero consultar por un menú con fotos de mis platos"), "Consultar por el menú con fotos", "m-btn m-btn-pri")}</div>
   </div>
   <div data-pre><div class="h-carta" aria-label="Ejemplo de carta con un precio que cambia">
@@ -294,7 +299,7 @@ function home() {
   </ol>
   <p class="m-extra" data-pre><a class="m-mas" href="/herramientas">Hacé la cuenta con tus números${flecha}</a><a class="m-mas" href="/guias">Leé las guías${flecha}</a></p>
 </div></section>
-${tienda()}
+
 <section class="m-sec m-piloto" id="piloto"><div class="wrap">
   <p class="m-eyebrow m-claro">Estamos eligiendo los primeros comercios</p>
   <h2 class="m-h2">Sumate al piloto del club en Córdoba.</h2>
@@ -307,7 +312,7 @@ ${tienda()}
     ruta: "/",
     titulo: "MetricsField: reseñas en Google y club de clientes para tu local | Córdoba, Argentina",
     descripcion:
-      "Un sticker NFC para recibir reseñas en Google y una tarjeta de sellos en el celular de tus clientes para darles una razón para volver. Un solo panel, y un menú y un linktree que cambiás cuando quieras. Córdoba, Argentina.",
+      "Un sticker NFC para recibir reseñas en Google y una tarjeta de sellos en el celular de tus clientes para darles una razón para volver. Un solo panel, y un menú y una página Connect que cambiás cuando quieras. Córdoba, Argentina.",
     cuerpo,
     cssExtra: ["home.css"],
     scripts: ["/landing/assets/home.js"],
@@ -439,9 +444,9 @@ const VERTICALES = [
     nombre: "Club de clientes",
     demo: "loyalty",
     nombreLd: "MetricsField: club de clientes",
-    titulo: "Club de clientes con Google Wallet | MetricsField",
+    titulo: "Club de clientes con tarjeta en el celular | MetricsField",
     descripcion:
-      "Club de beneficios con tarjeta en Google Wallet: alta con un toque, sellos o puntos, canje en el mostrador y quién vuelve. En etapa piloto en Córdoba.",
+      "Club de beneficios con tarjeta en el celular (Apple Wallet o navegador): alta con un toque, sellos o puntos, canje en el mostrador y quién vuelve. En etapa piloto en Córdoba.",
     eyebrow: "Club de clientes · piloto · una razón para volver",
     h1: "Que tus clientes vuelvan, y saber quiénes son.",
     lead: "Un club de beneficios con la tarjeta en la billetera del celular. El cliente se suma con un toque, junta sellos y canjea en el mostrador. Vos armás el programa a tu medida y sabés quién vuelve, cada cuánto y qué beneficio funciona.",
@@ -449,7 +454,7 @@ const VERTICALES = [
     featuresEyebrow: "Qué incluye el piloto",
     featuresH2: "Una tarjeta que no se pierde.",
     features: [
-      ["Tarjeta en Google Wallet", "Se guarda en la billetera del celular, como una tarjeta de embarque. No hay app para instalar."],
+      ["Tarjeta en el celular", "Se guarda en Apple Wallet o se usa desde el navegador, sin instalar ninguna app. Google Wallet está en camino."],
       ["Tu programa a tu medida", "Elegís el premio, cuántos sellos hacen falta, tu color, tu sello y tu logo, y ves cómo queda la tarjeta antes de publicarla."],
       ["Sellos con un escaneo", "En el mostrador escaneás con el celular el QR de la tarjeta del cliente y le sumás el sello. Cada sello queda a nombre de quien lo cargó."],
       ["Canje seguro", "El código de canje sirve una sola vez y vence en 15 minutos. Cada operación queda registrada y se puede deshacer el mismo día."],
@@ -459,7 +464,7 @@ const VERTICALES = [
     pasosH2: "Así se suma un cliente.",
     pasos: [
       ["Toca la pieza", "El sticker o la tarjeta del mostrador abre la tarjeta del club."],
-      ["Se suma y la guarda", "Con su consentimiento, y un botón la deja en Google Wallet."],
+      ["Se suma y la guarda", "Con su consentimiento, y un botón la deja en Apple Wallet. También la puede usar desde el navegador."],
       ["Vuelve y muestra su QR", "En el mostrador lo escaneás y le sumás el sello."],
       ["Canjea su premio", "Con un código de un solo uso que validás vos."],
     ],
@@ -471,7 +476,7 @@ const VERTICALES = [
     guias: ["fidelizacion-de-clientes", "tarjeta-de-fidelidad-google-wallet", "clientes-recurrentes", "crm-gestion-de-clientes"],
     faq: [
       ["¿Ya se puede contratar?", "Todavía no como producto terminado: estamos haciendo un piloto con pocos comercios para ajustar el producto con uso real. Si te interesa, escribinos y te sumamos."],
-      ["¿Funciona con iPhone?", "La tarjeta del piloto es de Google Wallet, que viene en Android. En iPhone el cliente puede usar el club desde el navegador mientras sumamos Apple Wallet."],
+      ["¿Funciona con iPhone?", "Sí. En iPhone la tarjeta se guarda en Apple Wallet. En Android se usa desde el navegador mientras sumamos Google Wallet, que está en camino."],
       ["¿Qué datos de mis clientes se guardan?", "Solo los que el cliente acepta compartir al sumarse, y para lo que se le explicó. Los usás para tu club, no se venden ni se comparten."],
       ["¿Es lo mismo que pedir reseñas a cambio de un premio?", "No. El club premia visitas y compras. Las reseñas de Google no se premian, porque las políticas de Google lo prohíben."],
       ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles y los contactás vos, solo si aceptaron recibir promociones."],
@@ -479,7 +484,7 @@ const VERTICALES = [
     ctaH2: "La segunda visita es la que hace un cliente.",
     ctaP: "Buscamos comercios de Córdoba que quieran probar el club con nosotros y ayudarnos a mejorarlo.",
     ctasFinal: [ext(wa("Hola, quiero ser comercio piloto del club de clientes de MetricsField"), "Quiero ser piloto", "btn light"), `<a class="btn" href="/guias/fidelizacion-de-clientes">Leer la guía</a>`],
-    ldExtra: { serviceType: "Programa de fidelización de clientes con Google Wallet" },
+    ldExtra: { serviceType: "Programa de fidelización de clientes con tarjeta en el celular" },
   },
 ];
 

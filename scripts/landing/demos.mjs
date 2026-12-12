@@ -47,7 +47,7 @@ const ESCENAS = {
   "loy-alta": `<div class="tel tel-centro"><div class="tel-pantalla">
   <div class="pant-club"><span class="g-local">Club Café Ejemplo</span><span class="g-titulo">Cada 10 cafés, uno gratis</span>
     <label class="consent"><span class="check"></span>Acepto que guarden mis visitas para el club</label>
-    <span class="g-btn wallet">Agregar a Google Wallet</span></div>
+    <span class="g-btn wallet">Agregar a Wallet</span></div>
   <div class="pase"><span class="pase-cab">Club Café Ejemplo</span><b>3 de 10 sellos</b><div class="pase-sellos">${Array.from({ length: 10 }, (_, i) => `<i class="${i < 3 ? "lleno" : ""}"></i>`).join("")}</div></div>
 </div></div>`,
   "loy-canje": `<div class="tel tel-centro"><div class="tel-pantalla">
@@ -91,10 +91,10 @@ export const DEMOS = {
   },
   loyalty: {
     titulo: "De cliente de una vez a cliente que vuelve.",
-    bajada: "Así funciona el club de beneficios con la tarjeta en Google Wallet, del primer toque al canje.",
+    bajada: "Así funciona el club de beneficios con la tarjeta en el celular, del primer toque al canje.",
     pasos: [
       ["El problema", "mejorar", "La mayoría no vuelve, y no sabés quiénes son", "Todos los días entran clientes nuevos, pero sin una forma de reconocerlos no sabés quién volvió, cada cuánto ni qué los trae de nuevo.", "loy-problema"],
-      ["Cómo funciona", "dato", "Se suman con un toque y guardan la tarjeta", "El cliente toca el cartel, acepta sumarse al club y guarda la tarjeta en Google Wallet, sin instalar ninguna app y sin el riesgo de perderla como la de cartón.", "loy-alta"],
+      ["Cómo funciona", "dato", "Se suman con un toque y guardan la tarjeta", "El cliente toca el cartel, acepta sumarse al club y guarda la tarjeta en su celular, sin instalar ninguna app y sin el riesgo de perderla como la de cartón.", "loy-alta"],
       ["Cómo funciona", "dato", "Junta sellos y canjea en el mostrador", "Cada visita suma un sello. Cuando llega al beneficio, muestra un QR que sirve una sola vez: no se puede canjear dos veces con una captura.", "loy-canje"],
       ["Qué ganás", "bien", "Sabés quién vuelve y qué funciona", "Ves cuántos clientes tiene el club, cuántos vuelven y cada cuánto, y podés probar qué beneficio trae más visitas.", "loy-gana"],
     ],

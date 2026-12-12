@@ -36,25 +36,33 @@ body{background:var(--h-bg)}
 .m-mas{display:inline-block;margin-top:18px;font-weight:700;font-size:1.0625rem;color:var(--h-azul);text-decoration:none}
 .m-mas:hover{text-decoration:underline;text-underline-offset:4px}
 
-/* ---- primera pantalla ---- */
-.m-hero{padding:clamp(18px,2.4vw,36px) 0 0;text-align:center;overflow:hidden}
-.m-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 10px;margin:0 0 clamp(14px,1.8vw,22px);padding:0;list-style:none}
+/* ---- primera pantalla: el mensaje a la izquierda y las piezas reales a la derecha ---- */
+.m-hero{padding:clamp(18px,2.4vw,36px) 0 clamp(36px,5vw,72px);text-align:left;overflow:hidden}
+.m-hero-grid{display:grid;gap:36px;align-items:center}
+@media(min-width:960px){.m-hero-grid{grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:clamp(32px,4vw,64px)}}
+.m-chips{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px 10px;margin:0 0 clamp(14px,1.8vw,22px);padding:0;list-style:none}
 .m-chips a{display:inline-flex;align-items:center;min-height:44px;padding:9px 16px;border-radius:999px;background:#fff;font-size:.9375rem;font-weight:700;text-decoration:none;color:var(--h-ink);box-shadow:0 0 0 1px rgba(17,17,17,.1);transition:background .2s,color .2s}
 .m-chips a:hover{background:var(--h-ink);color:#fff}
-.m-h1-largo{font-size:clamp(30px,min(4.8vw,8.4vh),58px);line-height:1.06;max-width:30ch;margin-left:auto;margin-right:auto;text-wrap:balance}
-.m-h1-largo .m-azul{display:block}
+.m-h1-largo{font-size:clamp(30px,min(3.1vw,6.4vh),54px);line-height:1.07;max-width:none;margin:0;text-wrap:balance}
+.m-h1-largo .m-azul{display:block;margin-top:.12em}
 /* Qué hace, en dos líneas: una por producto, cada una con su para qué. */
-.m-dos{display:grid;gap:12px 28px;max-width:760px;margin:clamp(14px,1.8vw,22px) auto 0;padding:0;list-style:none;text-align:left}
-@media(min-width:720px){.m-dos{grid-template-columns:1fr 1fr}}
-.m-dos li{padding-top:12px;border-top:1.5px solid var(--h-ink);font-size:1.0625rem;line-height:1.45;color:#2c2c2c}
-.m-dos b{display:block;margin-bottom:3px;font-size:1.0625rem;letter-spacing:-.01em;color:var(--h-ink)}
-.m-hero .m-acciones{justify-content:center;margin-top:clamp(18px,2.2vw,26px)}
+.m-dos{display:grid;gap:10px;max-width:520px;margin:clamp(14px,1.8vw,22px) 0 0;padding:0;list-style:none}
+.m-dos li{padding-top:10px;border-top:1.5px solid var(--h-ink);font-size:1.0625rem;line-height:1.45;color:#2c2c2c}
+.m-dos b{display:block;margin-bottom:2px;font-size:1.0625rem;letter-spacing:-.01em;color:var(--h-ink)}
+.m-hero .m-acciones{justify-content:flex-start;margin-top:clamp(16px,2vw,24px)}
 .m-hero .m-chips,.m-hero .m-h1,.m-hero .m-dos,.m-hero .m-acciones{animation:m-sube .8s cubic-bezier(.2,.7,.2,1) both}
 .m-hero .m-h1{animation-delay:.07s}.m-hero .m-dos{animation-delay:.16s}.m-hero .m-acciones{animation-delay:.25s}
 @keyframes m-sube{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:none}}
-.m-escena{position:relative;display:grid;place-items:end center;margin-top:clamp(28px,4vw,56px);padding-top:24px;animation:m-sube 1s .3s cubic-bezier(.2,.7,.2,1) both}
-.m-escena::before{content:"";position:absolute;left:50%;top:6%;width:min(640px,112vw);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:var(--h-pastel);opacity:.7;pointer-events:none}
-.m-escena .h-cel{margin-bottom:-14%}
+/* Las piezas reales: el cartel del club en el mostrador, su tarjeta en el Wallet y el sticker de reseñas. */
+.m-vis{position:relative;width:100%;max-width:540px;margin:0 auto;aspect-ratio:1/1.1;animation:m-sube 1s .25s cubic-bezier(.2,.7,.2,1) both}
+@media(min-width:960px){.m-vis{height:min(620px,calc(100vh - 132px));width:auto;max-width:100%;margin:0 0 0 auto}}
+.v-main{position:absolute;top:0;right:0;width:78%;height:100%;object-fit:cover;border-radius:28px;box-shadow:0 40px 70px -28px rgba(17,17,17,.4)}
+.v-wallet,.v-sticker{position:absolute;margin:0;overflow:hidden;background:#fff;box-shadow:0 26px 50px -18px rgba(17,17,17,.45)}
+.v-wallet{right:-3%;bottom:6%;width:56%;border-radius:20px;transform:rotate(3deg)}
+.v-wallet img,.v-sticker img{display:block;width:100%;height:auto}
+.v-sticker{left:0;top:14%;width:38%;border-radius:18px;transform:rotate(-4deg)}
+.v-pill{position:absolute;left:10px;top:10px;background:#fff;border-radius:999px;font-size:.8125rem;font-weight:700;padding:5px 11px;color:var(--h-ink);box-shadow:0 0 0 1px rgba(17,17,17,.1)}
+.v-pill-club{left:calc(22% + 14px);top:14px;z-index:2}
 .m-ej{position:absolute;right:max(16px,calc(50% - 360px));bottom:26px;background:#fff;border-radius:999px;font-size:.8125rem;font-weight:600;padding:6px 13px;color:var(--h-gris);box-shadow:0 0 0 1px rgba(17,17,17,.1);z-index:2}
 .m-ej-fijo{position:static;display:inline-block;margin-top:26px}
 
@@ -68,35 +76,29 @@ body{background:var(--h-bg)}
 .h-cicla img:first-child{opacity:0}
 @keyframes h-ciclo{0%{opacity:0}4%{opacity:1}25%{opacity:1}29%{opacity:0}100%{opacity:0}}
 
-/* ---- así de simple ---- */
-.m-uso{background:#fff;text-align:center}
-.m-uso .m-h2{margin:0 auto}
+/* ---- cómo funciona: los dos recorridos, paso a paso ---- */
+.m-uso{background:#fff}
+.m-flujos{display:grid;gap:20px;margin-top:clamp(32px,4.5vw,56px)}
+@media(min-width:900px){.m-flujos{grid-template-columns:1fr 1fr;gap:28px}}
+.m-flujo{background:var(--h-bg);border-radius:28px;padding:clamp(20px,2.4vw,32px);display:flex;flex-direction:column}
+.m-flujo-vis{border-radius:20px;overflow:hidden;aspect-ratio:16/10;background:#fff}
+.m-flujo-vis img{display:block;width:100%;height:100%;object-fit:cover}
+.m-flujo-wallet{display:grid;place-items:center;background:var(--h-pastel);padding:clamp(18px,2.4vw,30px)}
+.m-flujo-wallet img{width:min(100%,430px);height:auto;border-radius:18px;box-shadow:0 22px 40px -16px rgba(17,17,17,.35)}
+.m-flujo-sub{margin:22px 0 4px;font-size:.9375rem;font-weight:700;color:var(--h-azul)}
+.m-flujo h3{margin:0;font-size:clamp(1.5rem,2.2vw,1.9rem);letter-spacing:-.045em;line-height:1.1}
+.m-pasos-s{display:grid;gap:14px;margin:20px 0 0;padding:0;list-style:none}
+.m-pasos-s li{display:grid;grid-template-columns:34px 1fr;gap:14px;align-items:start;font-size:1.0625rem;line-height:1.5;color:#2c2c2c}
+.m-pasos-s b{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--h-ink);color:#fff;font-size:.9375rem}
+.m-flujo .m-mas{margin-top:auto;padding-top:22px}
+
+/* ---- pasos numerados (cómo empezar) ---- */
 .m-pasos{display:grid;gap:36px;margin:clamp(36px,5vw,64px) 0 0;padding:0;list-style:none;text-align:left}
 @media(min-width:860px){.m-pasos{grid-template-columns:repeat(3,1fr);gap:48px}}
 .m-pasos li{border-top:1.5px solid var(--h-ink);padding-top:22px}
 .m-n{display:block;font-size:clamp(40px,4vw,56px);font-weight:800;letter-spacing:-.06em;line-height:1;color:var(--h-azul)}
 .m-pasos h3{margin:12px 0 6px;font-size:1.4rem;line-height:1.2;letter-spacing:-.035em}
 .m-pasos p{margin:0;font-size:1.0625rem;line-height:1.6;color:#3a3a3a;max-width:34ch}
-
-/* ---- la frase ---- */
-.m-gancho{background:var(--h-ink);color:#fff;padding:clamp(72px,11vw,150px) 0}
-.m-frase{margin:0 auto;max-width:20ch;text-align:center;font-size:clamp(34px,min(5.6vw,10vh),76px);line-height:1.08;letter-spacing:-.058em;font-weight:800}
-.m-gancho .m-tenue{color:#8d8d8d}
-
-/* ---- los tres productos ---- */
-.m-prod .m-h2{max-width:14ch}
-.m-tiles{display:grid;gap:18px;margin-top:clamp(32px,4.5vw,56px)}
-@media(min-width:960px){.m-tiles{grid-template-columns:repeat(3,1fr);gap:20px}}
-.m-tile{display:flex;flex-direction:column;justify-content:space-between;min-height:470px;border-radius:28px;overflow:hidden;background:#fff;padding:clamp(28px,3vw,40px) clamp(24px,2.6vw,36px) 0}
-.m-tile-club{background:var(--h-pastel)}
-.m-tile-menu{background:var(--h-tan)}
-.m-tile h3{margin:0;font-size:clamp(26px,2.3vw,34px);line-height:1.1;letter-spacing:-.045em}
-.m-tile p{margin:14px 0 0;font-size:1.0625rem;line-height:1.55;color:#3a3a3a;max-width:30ch}
-.m-tile-vis{display:flex;justify-content:center;align-items:flex-end;margin-top:28px}
-.m-foto{width:calc(100% + 2 * clamp(24px,2.6vw,36px));max-width:none;margin:0 calc(-1 * clamp(24px,2.6vw,36px));height:240px;object-fit:cover}
-.m-tile-cel .h-cel{width:230px;margin-bottom:-120px}
-.m-minicarta{width:100%;background:#fff;border-radius:22px 22px 0 0;padding:6px 22px 14px;box-shadow:0 -10px 40px -18px rgba(17,17,17,.25)}
-.m-minicarta .h-linea:last-child{border-bottom:0}
 
 /* ---- el club: la tarjeta se llena al bajar ---- */
 .h-club{background:var(--h-ink);color:#fff;padding:0}
@@ -128,7 +130,6 @@ body{background:var(--h-bg)}
 .m-panel-grid{display:grid;gap:48px;align-items:center}
 @media(min-width:960px){.m-panel-grid{grid-template-columns:1.05fr .95fr;gap:88px}}
 .m-datos{display:grid;gap:0 36px;margin:26px 0 0;padding:0;list-style:none}
-@media(min-width:620px){.m-datos{grid-template-columns:1fr 1fr}}
 .m-datos li{padding:16px 0;border-top:1px solid var(--h-linea)}
 .m-datos b{display:block;font-size:1.125rem;letter-spacing:-.025em}
 .m-datos span{font-size:1rem;color:var(--h-gris);line-height:1.5}
@@ -195,7 +196,7 @@ body{background:var(--h-bg)}
 .h-pre{opacity:0;transform:translateY(28px)}
 .h-in{opacity:1;transform:none;transition:opacity .8s ease,transform .8s cubic-bezier(.2,.7,.2,1)}
 @media(prefers-reduced-motion:reduce){
-  .m-hero *,.m-escena{animation:none!important}
+  .m-hero *,.m-vis{animation:none!important}
   .h-cicla img{animation:none!important}.h-cicla img:first-child{opacity:0}.h-cicla img:last-child{opacity:1}
   .h-precio .viejo,.h-precio .nuevo{animation:none!important}.h-precio .nuevo{opacity:0}
   .h-pre{opacity:1;transform:none}
