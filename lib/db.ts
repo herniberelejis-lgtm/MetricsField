@@ -25,3 +25,4 @@ export * from "./db/conclusiones";
 export * from "./db/ubicaciones";
 export * from "./db/laboratorio";
 export * from "./db/autogestion";
+export * from "./db/panel-equipo";
