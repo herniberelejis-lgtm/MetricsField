@@ -7,14 +7,18 @@
   var $ = function (s, c) { return (c || document).querySelector(s); };
   var $$ = function (s, c) { return Array.prototype.slice.call((c || document).querySelectorAll(s)); };
   var clamp = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+  // Lo que aparece y desaparece (los avisos de la primera pantalla) solo se esconde si el script anda.
+  document.documentElement.classList.add("f-js");
 
   // 1) Aparición suave de los bloques al bajar. Solo se esconde lo que está debajo del pliegue: lo que
   //    ya se ve al cargar no parpadea. El HTML se ve completo; recién acá, con JavaScript andando, se
   //    esconden los que faltan para revelarlos al llegar.
   var bloques = $$("[data-pre]");
+  var ioVivo = false;
   if (!reducido && "IntersectionObserver" in window) {
     var alto = window.innerHeight || 800;
     var obs = new IntersectionObserver(function (items) {
+      ioVivo = true;
       items.forEach(function (it) {
         if (it.isIntersecting) { it.target.classList.add("h-in"); obs.unobserve(it.target); }
       });
@@ -24,6 +28,28 @@
       b.classList.add("h-pre");
       b.style.transitionDelay = Math.min(i % 4, 3) * 70 + "ms";
       obs.observe(b);
+    });
+    // Si el observador nunca responde (un navegador raro, una extensión), nada queda escondido.
+    setTimeout(function () {
+      if (!ioVivo) bloques.forEach(function (b) { b.classList.add("h-in"); });
+    }, 2500);
+    // Quien navega con el teclado llega a un enlace escondido: se muestra al instante.
+    document.addEventListener("focusin", function (e) {
+      var b = e.target && e.target.closest ? e.target.closest(".h-pre") : null;
+      if (b) { b.classList.add("h-in", "h-ya"); }
+    });
+  }
+
+  // Pausa de las animaciones (WCAG 2.2.2): detiene el brillo, lo que flota y el bucle de la tarjeta.
+  var quieto = false;
+  var botonPausa = $("[data-pausa]");
+  if (botonPausa) {
+    if (reducido) botonPausa.hidden = true;
+    botonPausa.addEventListener("click", function () {
+      quieto = !quieto;
+      document.documentElement.classList.toggle("f-quieto", quieto);
+      botonPausa.setAttribute("aria-pressed", quieto ? "true" : "false");
+      botonPausa.textContent = quieto ? "Reanudar animaciones" : "Pausar animaciones";
     });
   }
 
@@ -38,7 +64,7 @@
     var t = $("[data-card-txt]", card);
     if (t) {
       var f = 8 - n;
-      t.textContent = n >= 8 ? "¡Tarjeta completa! Tu café gratis te espera." : "Te falta" + (f === 1 ? "" : "n") + " " + f + " sello" + (f === 1 ? "" : "s") + " para tu café gratis.";
+      t.textContent = n >= 8 ? "Tarjeta completa. Tu café gratis te espera." : "Te falta" + (f === 1 ? "" : "n") + " " + f + " sello" + (f === 1 ? "" : "s") + " para tu café gratis.";
     }
     card.classList.toggle("listo", n >= 8);
   }
@@ -58,7 +84,7 @@
     };
     var paso = function () {
       clearTimeout(timer);
-      if (!visible || document.hidden) { timer = setTimeout(paso, 600); return; }
+      if (!visible || document.hidden || quieto) { timer = setTimeout(paso, 600); return; }
       if (n >= 8) {
         // Premio listo: se queda un rato en verde y vuelve a empezar.
         destello(toastPremio, 2600);
