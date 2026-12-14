@@ -556,3 +556,10 @@ CREATE TABLE IF NOT EXISTS club_ajustes (
   campania_sellos  INTEGER NOT NULL DEFAULT 0 CHECK (campania_sellos BETWEEN 0 AND 11),
   actualizado_en   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Migración 029: en qué local se hizo cada sello o canje (el club es de la marca). Sin FK a propósito: el libro de
+-- puntos bloquea los UPDATE y un ON DELETE SET NULL fallaría. Ver db/migrations/029_club_por_local.sql.
+ALTER TABLE movimientos_puntos ADD COLUMN IF NOT EXISTS local_id TEXT;
+ALTER TABLE canjes             ADD COLUMN IF NOT EXISTS local_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_movimientos_local ON movimientos_puntos (local_id, creado_en) WHERE local_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_canjes_local      ON canjes (local_id, validado_en)          WHERE local_id IS NOT NULL;

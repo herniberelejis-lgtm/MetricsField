@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Card } from "@/components/ui";
 import TiraMetricas from "@/components/portal/TiraMetricas";
 import SegmentosClub from "@/components/portal/SegmentosClub";
@@ -36,6 +37,7 @@ export default function PanelSeguimiento({
   meta,
   conCartel,
   socios,
+  porLocal,
 }: {
   metricas: MetricasLoyalty;
   toques30d: number;
@@ -47,6 +49,8 @@ export default function PanelSeguimiento({
   meta: number;
   conCartel: boolean;
   socios: SocioSeguimiento[];
+  /** Desglose por local (solo si la marca tiene más de uno). */
+  porLocal?: ReactNode;
 }) {
   const top = topClientes(socios);
   const mezcla = nuevosVsRecurrentes(socios);
@@ -69,6 +73,8 @@ export default function PanelSeguimiento({
         <h2 className="text-[15px] font-bold text-slate-900">Seguimiento del club</h2>
         <p className="mt-0.5 text-[13px] text-slate-600">Cómo viene tu programa y a quiénes les conviene que les hables vos. Últimos 30 días.</p>
       </div>
+
+      {porLocal}
 
       <TiraMetricas
         etiqueta="Resumen del club"

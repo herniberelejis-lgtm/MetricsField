@@ -352,8 +352,11 @@ export async function acreditarMisionCaja(datos: {
   membresiaId: string;
   misionId: string;
   actor: string;
+  /** En qué local se hizo (migración 029). */
+  localId?: string;
 }): Promise<ResultadoMisionCaja> {
-  const { comercioId, membresiaId, misionId, actor } = datos;
+  const { comercioId, membresiaId, misionId, actor, localId } = datos;
+  const conLocal = await columnasDeLocalDisponibles();
   try {
     return await sql.begin(async (tx): Promise<ResultadoMisionCaja> => {
       // El mismo candado de la Caja: dos cajeros a la vez no pueden pasarse del tope diario.
@@ -388,8 +391,8 @@ export async function acreditarMisionCaja(datos: {
           return { ok: false, error: tope.error };
         }
         await tx`
-          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, mision_id, idem_clave, actor)
-          VALUES (${membresiaId}, ${mision.puntos}, 'mision', ${misionId}, ${clave}, ${actor})`;
+          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, mision_id, idem_clave, actor${colLocal(tx, conLocal, localId)})
+          VALUES (${membresiaId}, ${mision.puntos}, 'mision', ${misionId}, ${clave}, ${actor}${valLocal(tx, conLocal, localId)})`;
         await tx`
           INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle)
           VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'mision_completada', ${`caja:${mision.tipo}:${mision.id}`})`;
@@ -860,7 +863,8 @@ export type ResultadoValidacion =
  * tiene que ser de ESTE comercio. Además se toma el candado de saldo de la
  * membresía antes de leer el saldo: dos códigos distintos de la misma
  * persona validados a la vez no gastan dos veces los mismos puntos. */
-export async function validarCanje(comercioId: string, codigoCrudo: string, quien: string): Promise<ResultadoValidacion> {
+export async function validarCanje(comercioId: string, codigoCrudo: string, quien: string, localId?: string): Promise<ResultadoValidacion> {
+  const conLocal = await columnasDeLocalDisponibles();
   const codigo = String(codigoCrudo ?? "").slice(0, 40).toUpperCase().replace(/[^A-Z0-9]/g, "");
   if (codigo.length !== 6) return { ok: false, error: "El código tiene 6 letras y números." };
   return sql.begin(async (tx): Promise<ResultadoValidacion> => {
@@ -915,11 +919,11 @@ export async function validarCanje(comercioId: string, codigoCrudo: string, quie
     const saldo = Number(saldoRows[0].saldo);
     if (saldo < costo) return { ok: false, error: `Al cliente no le alcanzan los puntos (tiene ${saldo}).` };
     await tx`
-      INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave)
-      VALUES (${c.membresia_id as string}, ${-costo}, 'canje', ${`canje:${codigo}`})
+      INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave${colLocal(tx, conLocal, localId)})
+      VALUES (${c.membresia_id as string}, ${-costo}, 'canje', ${`canje:${codigo}`}${valLocal(tx, conLocal, localId)})
     `;
     await tx`
-      UPDATE canjes SET validado = TRUE, validado_en = now(), admin_email = ${quien} WHERE id = ${codigo}
+      UPDATE canjes SET validado = TRUE, validado_en = now(), admin_email = ${quien}${conLocal && localId ? tx`, local_id = ${localId}` : tx``} WHERE id = ${codigo}
     `;
     return {
       ok: true,
@@ -1147,6 +1151,42 @@ export async function contarTarjetasConError(comercioId: string): Promise<number
 // toda consulta exige comercio_id y la membresía tiene que ser de ese local.
 
 const TZ_CAJA = "America/Argentina/Cordoba";
+// ---------- En qué local se hizo cada cosa (migración 029) ----------
+// El club es de la marca y se usa en varios locales: cada sello y cada canje guarda el local donde se hizo.
+// El código tiene que andar CON o SIN la migración (los cambios de esquema no se aplican solos): sin las
+// columnas, todo se registra igual, solo que sin el local.
+
+let cacheLocal: { ok: boolean; hasta: number } | null = null;
+
+/** ¿Existen las columnas `local_id` (migración 029)? Una vez que existen no se vuelve a preguntar; si faltan, se
+ * vuelve a mirar cada minuto (para notar la migración sin reiniciar nada). */
+export async function columnasDeLocalDisponibles(): Promise<boolean> {
+  const ahora = Date.now();
+  if (cacheLocal && (cacheLocal.ok || ahora < cacheLocal.hasta)) return cacheLocal.ok;
+  try {
+    const r = await sql`
+      SELECT COUNT(*)::int AS n FROM information_schema.columns
+      WHERE table_schema = current_schema() AND column_name = 'local_id' AND table_name IN ('movimientos_puntos', 'canjes')`;
+    cacheLocal = { ok: Number(r[0].n) === 2, hasta: ahora + 60_000 };
+  } catch {
+    cacheLocal = { ok: false, hasta: ahora + 60_000 };
+  }
+  return cacheLocal.ok;
+}
+
+/** Solo para pruebas: vuelve a mirar si existen las columnas de la migración 029. */
+export function olvidarColumnasDeLocal(): void {
+  cacheLocal = null;
+}
+
+/** Para sumar `, local_id` a la lista de columnas y `, <valor>` a los valores de un INSERT (vacío sin migración). */
+function colLocal(tx: postgres.Sql | postgres.TransactionSql, conLocal: boolean, localId: string | undefined) {
+  return conLocal && localId ? tx`, local_id` : tx``;
+}
+function valLocal(tx: postgres.Sql | postgres.TransactionSql, conLocal: boolean, localId: string | undefined) {
+  return conLocal && localId ? tx`, ${localId}` : tx``;
+}
+
 const MSG_FALTA_018 = "Falta aplicar la migración 018 en la base de datos. Avisale al equipo de MetricsField.";
 
 function esColumnaFaltante(e: unknown): boolean {
@@ -1203,8 +1243,11 @@ export async function acreditarSellosCaja(datos: {
   puntosPorVisita: number;
   clave: string;
   actor: string;
+  /** En qué local se hizo (migración 029). */
+  localId?: string;
 }): Promise<ResultadoSumaCaja> {
-  const { comercioId, membresiaId, sellos, puntosPorVisita, clave, actor } = datos;
+  const { comercioId, membresiaId, sellos, puntosPorVisita, clave, actor, localId } = datos;
+  const conLocal = await columnasDeLocalDisponibles();
   const claveIdem = `compra:${membresiaId}:${clave}`;
   try {
     return await sql.begin(async (tx): Promise<ResultadoSumaCaja> => {
@@ -1246,8 +1289,8 @@ export async function acreditarSellosCaja(datos: {
         return { ok: false, error: tope.error };
       }
       await tx`
-        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
-        VALUES (${membresiaId}, ${sellos * pv}, 'compra', ${claveIdem}, ${actor})`;
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor${colLocal(tx, conLocal, localId)})
+        VALUES (${membresiaId}, ${sellos * pv}, 'compra', ${claveIdem}, ${actor}${valLocal(tx, conLocal, localId)})`;
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'compra_acreditada', ${`+${sellos}`})`;
       const s = await tx`SELECT COALESCE(SUM(delta), 0) AS saldo FROM movimientos_puntos WHERE membresia_id = ${membresiaId}`;
       return { ok: true, repetido: false, saldo: Number(s[0].saldo), sellos, nombre };
@@ -1284,8 +1327,11 @@ export async function canjearPremioCaja(datos: {
   beneficioId: string;
   clave: string;
   actor: string;
+  /** En qué local se hizo (migración 029). */
+  localId?: string;
 }): Promise<ResultadoCanjeCaja> {
-  const { comercioId, membresiaId, beneficioId, clave, actor } = datos;
+  const { comercioId, membresiaId, beneficioId, clave, actor, localId } = datos;
+  const conLocal = await columnasDeLocalDisponibles();
   // El prefijo evita que un identificador de operación choque con un código de 6 letras.
   const canjeId = `qr-${clave}`;
   const claveIdem = `canje:${canjeId}`;
@@ -1356,12 +1402,12 @@ export async function canjearPremioCaja(datos: {
       if (!intermedio) await tx`UPDATE canjes SET expira_en = now() WHERE membresia_id = ${membresiaId} AND NOT validado AND expira_en > now()`;
       // costo_puntos del canje = lo que se descontó (0 en un intermedio): deshacerlo devuelve eso y nada más.
       await tx`
-        INSERT INTO canjes (id, membresia_id, beneficio_id, comercio_id, costo_puntos, validado, validado_en, admin_email, expira_en)
-        VALUES (${canjeId}, ${membresiaId}, ${beneficioId}, ${comercioId}, ${cobro}, TRUE, now(), ${actor}, now())`;
+        INSERT INTO canjes (id, membresia_id, beneficio_id, comercio_id, costo_puntos, validado, validado_en, admin_email, expira_en${colLocal(tx, conLocal, localId)})
+        VALUES (${canjeId}, ${membresiaId}, ${beneficioId}, ${comercioId}, ${cobro}, TRUE, now(), ${actor}, now()${valLocal(tx, conLocal, localId)})`;
       if (cobro > 0) {
         await tx`
-          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
-          VALUES (${membresiaId}, ${-cobro}, 'canje', ${claveIdem}, ${actor})`;
+          INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor${colLocal(tx, conLocal, localId)})
+          VALUES (${membresiaId}, ${-cobro}, 'canje', ${claveIdem}, ${actor}${valLocal(tx, conLocal, localId)})`;
       }
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mem[0].cliente_final_id as string}, 'canje_validado', ${intermedio ? "qr_intermedio" : "qr"})`;
       return { ok: true, repetido: false, saldo: saldo - cobro, beneficio: premio[0].nombre as string, cliente: nombre, costoPuntos: cobro, membresiaId };
@@ -1479,6 +1525,8 @@ export type FilaMovimientoCaja = {
   actor: string;
   socio: string;
   deshecho: boolean;
+  /** En qué local se hizo (migración 029). null = sin dato (antes de la migración o de antes del club por marca). */
+  localId?: string | null;
 };
 
 /** Movimientos de caja de hoy (compras y sus ajustes) de ESTE local, y cuándo empezó el día. Los premios
@@ -1502,6 +1550,13 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
         AND mp.creado_en >= (date_trunc('day', now() AT TIME ZONE ${TZ_CAJA}) AT TIME ZONE ${TZ_CAJA})
       ORDER BY mp.creado_en DESC, mp.id DESC
       LIMIT ${limite}`;
+    // En qué local se hizo cada uno (migración 029): consulta aparte para que esta ande también sin la migración.
+    let locales = new Map<number, string | null>();
+    if (rows.length > 0 && (await columnasDeLocalDisponibles())) {
+      const ids = rows.map((r) => Number(r.id));
+      const l = await sql`SELECT id, local_id FROM movimientos_puntos WHERE id IN ${sql(ids)}`;
+      locales = new Map(l.map((x) => [Number(x.id), (x.local_id as string | null) ?? null]));
+    }
     return {
       inicioDelDia,
       migracionPendiente: false,
@@ -1513,6 +1568,7 @@ export async function getMovimientosCaja(comercioId: string, limite = 60): Promi
         actor: (r.actor as string) || "",
         socio: r.nombre as string,
         deshecho: Boolean(r.deshecho),
+        localId: locales.get(Number(r.id)) ?? null,
       })),
     };
   } catch (e) {
@@ -1530,8 +1586,11 @@ export async function deshacerCompraCaja(datos: {
   actor: string;
   /** Si viene, solo se puede deshacer lo que cargó esa persona (un empleado no deshace lo de otro). */
   soloDe?: string;
+  /** En qué local se hizo (migración 029). */
+  localId?: string;
 }): Promise<ResultadoDeshacer> {
-  const { comercioId, movimientoId, actor, soloDe } = datos;
+  const { comercioId, movimientoId, actor, soloDe, localId } = datos;
+  const conLocal = await columnasDeLocalDisponibles();
   try {
     return await sql.begin(async (tx): Promise<ResultadoDeshacer> => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
@@ -1556,8 +1615,8 @@ export async function deshacerCompraCaja(datos: {
       const delta = Number(mov.delta);
       if (saldo < delta) return { ok: false, error: "El socio ya usó esos sellos en un canje: no se puede deshacer." };
       await tx`
-        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
-        VALUES (${membresiaId}, ${-delta}, 'ajuste_manual', ${claveIdem}, ${actor})`;
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor${colLocal(tx, conLocal, localId)})
+        VALUES (${membresiaId}, ${-delta}, 'ajuste_manual', ${claveIdem}, ${actor}${valLocal(tx, conLocal, localId)})`;
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${mov.cliente_final_id as string}, 'compra_deshecha', ${`-${delta}`})`;
       return { ok: true, repetido: false, saldo: saldo - delta, membresiaId };
     });
@@ -1578,8 +1637,11 @@ export async function deshacerPremioEntregado(datos: {
   comercioId: string;
   canjeId: string;
   actor: string;
+  /** En qué local se hizo (migración 029). */
+  localId?: string;
 }): Promise<ResultadoDeshacerPremio> {
-  const { comercioId, canjeId, actor } = datos;
+  const { comercioId, canjeId, actor, localId } = datos;
+  const conLocal = await columnasDeLocalDisponibles();
   try {
     return await sql.begin(async (tx): Promise<ResultadoDeshacerPremio> => {
       await tx`SELECT pg_advisory_xact_lock(hashtext(${`caja:${comercioId}`}))`;
@@ -1608,8 +1670,8 @@ export async function deshacerPremioEntregado(datos: {
       // Un premio intermedio se entregó sin descontar (costo 0): el movimiento de 0 deja la marca de "deshecho"
       // (el premio vuelve a estar disponible en la vuelta) sin tocar el saldo.
       await tx`
-        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor)
-        VALUES (${membresiaId}, ${costo}, 'ajuste_manual', ${claveIdem}, ${actor})`;
+        INSERT INTO movimientos_puntos (membresia_id, delta, motivo, idem_clave, actor${colLocal(tx, conLocal, localId)})
+        VALUES (${membresiaId}, ${costo}, 'ajuste_manual', ${claveIdem}, ${actor}${valLocal(tx, conLocal, localId)})`;
       await tx`INSERT INTO eventos_loyalty (comercio_id, cliente_final_id, tipo, detalle) VALUES (${comercioId}, ${c.cliente_final_id as string}, 'premio_deshecho', ${`+${costo}`})`;
       return { ok: true, repetido: false, saldo: saldo + costo, membresiaId, beneficio: c.beneficio as string, cliente: c.cliente as string };
     });
@@ -1734,4 +1796,38 @@ export async function getPremiosMasCanjeados(comercioId: string, dias = 30, limi
     LIMIT ${limite}
   `;
   return rows.map((r) => ({ nombre: r.nombre as string, canjes: Number(r.n) }));
+}
+
+// ---------- Actividad del club por local ----------
+
+export type ActividadLocal = {
+  /** null = sin local asignado (movimientos de antes de la migración 029 o de antes del club por marca). */
+  localId: string | null;
+  visitas: number;
+  premios: number;
+};
+
+/** Visitas (compras acreditadas en la Caja) y premios entregados de los últimos `dias` días, por local, del club
+ * de la cuenta `clubId`. No cuenta lo que se deshizo. `disponible: false` si todavía falta la migración 029. */
+export async function getActividadPorLocal(clubId: string, dias = 30): Promise<{ disponible: boolean; filas: ActividadLocal[] }> {
+  if (!(await columnasDeLocalDisponibles())) return { disponible: false, filas: [] };
+  const rows = await sql`
+    SELECT mp.local_id,
+           COUNT(*) FILTER (WHERE mp.motivo = 'compra' AND mp.delta > 0)::int AS visitas,
+           COUNT(*) FILTER (WHERE mp.motivo = 'canje')::int AS premios
+    FROM movimientos_puntos mp
+    JOIN membresias m ON m.id = mp.membresia_id
+    WHERE m.comercio_id = ${clubId}
+      AND mp.motivo IN ('compra', 'canje')
+      AND mp.creado_en >= now() - (${String(Math.max(1, Math.floor(dias)))}::text || ' days')::interval
+      AND NOT EXISTS (
+        SELECT 1 FROM movimientos_puntos u
+        WHERE u.idem_clave = CASE WHEN mp.motivo = 'compra' THEN 'deshacer:' || mp.id::text
+                                  ELSE 'deshacer-premio:' || substr(mp.idem_clave, 7) END
+      )
+    GROUP BY mp.local_id`;
+  return {
+    disponible: true,
+    filas: rows.map((r) => ({ localId: (r.local_id as string | null) ?? null, visitas: Number(r.visitas), premios: Number(r.premios) })),
+  };
 }

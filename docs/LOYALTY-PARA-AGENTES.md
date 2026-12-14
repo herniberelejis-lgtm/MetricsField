@@ -201,8 +201,14 @@ sirven en cualquiera de sus locales. Por eso:
 - `/l/<local>` redirige a `/l/<club>`; el cartel de un local con destino Club lleva a `/l/<club>`; el logo de un
   local es el de la marca; `autorizarClub` (acciones del portal) devuelve el comercio con el `id` del club.
 - Los clubes de **marcas distintas** siguen aislados entre sí.
-- Pendiente (paso 2): registrar en qué local se hizo cada sello o canje (columna `local_id` en el libro de puntos,
-  migración aparte) y la vista global del panel con el desglose por local.
+- **En qué local se hizo cada cosa** (migración `029_club_por_local.sql`): `movimientos_puntos.local_id` y
+  `canjes.local_id`, sin clave foránea a propósito (el libro bloquea los UPDATE y un `ON DELETE SET NULL` fallaría).
+  El código anda **con o sin** la migración: `columnasDeLocalDisponibles()` mira si existen las columnas (cacheado) y
+  los INSERT del libro arman `local_id` solo si están. Las acciones de la Caja pasan `localId` (lo da
+  `autorizarClub().localId`); `validarCanje` lo recibe como último parámetro.
+- **Caja con varios locales:** en la vista global se pide elegir el local (`ElegirLocal`); con uno elegido la Caja
+  opera sobre el club de la marca y registra ese local. `getActividadPorLocal()` alimenta el desglose "Por local" del
+  Seguimiento (visitas y premios, sin contar lo que se deshizo; `null` = sin local asignado).
 
 ### 2.8 Loyalty toca más de Reviews de lo que parece
 
