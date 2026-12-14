@@ -165,11 +165,16 @@ async function fijarInicioDelDia(id: string, totalActual: number): Promise<Inici
 /** Reseñas que entraron hoy (hora de Córdoba) según el total público de
  * Google. null si no hay forma de saberlo (sin place_id o sin API key) —
  * el portal entonces no muestra el número en vez de mostrar un 0 falso.
- * Usa un total cacheado hasta 30 min: es una API paga y esto corre en cada
- * visita al portal. */
+ * Usa un total cacheado hasta 12 horas: es una API paga (Place Details
+ * Enterprise) y esto corre en cada visita al portal. Con 30 minutos de caché
+ * un portal abierto todo el día hacía ~48 pedidos por local; con 12 horas son
+ * a lo sumo 2. */
+/** Cuánto vale el total de Google que usa "Reseñas hoy" antes de volver a pedirlo (12 horas). */
+const CACHE_RESENAS_HOY_SEG = 12 * 3600;
+
 export async function resenasDeHoy(id: string, placeId: string | null): Promise<number | null> {
   if (!placeId) return null;
-  const stats = await fetchGooglePlaceStats(placeId, { cacheSegundos: 1800 });
+  const stats = await fetchGooglePlaceStats(placeId, { cacheSegundos: CACHE_RESENAS_HOY_SEG });
   if (!stats) return null;
   // Si el cron todavía no fijó la base de hoy (local recién dado de alta,
   // o el cron no corrió), se fija ahora: cuenta desde este momento.
