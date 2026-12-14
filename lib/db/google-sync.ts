@@ -89,15 +89,16 @@ export async function sincronizarGoogle(id: string): Promise<boolean> {
   return true;
 }
 
-/** Sincroniza todos los comercios que tengan un place_id cargado — usado
- * por el cron diario. Devuelve cuántos se actualizaron correctamente.
+/** Sincroniza todos los comercios ACTIVOS que tengan un place_id cargado (un
+ * prospecto, un pausado o uno dado de baja no gasta consultas: cada una se
+ * cobra) — usado por el cron diario. Devuelve cuántos se actualizaron correctamente.
  * Ordenado por google_sync_en (los nunca sincronizados o más viejos primero):
  * si el cron corta por el timeout de maxDuration a mitad de la lista, al
  * día siguiente retoma por los que quedaron afuera en vez de repetir
  * siempre los mismos primeros comercios sin avanzar nunca sobre el resto. */
 export async function sincronizarGoogleTodos(): Promise<{ total: number; actualizados: number }> {
   const rows = await sql`
-    SELECT id FROM comercios WHERE google_place_id != ''
+    SELECT id FROM comercios WHERE google_place_id != '' AND estado = 'activo'
     ORDER BY google_sync_en ASC NULLS FIRST
   `;
   const ids = rows.map((r) => r.id as string);
