@@ -30,6 +30,14 @@ export async function fetchGooglePlaceStats(
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey || !placeId) return null;
 
+  // Cada pedido de rating/reseñas se cobra (Place Details Enterprise): hay un tope diario y mensual, ver
+  // lib/places-tope.ts. Import dinámico: el módulo necesita la base y este archivo también se usa en tests puros.
+  const { reservarConsultaPlaces } = await import("./places-tope");
+  if (!(await reservarConsultaPlaces())) {
+    console.warn("Places API: tope de consultas alcanzado, se usa el último dato guardado.");
+    return null;
+  }
+
   const res = await fetch(`https://places.googleapis.com/v1/places/${placeId}`, {
     headers: {
       "X-Goog-Api-Key": apiKey,

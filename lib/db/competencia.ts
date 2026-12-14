@@ -118,9 +118,17 @@ export async function sincronizarCompetidor(id: number): Promise<boolean> {
  * cron diario, antes de congelar la foto mensual (snapshotCompetenciaMensual),
  * así el benchmarking histórico se arma con datos frescos y no con lo
  * último que alguien tipeó a mano. */
+/** Cada cuántos días se vuelve a pedir el rating de un competidor (cron y vista del portal). */
+export const DIAS_ENTRE_SYNC_COMPETIDOR = 7;
+
 export async function sincronizarCompetidoresTodos(): Promise<{ total: number; actualizados: number }> {
+  // Solo los que pasaron DIAS_ENTRE_SYNC_COMPETIDOR sin actualizarse: el rating de un competidor casi no se
+  // mueve de un día al otro y cada consulta a Places se cobra. Los más viejos primero.
   const rows = await sql`
-    SELECT id FROM competidores WHERE google_place_id IS NOT NULL AND google_place_id != ''
+    SELECT id FROM competidores
+    WHERE google_place_id IS NOT NULL AND google_place_id != ''
+      AND (actualizado_en IS NULL OR actualizado_en < now() - (${DIAS_ENTRE_SYNC_COMPETIDOR}::text || ' days')::interval)
+    ORDER BY actualizado_en ASC NULLS FIRST
   `;
   const ids = rows.map((r) => Number(r.id));
   const resultados = await sincronizarEnLotes(ids, sincronizarCompetidor);
@@ -135,7 +143,7 @@ export async function sincronizarCompetidoresTodos(): Promise<{ total: number; a
  * sumar latencia si alguien recarga la página varias veces seguidas. */
 export async function sincronizarCompetidoresDeComercio(
   comercioId: string,
-  minHoras = 6,
+  minHoras = DIAS_ENTRE_SYNC_COMPETIDOR * 24,
 ): Promise<void> {
   const rows = await sql`
     SELECT id FROM competidores
