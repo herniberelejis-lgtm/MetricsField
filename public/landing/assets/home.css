@@ -47,8 +47,6 @@ body{background:var(--f-crema)}
 .f-btn-tinta{background:var(--f-tinta);color:#fff}.f-btn-tinta:hover{background:#2a2a2a}
 .f-link{font-weight:700;font-size:1.0625rem;color:#fff;text-decoration:none}
 .f-link:hover{text-decoration:underline;text-underline-offset:4px}
-.f-pill{display:inline-flex;align-items:center;gap:10px;margin:0 0 clamp(14px,2.4vh,24px);padding:9px 18px;border-radius:999px;background:var(--f-vidrio);border:1px solid var(--f-borde);color:#dbe4f7;font-size:.9375rem;font-weight:600;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
-.f-pill i{width:8px;height:8px;border-radius:50%;background:var(--f-menta);box-shadow:0 0 0 3px rgba(143,209,174,.25)}
 .f-ej{margin:0;text-align:center;font-size:.8125rem;font-weight:600;color:#8d99b3;position:relative;z-index:2;padding:0 0 18px}
 .f-hero>.f-ej{position:absolute;left:0;right:0;bottom:0;padding:0 0 14px;color:#dbe4f7}
 .f-ej-claro{margin-top:30px;padding:0}

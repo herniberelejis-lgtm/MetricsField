@@ -203,7 +203,6 @@ function home() {
   <div class="f-luz" aria-hidden="true"></div>
   <div class="f-malla" aria-hidden="true"></div>
   <div class="wrap f-hero-txt">
-    <p class="f-pill"><i aria-hidden="true"></i>Club de clientes · Reseñas en Google · Connect</p>
     <h1 class="f-h1">Dale a tus clientes<br>una razón para volver.<span class="f-h1b">Y a los nuevos, una razón para elegirte.</span></h1>
     <div class="f-cta">${ext(wa("Hola, quiero una DEMO de MetricsField"), "Pedí tu demo gratis", "f-btn f-btn-luz")}<a class="f-link" href="#club">Cómo funciona${flecha}</a></div>
   </div>
