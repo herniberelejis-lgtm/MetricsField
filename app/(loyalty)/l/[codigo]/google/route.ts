@@ -3,7 +3,7 @@ import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
 import { COOKIE_CLIENTE_FINAL, crearCodigoSocio, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import { hashearIp } from "@/lib/loyalty-antifraude";
 import { comercioConLoyalty, emitirTarjetaGoogle, linkTarjeta, origenLoyalty, walletGoogleConfigurado } from "@/lib/loyalty";
-import { calcularSaldo, getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
+import { calcularSaldo, clubDeLocal, getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
 import { generarLinkGuardar } from "@/lib/wallet/google";
 
 // Botón "Guardar en Google Wallet": arma el link firmado en el momento (el
@@ -13,12 +13,14 @@ import { generarLinkGuardar } from "@/lib/wallet/google";
 // acá antes de mandar al cliente a Google.
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ codigo: string }> }) {
-  const { codigo } = await params;
-  const volver = NextResponse.redirect(new URL(`/l/${encodeURIComponent(codigo)}?wallet=error`, req.nextUrl.origin), 303);
+  const { codigo: codigoUrl } = await params;
+  const volver = NextResponse.redirect(new URL(`/l/${encodeURIComponent(codigoUrl)}?wallet=error`, req.nextUrl.origin), 303);
 
   limpiarVencidos();
   const ip = ipDelRequest(req.headers);
   if (!(await permitir(`loyalty-wallet:${ip}`, 20, 10 * 60_000))) return volver;
+  // El club es de la cuenta: pedido desde un local, la tarjeta es la del club de su cuenta.
+  const codigo = await clubDeLocal(codigoUrl);
   const ctx = await comercioConLoyalty(codigo);
   if (!ctx || !walletGoogleConfigurado()) return volver;
 

@@ -199,8 +199,10 @@ export default async function TapPage({
   // local escaneando la tarjeta del socio en la Caja, con su cuenta de Google.
   // Mismo chequeo completo que la landing (flag, entitlement, programa
   // activo, cuenta no pausada ni en baja).
-  if (link.destino === "loyalty" && comercio.tieneLoyalty && (await comercioConLoyalty(comercio.id))) {
-    return <RedireccionSuave url={`/l/${comercio.id}`} />;
+  // El club es de la cuenta: el cartel de cualquier local lleva a la tarjeta de la marca.
+  if (link.destino === "loyalty") {
+    const club = await comercioConLoyalty(comercio.id);
+    if (club) return <RedireccionSuave url={`/l/${encodeURIComponent(club.comercio.id)}`} />;
   }
 
   // Connect: la pieza lleva a la página del local (botones y carta), con el origen "pieza" para

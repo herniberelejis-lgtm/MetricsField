@@ -4,7 +4,7 @@ import { BotonAppleWallet, BotonGoogleWallet } from "@/components/loyalty/BotonW
 import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
 import QrSocio from "@/components/loyalty/QrSocio";
 import { calcularSellos } from "@/lib/loyalty-sellos";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
 import { COOKIE_CLIENTE_FINAL, crearCodigoSocio, leerCookieClienteFinal } from "@/lib/loyalty-firma";
@@ -17,6 +17,7 @@ import {
   walletGoogleConfigurado,
 } from "@/lib/loyalty";
 import {
+  clubDeLocal,
   calcularSaldo,
   getBeneficios,
   getCanjePendiente,
@@ -93,6 +94,13 @@ export default async function LoyaltyLandingPage({
   // o detrás del mismo NAT de la compañía de celular, agotaban el cupo y el tercero veía un 404.
   const claveLimite = clienteFinalId ? `loyalty-landing:socio:${clienteFinalId}` : `loyalty-landing:${ip}`;
   if (!(await permitir(claveLimite, 60, 10 * 60_000))) notFound();
+
+  // El club es de la cuenta: el link de un local (sucursal) lleva al club de su marca, con los mismos parámetros.
+  const clubId = await clubDeLocal(codigo);
+  if (clubId !== codigo) {
+    const qs = new URLSearchParams(Object.entries(sp).filter((e): e is [string, string] => typeof e[1] === "string")).toString();
+    redirect(`/l/${encodeURIComponent(clubId)}${qs ? `?${qs}` : ""}`);
+  }
 
   const ctx = await comercioConLoyalty(codigo);
   if (!ctx) {

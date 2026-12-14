@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { origenCanonico } from "./google-oauth";
 import { claveLoyalty, crearCodigoSocio, crearTokenTarjeta } from "./loyalty-firma";
 import {
+  clubDeLocal,
   getBeneficios,
   getComercioLoyalty,
   getObjetosGoogleDeCuenta,
@@ -72,16 +73,23 @@ export function walletAppleConfigurado(): boolean {
 const ESTADOS_SIN_LOYALTY = new Set(["baja", "pausado"]);
 
 /** Comercio con Loyalty activo y su programa, o null (la landing da 404).
- * Mira el estado del local Y el de su cuenta raíz: dar de baja o pausar la
- * cuenta corta también a sus sucursales. */
+ * El club es de la CUENTA: si `comercioId` es un local (sucursal), se resuelve al club de su cuenta, y el
+ * `comercio` devuelto es el de la cuenta (`comercio.id` es el id del club: usalo para todo lo que siga).
+ * Siguen valiendo las cuatro condiciones de siempre. Mira el estado del local Y el de su cuenta raíz: dar de
+ * baja o pausar la cuenta corta también a sus sucursales, y una sucursal en baja o pausada no atiende. */
 export async function comercioConLoyalty(
   comercioId: string,
 ): Promise<{ comercio: ComercioLoyalty; programa: ProgramaLoyalty } | null> {
   if (!loyaltyHabilitado()) return null;
-  const comercio = await getComercioLoyalty(comercioId);
+  const clubId = await clubDeLocal(comercioId);
+  const comercio = await getComercioLoyalty(clubId);
   if (!comercio || !comercio.tieneLoyalty) return null;
   if (ESTADOS_SIN_LOYALTY.has(comercio.estado) || ESTADOS_SIN_LOYALTY.has(comercio.estadoRaiz)) return null;
-  const programa = await getProgramaLoyalty(comercioId);
+  if (clubId !== comercioId) {
+    const local = await getComercioLoyalty(comercioId);
+    if (!local || ESTADOS_SIN_LOYALTY.has(local.estado)) return null;
+  }
+  const programa = await getProgramaLoyalty(clubId);
   if (!programa || !programa.activo) return null;
   return { comercio, programa };
 }

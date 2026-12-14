@@ -467,24 +467,27 @@ export async function accionValidarCanjePortal(
     if (!(await permitir(`portal-canje:${comercio.id}`, 30, 10 * 60_000))) {
       return { ok: false, error: "Demasiados intentos seguidos. Esperá unos minutos." };
     }
-    if (!(await comercioConLoyalty(comercio.id))) {
+    const club = await comercioConLoyalty(comercio.id);
+    if (!club) {
       return { ok: false, error: "Este local no tiene el club de beneficios activo." };
     }
+    // El club es de la cuenta: el canje se valida contra el club, aunque se haga desde un local.
+    const clubId = club.comercio.id;
     // Candado contra adivinar códigos: muchos inválidos seguidos frenan el canje un rato.
-    if ((await contarRechazosCanje(comercio.id, 1)) >= RECHAZOS_BLOQUEO_HORA) {
+    if ((await contarRechazosCanje(clubId, 1)) >= RECHAZOS_BLOQUEO_HORA) {
       return { ok: false, error: "Hubo demasiados códigos inválidos en la última hora. Esperá un rato o avisale al equipo de MetricsField." };
     }
     const actor = actorDeOperacion(await emailSesionPortal());
-    const r = await validarCanje(comercio.id, String(codigoCanje ?? ""), actor);
+    const r = await validarCanje(clubId, String(codigoCanje ?? ""), actor);
     if (!r.ok) {
-      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "canje_rechazado", detalle: "validar" }).catch(() => {});
+      await registrarEventoLoyalty({ comercioId: clubId, tipo: "canje_rechazado", detalle: "validar" }).catch(() => {});
       return r;
     }
     // El canje YA quedó validado: lo que sigue es accesorio y un fallo acá no
     // puede decirle al cajero "probá de nuevo" (vería "ya se usó" y le
     // negaría el beneficio a quien ya pagó con sus puntos).
     try {
-      await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "canje_validado", detalle: r.codigo });
+      await registrarEventoLoyalty({ comercioId: clubId, tipo: "canje_validado", detalle: r.codigo });
       const membresia = await getMembresiaPorId(r.membresiaId);
       if (membresia) await reflejarSaldoEnWallet(membresia, r.saldo);
       revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
@@ -524,8 +527,11 @@ async function autorizarClub(codigo: string, comercioId: string, limite: string,
   // Los topes de negocio (2 por socio y 300 por local por día) son los que frenan el abuso.
   const maximo = caja ? 300 : 60;
   if (!(await permitir(`${limite}:${comercio.id}`, maximo, 10 * 60_000))) throw new Error("Demasiados cambios seguidos. Esperá unos minutos.");
-  if (!(await comercioConLoyalty(comercio.id))) throw new Error("Este local no tiene el club de beneficios activo.");
-  return comercio;
+  const club = await comercioConLoyalty(comercio.id);
+  if (!club) throw new Error("Este local no tiene el club de beneficios activo.");
+  // El club es de la CUENTA: lo que devuelve esta función es el comercio del club (su `id` es el de la cuenta),
+  // aunque la acción se haya hecho desde un local. Todo lo que sigue (socios, premios, canjes) opera sobre el club.
+  return { ...comercio, id: club.comercio.id };
 }
 
 function errorPanel(e: unknown): { ok: false; error: string } {
