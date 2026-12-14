@@ -19,7 +19,7 @@ function fechaCorta(iso: string): string {
 
 type Acciones = { codigo: string; comercioId: string; esDuena: boolean; inicioDelDia: number } | null;
 
-function Fila({ p, pv, conFecha, acciones }: { p: PremioEntregado; pv: number; conFecha: boolean; acciones: Acciones }) {
+function Fila({ p, pv, conFecha, acciones, local }: { p: PremioEntregado; pv: number; conFecha: boolean; acciones: Acciones; local?: string }) {
   const sellos = Math.max(1, Math.round(p.costoPuntos / Math.max(1, pv)));
   const reversible = acciones
     ? puedeDeshacerPremio({ entregadoEn: p.entregadoEn, deshecho: p.deshecho, esDuena: acciones.esDuena, ahora: Date.now(), inicioDelDia: acciones.inicioDelDia })
@@ -34,6 +34,7 @@ function Fila({ p, pv, conFecha, acciones }: { p: PremioEntregado; pv: number; c
         <p className="text-xs text-slate-600">
           Para {p.cliente} · {p.via === "qr" ? "con su QR" : "con código"}
           {p.actor ? ` · lo entregó ${p.actor}` : ""}
+          {local ? ` · en ${local}` : ""}
         </p>
       </div>
       <div className="shrink-0 text-right">
@@ -57,7 +58,19 @@ function Fila({ p, pv, conFecha, acciones }: { p: PremioEntregado; pv: number; c
   );
 }
 
-export default function PremiosEntregados({ premios, pv, acciones = null }: { premios: PremioEntregado[]; pv: number; acciones?: Acciones }) {
+export default function PremiosEntregados({
+  premios,
+  pv,
+  acciones = null,
+  nombresLocales,
+}: {
+  premios: PremioEntregado[];
+  pv: number;
+  acciones?: Acciones;
+  /** id de local → nombre: si la marca tiene varios locales, se muestra dónde se entregó cada premio. */
+  nombresLocales?: Record<string, string>;
+}) {
+  const localDe = (p: PremioEntregado) => (p.localId && nombresLocales ? nombresLocales[p.localId] : undefined);
   const hoy = dia(new Date().toISOString());
   const deHoy = premios.filter((p) => dia(p.entregadoEn) === hoy);
   const anteriores = premios.filter((p) => dia(p.entregadoEn) !== hoy);
@@ -71,7 +84,7 @@ export default function PremiosEntregados({ premios, pv, acciones = null }: { pr
         ) : (
           <ul className="divide-y divide-[#EEF0F3] rounded-xl border border-[#E4E6EA] bg-white">
             {deHoy.map((p) => (
-              <Fila key={p.id} p={p} pv={pv} conFecha={false} acciones={acciones} />
+              <Fila key={p.id} p={p} pv={pv} conFecha={false} acciones={acciones} local={localDe(p)} />
             ))}
           </ul>
         )}
@@ -81,7 +94,7 @@ export default function PremiosEntregados({ premios, pv, acciones = null }: { pr
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Anteriores</p>
           <ul className="divide-y divide-[#EEF0F3] rounded-xl border border-[#E4E6EA] bg-white">
             {anteriores.map((p) => (
-              <Fila key={p.id} p={p} pv={pv} conFecha acciones={acciones} />
+              <Fila key={p.id} p={p} pv={pv} conFecha acciones={acciones} local={localDe(p)} />
             ))}
           </ul>
         </div>

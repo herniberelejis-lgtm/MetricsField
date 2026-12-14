@@ -1174,9 +1174,10 @@ export async function columnasDeLocalDisponibles(): Promise<boolean> {
   return cacheLocal.ok;
 }
 
-/** Solo para pruebas: vuelve a mirar si existen las columnas de la migración 029. */
-export function olvidarColumnasDeLocal(): void {
-  cacheLocal = null;
+/** Solo para pruebas: `false` simula que la migración 029 no está aplicada, `true` que sí, y `null` vuelve a mirar la
+ * base de verdad. Así una prueba puede recorrer el camino "sin migración" sin tocar el esquema de una base compartida. */
+export function forzarColumnasDeLocalParaPruebas(valor: boolean | null): void {
+  cacheLocal = valor === null ? null : { ok: valor, hasta: Number.POSITIVE_INFINITY };
 }
 
 /** Para sumar `, local_id` a la lista de columnas y `, <valor>` a los valores de un INSERT (vacío sin migración). */
@@ -1430,6 +1431,8 @@ export type PremioEntregado = {
   via: "qr" | "codigo";
   /** La dueña lo deshizo (se entregó por error): los sellos volvieron a la tarjeta. */
   deshecho: boolean;
+  /** En qué local se entregó (migración 029). null = sin dato (antes de la migración o de antes del club por marca). */
+  localId?: string | null;
 };
 
 /** Premios entregados en ESTE local, del más nuevo al más viejo. Registro propio, aparte de las compras del día. */
@@ -1444,6 +1447,13 @@ export async function getPremiosEntregados(comercioId: string, limite = 40): Pro
     WHERE c.comercio_id = ${comercioId} AND c.validado
     ORDER BY c.validado_en DESC, c.id DESC
     LIMIT ${limite}`;
+  // En qué local se entregó cada uno (migración 029): consulta aparte para que esta ande también sin la migración.
+  let locales = new Map<string, string | null>();
+  if (rows.length > 0 && (await columnasDeLocalDisponibles())) {
+    const ids = rows.map((r) => r.id as string);
+    const l = await sql`SELECT id, local_id FROM canjes WHERE id IN ${sql(ids)}`;
+    locales = new Map(l.map((x) => [x.id as string, (x.local_id as string | null) ?? null]));
+  }
   return rows.map((r) => ({
     id: r.id as string,
     beneficio: r.beneficio as string,
@@ -1453,6 +1463,7 @@ export async function getPremiosEntregados(comercioId: string, limite = 40): Pro
     actor: (r.admin_email as string) || "",
     via: (r.id as string).startsWith("qr-") ? "qr" : "codigo",
     deshecho: Boolean(r.deshecho),
+    localId: locales.get(r.id as string) ?? null,
   }));
 }
 

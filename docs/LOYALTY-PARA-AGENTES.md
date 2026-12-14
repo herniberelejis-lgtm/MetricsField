@@ -208,7 +208,11 @@ sirven en cualquiera de sus locales. Por eso:
   `autorizarClub().localId`); `validarCanje` lo recibe como último parámetro.
 - **Caja con varios locales:** en la vista global se pide elegir el local (`ElegirLocal`); con uno elegido la Caja
   opera sobre el club de la marca y registra ese local. `getActividadPorLocal()` alimenta el desglose "Por local" del
-  Seguimiento (visitas y premios, sin contar lo que se deshizo; `null` = sin local asignado).
+  Seguimiento (visitas y premios, sin contar lo que se deshizo; `null` = sin local asignado). "Premios entregados" y
+  "Compras de hoy" muestran el local de cada uno (`localId` en `PremioEntregado` y `FilaMovimientoCaja`).
+- **Pruebas del local** (`test/club-local.db.test.ts`): simulan "sin migración" con
+  `forzarColumnasDeLocalParaPruebas(false)` y NO tocan el esquema de la base compartida (las pruebas con base corren
+  en paralelo).
 
 ### 2.8 Loyalty toca más de Reviews de lo que parece
 

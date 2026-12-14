@@ -2,9 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 
 // En qué local se hizo cada sello o canje (migración 029), contra un Postgres REAL. Prueba las dos situaciones:
-// SIN la migración (todo se registra igual, solo que sin el local) y CON ella (cada cosa queda con su local, el
-// desglose por local sale bien y lo que se deshace no cuenta). Se activa con TEST_DATABASE_URL.
-// OJO: esta prueba BORRA y vuelve a crear las columnas local_id de la base de prueba: nunca la de producción.
+// SIN la migración (todo se registra igual, solo que sin el local; se simula con un interruptor de prueba, sin tocar el
+// esquema de la base compartida) y CON ella (cada cosa queda con su local, el desglose por local sale bien y lo que se
+// deshace no cuenta). Se activa con TEST_DATABASE_URL (base de prueba; nunca la de producción).
 
 const URL = process.env.TEST_DATABASE_URL;
 
@@ -31,12 +31,9 @@ describe.skipIf(!URL)("Local de cada sello y canje contra base real", () => {
     sql = (await import("@/lib/sql")).sql;
     for (const c of [id.b, id.a, id.raiz]) await sql`DELETE FROM comercios WHERE id = ${c}`;
     await sql`DELETE FROM clientes_finales WHERE id = ${cf}`;
-    // Situación de partida: la base SIN la migración 029.
-    await sql`DROP INDEX IF EXISTS idx_movimientos_local`;
-    await sql`DROP INDEX IF EXISTS idx_canjes_local`;
-    await sql`ALTER TABLE movimientos_puntos DROP COLUMN IF EXISTS local_id`;
-    await sql`ALTER TABLE canjes DROP COLUMN IF EXISTS local_id`;
-    L.olvidarColumnasDeLocal();
+    // La migración se corre una vez (es idempotente y aditiva) y la situación de partida SIN ella se simula.
+    await sql.unsafe(readFileSync("db/migrations/029_club_por_local.sql", "utf8"));
+    L.forzarColumnasDeLocalParaPruebas(false);
 
     await comercio(id.raiz);
     await comercio(id.a, id.raiz);
@@ -48,6 +45,7 @@ describe.skipIf(!URL)("Local de cada sello y canje contra base real", () => {
   });
 
   afterAll(async () => {
+    L.forzarColumnasDeLocalParaPruebas(null);
     for (const c of [id.b, id.a, id.raiz]) await sql`DELETE FROM comercios WHERE id = ${c}`;
     await sql`DELETE FROM clientes_finales WHERE id = ${cf}`;
   });
@@ -64,13 +62,15 @@ describe.skipIf(!URL)("Local de cada sello y canje contra base real", () => {
     const caja = await L.getMovimientosCaja(id.raiz);
     expect(caja.filas.length).toBe(1);
     expect(caja.filas[0].localId).toBeNull();
+    expect(await L.getPremiosEntregados(id.raiz)).toEqual([]);
   });
 
   it("la migración es idempotente: se puede correr dos veces", async () => {
     const texto = readFileSync("db/migrations/029_club_por_local.sql", "utf8");
     await sql.unsafe(texto);
     await sql.unsafe(texto);
-    L.olvidarColumnasDeLocal();
+    // Ahora sí se mira la base de verdad: las columnas existen.
+    L.forzarColumnasDeLocalParaPruebas(null);
     expect(await L.columnasDeLocalDisponibles()).toBe(true);
   });
 
@@ -112,6 +112,14 @@ describe.skipIf(!URL)("Local de cada sello y canje contra base real", () => {
     expect(r.ok).toBe(true);
     expect((await sql`SELECT local_id FROM canjes WHERE id = 'qr-qr1'`)[0].local_id).toBe(id.b);
     expect(await movLocal("canje:qr-qr1")).toBe(id.b);
+  });
+
+  it("los premios entregados muestran en qué local se entregó cada uno", async () => {
+    const premios = await L.getPremiosEntregados(id.raiz);
+    expect(premios.length).toBe(2);
+    expect(premios.map((p) => p.localId).sort()).toEqual([id.a, id.b].sort());
+    expect(premios.find((p) => p.via === "qr")?.localId).toBe(id.b);
+    expect(premios.find((p) => p.via === "codigo")?.localId).toBe(id.a);
   });
 
   it("el desglose cuenta visitas y premios por local y no cuenta lo que se deshizo", async () => {

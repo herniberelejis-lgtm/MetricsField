@@ -109,7 +109,7 @@ export default function PanelCaja({
       <Card variant="glass">
         <h3 className="text-sm font-semibold text-slate-900">Premios entregados</h3>
         <p className="mb-4 mt-0.5 text-xs text-slate-600">Qué premio se dio, a quién, cuándo y quién lo entregó. Es un registro aparte de las compras. Si un premio se entregó por error, la dueña o el dueño puede deshacerlo el mismo día: no se borra nada, se devuelven los sellos.</p>
-        <PremiosEntregados premios={premiosEntregados} pv={pv} acciones={{ codigo: codigoAcceso, comercioId, esDuena, inicioDelDia }} />
+        <PremiosEntregados premios={premiosEntregados} pv={pv} acciones={{ codigo: codigoAcceso, comercioId, esDuena, inicioDelDia }} nombresLocales={nombresLocales} />
       </Card>
 
       <Card variant="glass">
