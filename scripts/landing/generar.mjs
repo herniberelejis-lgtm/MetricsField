@@ -102,7 +102,7 @@ function tienda() {
   const sv = SOFTWARE.servicio;
   return `<section id="tienda"><div class="wrap">${encabezado(
     "Las piezas",
-    "Tres piezas,<br>un mismo toque.",
+    "Tres piezas, <br>un mismo toque.",
     "Chip NFC y QR impreso, pago único. ¿Con tu marca? Te la diseñamos por WhatsApp.",
   )}<div class="shop-grid" data-revelar>${PIEZAS.map(
     (p) => `<article class="shop-card">${foto(p.foto, `${p.nombre} de MetricsField con NFC y QR`) ?? `<div class="device" aria-hidden="true">${p.dibujo}</div>`}<h3>${p.nombre}</h3><p class="muted">${p.texto}</p><div class="price">${pesos(p.precio)}</div><small>Pago único · IVA no incluido</small><button class="btn dark" type="button" data-add="${p.nombre}" data-price="${p.precio}">Agregar al carrito</button></article>`,
