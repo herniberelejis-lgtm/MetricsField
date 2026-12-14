@@ -100,18 +100,25 @@ export async function sincronizarCompetidor(id: number): Promise<boolean> {
   const rows = await sql`SELECT google_place_id FROM competidores WHERE id = ${id}`;
   const placeId = rows[0]?.google_place_id as string | null | undefined;
   if (!placeId) return false;
-  const stats = await fetchGooglePlaceStats(placeId);
-  if (!stats) return false;
+  return (await sincronizarLugarCompetidor(placeId)) > 0;
+}
 
-  await sql`
+/** Una sola consulta a Google por lugar, aplicada a TODOS los competidores que apuntan a ese place_id (varios
+ * clientes de la misma zona suelen cargar a los mismos rivales: antes cada fila pagaba su propia consulta).
+ * Devuelve cuántas filas se actualizaron (0 si Google no devolvió datos o el tope de consultas está agotado). */
+async function sincronizarLugarCompetidor(placeId: string): Promise<number> {
+  const stats = await fetchGooglePlaceStats(placeId);
+  if (!stats) return 0;
+  const filas = await sql`
     UPDATE competidores SET
       rating = ${stats.rating},
       total_resenas = ${stats.totalReseñas},
       actualizado_en = now()
-    WHERE id = ${id}
+    WHERE google_place_id = ${placeId}
+    RETURNING id
   `;
-  await guardarUbicacion("competidor", id, stats.ubicacion);
-  return true;
+  for (const f of filas) await guardarUbicacion("competidor", Number(f.id), stats.ubicacion);
+  return filas.length;
 }
 
 /** Sincroniza todos los competidores con place_id cargado — corre en el
@@ -122,17 +129,23 @@ export async function sincronizarCompetidor(id: number): Promise<boolean> {
 export const DIAS_ENTRE_SYNC_COMPETIDOR = 7;
 
 export async function sincronizarCompetidoresTodos(): Promise<{ total: number; actualizados: number }> {
-  // Solo los que pasaron DIAS_ENTRE_SYNC_COMPETIDOR sin actualizarse: el rating de un competidor casi no se
-  // mueve de un día al otro y cada consulta a Places se cobra. Los más viejos primero.
+  // Solo competidores de clientes ACTIVOS (un prospecto, un pausado o uno dado de baja no mira su competencia) y
+  // un pedido por LUGAR distinto, no por fila: el mismo rival cargado por tres clientes cuesta una consulta.
+  // Solo los que pasaron DIAS_ENTRE_SYNC_COMPETIDOR sin actualizarse (el rating casi no se mueve de un día al
+  // otro y cada consulta a Places se cobra), los más viejos primero.
   const rows = await sql`
-    SELECT id FROM competidores
-    WHERE google_place_id IS NOT NULL AND google_place_id != ''
-      AND (actualizado_en IS NULL OR actualizado_en < now() - (${DIAS_ENTRE_SYNC_COMPETIDOR}::text || ' days')::interval)
-    ORDER BY actualizado_en ASC NULLS FIRST
+    SELECT c.google_place_id AS place_id
+    FROM competidores c
+    JOIN comercios m ON m.id = c.comercio_id
+    WHERE m.estado = 'activo'
+      AND c.google_place_id IS NOT NULL AND c.google_place_id != ''
+    GROUP BY c.google_place_id
+    HAVING MIN(c.actualizado_en) < now() - (${DIAS_ENTRE_SYNC_COMPETIDOR}::text || ' days')::interval
+    ORDER BY MIN(c.actualizado_en) ASC
   `;
-  const ids = rows.map((r) => Number(r.id));
-  const resultados = await sincronizarEnLotes(ids, sincronizarCompetidor);
-  return { total: ids.length, actualizados: resultados.filter(Boolean).length };
+  const lugares = rows.map((r) => r.place_id as string);
+  const resultados = await sincronizarEnLotes(lugares, sincronizarLugarCompetidor);
+  return { total: lugares.length, actualizados: resultados.filter((n) => n > 0).length };
 }
 
 /** Sincroniza los competidores de UN comercio puntual — se dispara cuando
