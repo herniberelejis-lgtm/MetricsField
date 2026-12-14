@@ -1,5 +1,12 @@
 # Google Wallet: de modo prueba a publicado
 
+> **Estado (11 de diciembre de 2026): Google aprobó el acceso.** El soporte de Google Wallet (caso 05874040)
+> aprobó a MetricsField para acceder a Pases en la consola de Google Pay y Wallet. Con eso el emisor deja de
+> estar en modo demo y cualquier cliente puede guardar la tarjeta, no solo las cuentas de prueba. Lo que sigue
+> es operativo: probar con una cuenta de Gmail que **no** sea de la consola, revisar las pautas de la API y
+> mantener el botón oficial "Add to Google Wallet" (ya es el SVG oficial). Lo que sigue de esta guía quedó como
+> referencia de cómo se pidió el acceso.
+
 Hoy el emisor está en **modo demo**: solo las cuentas de Google que sean Admin, Desarrollador o
 cuenta de prueba de la consola de Wallet pueden guardar una tarjeta. Para que cualquier cliente pueda
 guardarla hay que pedirle a Google el **acceso de publicación**. Esta guía dice qué pide Google, qué
