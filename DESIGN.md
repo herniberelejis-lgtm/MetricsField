@@ -73,10 +73,14 @@ Reglas:
 
 - **Tarjeta:** blanca, borde de 1px `#E4E6EA`, radio de 16px (`rounded-2xl`),
   **sin sombra**. Una tarjeta nunca va dentro de otra.
-- **Métricas (KPI):** una sola tarjeta dividida en celdas: etiqueta arriba,
-  cifra abajo y el cambio contra el período anterior. **Sin íconos en círculos
-  de color y sin mini-gráficos.** En el tablero cada métrica es una pestaña del
-  gráfico; en el resto del portal se usa `components/portal/TiraMetricas.tsx`.
+- **Métricas (KPI):** en el Inicio del portal y en el panel del equipo, cada
+  número es una tarjeta (`components/charts/KpiGrafico.tsx`): etiqueta arriba,
+  cifra, su tendencia dibujada (sparkline en el celeste del dato) y el cambio
+  contra el período anterior (verde si mejora, durazno si empeora; sin período
+  anterior no se muestra). **Sin íconos en círculos de color.** Debajo, tarjetas
+  de gráfico (`ChartCard`: columnas, anillo, ranking) con su vista Tabla. El
+  producto principal, el Club, va primero; las reseñas, después. En el resto
+  del portal se sigue usando `components/portal/TiraMetricas.tsx`.
 - **Gráficos SVG:** dibujan al ancho real de su tarjeta (`useAncho` en
   `components/charts/useAncho.ts`), así el texto de los ejes mide 11px de verdad
   también en el celular. Nunca un `viewBox` fijo que se achique.

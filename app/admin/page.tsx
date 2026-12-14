@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  getClubPorClientePortfolio,
   getClubPortfolio,
+  getClubSeriePortfolio,
   getCuentas,
   getResenasNuevasPortfolio,
   getResenasResumenPortfolio,
@@ -12,15 +14,7 @@ import {
 } from "@/lib/db";
 import { metricaActual, type Cliente } from "@/lib/types";
 import { fmtARS, fmtNum, fmtDec, fmtMes } from "@/lib/format";
-import {
-  Card,
-  Kpi,
-  PageHeader,
-  PlanBadge,
-  EstadoBadge,
-  Stars,
-  Sparkline,
-} from "@/components/ui";
+import { Card, PageHeader, PlanBadge, EstadoBadge, Stars, Sparkline } from "@/components/ui";
 import ChartCard from "@/components/charts/ChartCard";
 import Columnas from "@/components/charts/Columnas";
 import LineChart from "@/components/charts/LineChart";
@@ -112,7 +106,7 @@ export default async function DashboardPage({
   // El gráfico de toques de "Hoy" no tiene sentido con una sola columna: muestra los últimos 7 días.
   const desdeGrafico = periodo.dias === 0 ? sumarDias(hasta, -6) : desde;
 
-  const [clientes, resenasNuevas, resenasResumen, tapsResumen, visitas, tapsDias, tapsClientes, tapsAnterior, club] = await Promise.all([
+  const [clientes, resenasNuevas, resenasResumen, tapsResumen, visitas, tapsDias, tapsClientes, tapsAnterior, club, clubDias, clubClientes, clubAnterior] = await Promise.all([
     getCuentas(),
     getResenasNuevasPortfolio(mesDesde, mesHasta),
     getResenasResumenPortfolio(desde, hasta),
@@ -122,6 +116,9 @@ export default async function DashboardPage({
     getTapsPorClientePortfolio(desde, hasta, 8),
     desdeAnt && hastaAnt ? getTapsResumenPortfolio(desdeAnt, hastaAnt) : Promise.resolve(null),
     getClubPortfolio(desde === "2000-01-01" ? "2000-01-01" : desde, hasta),
+    getClubSeriePortfolio(desdeGrafico, hasta),
+    getClubPorClientePortfolio(desde, hasta, 8),
+    desdeAnt && hastaAnt ? getClubPortfolio(desdeAnt, hastaAnt) : Promise.resolve(null),
   ]);
 
   const activos = clientes.filter((c) => c.estado === "activo");
@@ -162,6 +159,35 @@ export default async function DashboardPage({
     }
   }
   const tapsSerie = tapNfc.map((n, i) => n + tapQr[i]);
+
+  // ---- Club: visitas con sello, socios nuevos y premios, con los mismos cortes que los toques ----
+  const claveClub = (f: string) => (porMes ? f.slice(0, 7) : f);
+  const clubClaves: string[] = [];
+  if (porMes) {
+    const primero = periodo.dias === null ? (clubDias?.[0]?.fecha.slice(0, 7) ?? mesHasta) : mesDesde;
+    for (let m = primero; m <= mesHasta; ) {
+      clubClaves.push(m);
+      const [y, mm] = m.split("-").map(Number);
+      m = mm === 12 ? `${y + 1}-01` : `${y}-${String(mm + 1).padStart(2, "0")}`;
+    }
+  } else {
+    for (let f = desdeGrafico; f <= hasta; f = sumarDias(f, 1)) clubClaves.push(f);
+  }
+  const clubSellos = clubClaves.map(() => 0);
+  const clubSocios = clubClaves.map(() => 0);
+  const clubPremios = clubClaves.map(() => 0);
+  for (const d of clubDias ?? []) {
+    const i = clubClaves.indexOf(claveClub(d.fecha));
+    if (i >= 0) { clubSellos[i] += d.sellos; clubSocios[i] += d.socios; clubPremios[i] += d.premios; }
+  }
+  const clubEtiquetas = porMes ? clubClaves.map((m) => fmtMes(m)) : clubClaves.map(fmtDiaLargo);
+  const clubCortas = porMes ? clubClaves.map((m) => `${fmtMes(m).slice(0, 3)} ${m.slice(2, 4)}`) : clubClaves.map(fmtDiaCorto);
+  const sinDatosClub = clubSellos.every((v) => v === 0);
+  const filasClubClientes: FilaRanking[] = clubClientes.map((c) => ({
+    label: c.nombre,
+    valor: c.visitas,
+    href: `/admin/clientes/${c.comercioId}`,
+  }));
 
   // ---- Evolución de la cartera mes a mes (últimos 12 meses con dato) ----
   const mesesTodos = Array.from(new Set(activos.flatMap((c) => c.historico.map((h) => h.mes)))).sort().slice(-12);
@@ -228,6 +254,70 @@ export default async function DashboardPage({
           </div>
         }
       />
+
+      {/* El club es el producto principal: va primero. */}
+      {club && club.socios > 0 && (
+        <section className="mb-10">
+          <h2 className="mb-3 text-[15px] font-bold text-slate-900">Club de clientes · {sub}</h2>
+          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            <KpiGrafico
+              label="Socios"
+              value={fmtNum(club.socios)}
+              hint={`${fmtNum(club.sociosNuevos)} nuevos en el período`}
+              serie={clubSocios}
+              delta={variacion(club.sociosNuevos, clubAnterior ? clubAnterior.sociosNuevos : null)}
+            />
+            <KpiGrafico
+              label="Visitas con sello"
+              value={fmtNum(club.sellos)}
+              hint="en el período"
+              serie={sinDatosClub ? undefined : clubSellos}
+              delta={variacion(club.sellos, clubAnterior ? clubAnterior.sellos : null)}
+            />
+            <KpiGrafico
+              label="Premios entregados"
+              value={fmtNum(club.premiosEntregados)}
+              hint="en el período"
+              serie={clubPremios}
+              delta={variacion(club.premiosEntregados, clubAnterior ? clubAnterior.premiosEntregados : null)}
+            />
+            <KpiGrafico label="Clientes con club" value={fmtNum(club.locales)} hint={`de ${fmtNum(activos.length)} activos`} />
+          </div>
+          <div className="mt-4 grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <ChartCard
+                title="Visitas con sello"
+                subtitle={porMes ? "por mes" : periodo.dias === 0 ? "últimos 7 días" : `por día · ${sub}`}
+                legend={[
+                  { label: "Visitas con sello", color: PORTAL.dato, mark: "rect" },
+                  { label: "Socios nuevos", color: PORTAL.neutro, mark: "rect" },
+                ]}
+                table={{ head: ["Período", "Visitas con sello", "Socios nuevos", "Premios"], rows: clubEtiquetas.map((l, i) => [l, String(clubSellos[i]), String(clubSocios[i]), String(clubPremios[i])]) }}
+              >
+                {sinDatosClub ? (
+                  <p className="py-10 text-center text-sm text-slate-600">Todavía no hay visitas con sello en este período.</p>
+                ) : (
+                  <Columnas
+                    labels={clubEtiquetas}
+                    etiquetasCortas={clubCortas}
+                    series={[
+                      { nombre: "Visitas con sello", color: PORTAL.dato, valores: clubSellos },
+                      { nombre: "Socios nuevos", color: PORTAL.neutro, valores: clubSocios },
+                    ]}
+                  />
+                )}
+              </ChartCard>
+            </div>
+            <ChartCard
+              title="Clientes con más actividad"
+              subtitle={`visitas con sello · ${sub}`}
+              table={{ head: ["Cliente", "Visitas", "Socios", "Premios"], rows: clubClientes.map((c) => [c.nombre, String(c.visitas), String(c.socios), String(c.premios)]) }}
+            >
+              <Ranking filas={filasClubClientes} vacio="Todavía no hay clientes con club." />
+            </ChartCard>
+          </div>
+        </section>
+      )}
 
       {/* Los números: cada uno con su tendencia y su variación contra el período anterior. */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
@@ -404,19 +494,6 @@ export default async function DashboardPage({
           />
         </ChartCard>
       </div>
-
-      {/* Club de clientes: solo si ya hay socios (y si la migración del club está aplicada). */}
-      {club && club.socios > 0 && (
-        <>
-          <h2 className="mb-3 mt-8 text-sm font-semibold text-slate-900">Club de clientes · {sub}</h2>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Kpi label="Socios" value={fmtNum(club.socios)} hint={`${fmtNum(club.sociosNuevos)} nuevos en el período`} />
-            <Kpi label="Sellos cargados" value={fmtNum(club.sellos)} hint="en el período" />
-            <Kpi label="Premios entregados" value={fmtNum(club.premiosEntregados)} hint="en el período" />
-            <Kpi label="Locales con club" value={fmtNum(club.locales)} hint={`de ${fmtNum(activos.length)} activos`} />
-          </div>
-        </>
-      )}
 
       {/* Detalle por cliente: nada de arriba se filtra por plan — acá se
           puede discriminar el dato de cada uno individualmente. */}

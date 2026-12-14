@@ -79,7 +79,7 @@ import { getServicios } from "@/lib/db/servicios";
 import { getSerieDiaria } from "@/lib/db/serie";
 import { cambioDeCalificacion, cambioDeConteo } from "@/lib/comparar-periodos";
 import { emailSesionPortal } from "@/lib/portal-auth";
-import { clasificarSocios } from "@/lib/loyalty-seguimiento";
+import { clasificarSocios, cubosFrecuencia } from "@/lib/loyalty-seguimiento";
 import { contarRegistrosCampania, getAjustesClub } from "@/lib/db/club-ajustes";
 import AvisosAutomaticos from "@/components/portal/AvisosAutomaticos";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
@@ -867,6 +867,11 @@ export default async function PortalPage({
     const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
     const segmentosClub = clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita });
     const comparativa = await getComparativaClub(clubId).catch(() => null);
+    // Con más de un local: visitas y premios de cada uno (el club es de la marca). Una sola consulta para el Inicio y el Seguimiento.
+    const variosLocales = sucursales.length > 0;
+    const actividadLocales = variosLocales
+      ? await getActividadPorLocal(clubId, 30).catch(() => ({ disponible: false, filas: [] as { localId: string | null; visitas: number; premios: number }[] }))
+      : null;
     resumenClub = {
       socios: metricasLoyalty.tarjetas,
       nuevos30d: metricasLoyalty.nuevas30d,
@@ -885,6 +890,13 @@ export default async function PortalPage({
       conCartel: cartelesPrueba.length > 0,
       embudo: { toques: toquesClub, registros: metricasLoyalty.registros30d, wallet: metricasLoyalty.clicsWallet30d },
       visitasPorDia: visitasDia,
+      frecuencia: cubosFrecuencia(sociosSeg.map((x) => x.visitas)),
+      segmentos: segmentosClub.map((x) => ({ id: x.id, etiqueta: x.titulo, n: x.socios.length })),
+      premiosTop: premiosTop.slice(0, 5),
+      porLocal:
+        actividadLocales?.disponible
+          ? ubicaciones.map((u) => ({ nombre: u.nombre, visitas: actividadLocales.filas.find((f) => f.localId === u.id)?.visitas ?? 0, premios: actividadLocales.filas.find((f) => f.localId === u.id)?.premios ?? 0 }))
+          : null,
       hoy: comparativa?.hoy ?? { visitas: 0, canjes: 0, nuevos: 0 },
       cambios: {
         visitas: comparativa ? cambioDeConteo(comparativa.visitas.actual, comparativa.visitas.anterior, "los 30 días anteriores") : null,
@@ -892,11 +904,9 @@ export default async function PortalPage({
         canjes: comparativa ? cambioDeConteo(comparativa.canjes.actual, comparativa.canjes.anterior, "los 30 días anteriores") : null,
       },
     };
-    // Con más de un local: cuántas visitas y premios hubo en cada uno (el club es de la marca).
-    const variosLocales = sucursales.length > 0;
     let porLocal: ReactNode = null;
-    if (variosLocales) {
-      const act = await getActividadPorLocal(clubId, 30).catch(() => ({ disponible: false, filas: [] as { localId: string | null; visitas: number; premios: number }[] }));
+    if (variosLocales && actividadLocales) {
+      const act = actividadLocales;
       const filasLocal = ubicaciones.map((u) => {
         const f = act.filas.find((x) => x.localId === u.id);
         return { nombre: u.nombre, visitas: f?.visitas ?? 0, premios: f?.premios ?? 0 };
@@ -1138,7 +1148,22 @@ export default async function PortalPage({
 
   if (conInicio) {
     const hero = heroDeCalificacion(activo);
-    const serie = await getSerieDiaria(activo.id).catch(() => null);
+    // Reseñas mes a mes (los últimos 12 meses con dato) y por estrellas, del local o de todos juntos.
+    const fuentesH = modoTodos ? ubicaciones : [activo];
+    const mesesH = Array.from(new Set(fuentesH.flatMap((u) => u.historico.map((h) => h.mes)))).sort().slice(-12);
+    const reseñasPorMes = mesesH.map((mes) => {
+      let nuevas = 0;
+      const ratings: number[] = [];
+      for (const u of fuentesH) {
+        const h = u.historico.find((x) => x.mes === mes);
+        if (!h) continue;
+        if (!h.nuevasSinDato) nuevas += h.resenasNuevas;
+        if (h.ratingPromedio > 0) ratings.push(h.ratingPromedio);
+      }
+      return { mes, nuevas, rating: ratings.length ? ratings.reduce((a, b) => a + b, 0) / ratings.length : null };
+    });
+    const reseñasPorEstrellas = resenasCombinadas.length > 0 ? [1, 2, 3, 4, 5].map((n) => resenasCombinadas.filter((r) => r.estrellas === n).length) : null;
+    const serie = await getSerieDiaria(activo.id, 30, loyalty?.comercio.id ?? activo.id).catch(() => null);
     panels.inicio = (
       <PanelInicio
         nombreLocal={modoTodos ? c.nombre : activo.nombre}
@@ -1154,6 +1179,8 @@ export default async function PortalPage({
                 pendientes: resenasPendientesCombinadas.length,
                 toquesMes: tapsMes,
                 hoy: resenasHoy,
+                porMes: reseñasPorMes,
+                estrellas: reseñasPorEstrellas,
               }
             : null
         }

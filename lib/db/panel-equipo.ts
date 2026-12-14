@@ -92,3 +92,84 @@ export async function getClubPortfolio(desde: string, hasta: string): Promise<Cl
     return null;
   }
 }
+
+export interface ClubDiaCartera {
+  fecha: string; // YYYY-MM-DD
+  sellos: number;
+  socios: number;
+  premios: number;
+}
+
+/** Club de toda la cartera día por día: visitas con sello, socios nuevos y premios entregados (clientes activos).
+ * Los días sin movimiento no vienen: los completa la página. null si todavía no están las tablas del club. */
+export async function getClubSeriePortfolio(desde: string, hasta: string): Promise<ClubDiaCartera[] | null> {
+  try {
+    const [sellos, socios, premios] = await Promise.all([
+      sql`
+        SELECT to_char((mp.creado_en AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS fecha, COUNT(*)::int AS n
+        FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id JOIN comercios c ON c.id = m.comercio_id
+        WHERE c.estado = 'activo' AND mp.motivo IN ('visita', 'compra') AND mp.delta > 0
+          AND (mp.creado_en AT TIME ZONE ${TZ})::date BETWEEN ${desde}::date AND ${hasta}::date
+        GROUP BY 1`,
+      sql`
+        SELECT to_char((m.creado_en AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS fecha, COUNT(*)::int AS n
+        FROM membresias m JOIN comercios c ON c.id = m.comercio_id
+        WHERE c.estado = 'activo' AND (m.creado_en AT TIME ZONE ${TZ})::date BETWEEN ${desde}::date AND ${hasta}::date
+        GROUP BY 1`,
+      sql`
+        SELECT to_char((cj.validado_en AT TIME ZONE ${TZ})::date, 'YYYY-MM-DD') AS fecha, COUNT(*)::int AS n
+        FROM canjes cj JOIN comercios c ON c.id = cj.comercio_id
+        WHERE c.estado = 'activo' AND cj.validado
+          AND (cj.validado_en AT TIME ZONE ${TZ})::date BETWEEN ${desde}::date AND ${hasta}::date
+        GROUP BY 1`,
+    ]);
+    const porFecha = new Map<string, ClubDiaCartera>();
+    const fila = (f: string) => {
+      let x = porFecha.get(f);
+      if (!x) porFecha.set(f, (x = { fecha: f, sellos: 0, socios: 0, premios: 0 }));
+      return x;
+    };
+    for (const r of sellos) fila(String(r.fecha)).sellos = Number(r.n);
+    for (const r of socios) fila(String(r.fecha)).socios = Number(r.n);
+    for (const r of premios) fila(String(r.fecha)).premios = Number(r.n);
+    return [...porFecha.values()].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  } catch {
+    return null;
+  }
+}
+
+export interface ClubClienteCartera {
+  comercioId: string;
+  nombre: string;
+  socios: number;
+  visitas: number;
+  premios: number;
+}
+
+/** Clientes activos con club, de más a menos visitas con sello en el período. Solo conteos. */
+export async function getClubPorClientePortfolio(desde: string, hasta: string, limite = 8): Promise<ClubClienteCartera[]> {
+  try {
+    const rows = await sql`
+      SELECT c.id, c.nombre,
+        (SELECT COUNT(*) FROM membresias m WHERE m.comercio_id = c.id)::int AS socios,
+        (SELECT COUNT(*) FROM movimientos_puntos mp JOIN membresias m ON m.id = mp.membresia_id
+          WHERE m.comercio_id = c.id AND mp.motivo IN ('visita', 'compra') AND mp.delta > 0
+            AND (mp.creado_en AT TIME ZONE ${TZ})::date BETWEEN ${desde}::date AND ${hasta}::date)::int AS visitas,
+        (SELECT COUNT(*) FROM canjes cj WHERE cj.comercio_id = c.id AND cj.validado
+            AND (cj.validado_en AT TIME ZONE ${TZ})::date BETWEEN ${desde}::date AND ${hasta}::date)::int AS premios
+      FROM comercios c
+      WHERE c.estado = 'activo' AND c.comercio_padre_id IS NULL
+        AND EXISTS (SELECT 1 FROM membresias m WHERE m.comercio_id = c.id)
+      ORDER BY visitas DESC, socios DESC, c.nombre
+      LIMIT ${limite}`;
+    return rows.map((r) => ({
+      comercioId: r.id as string,
+      nombre: r.nombre as string,
+      socios: Number(r.socios),
+      visitas: Number(r.visitas),
+      premios: Number(r.premios),
+    }));
+  } catch {
+    return [];
+  }
+}
