@@ -16,9 +16,12 @@ const URL = process.env.TEST_DATABASE_URL;
 const BASE = "https://app.test.local";
 
 describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
-  const A = "barberia-guemes";
-  const B = "resto-nueva-cordoba";
+  // Comercios PROPIOS de este archivo (con sufijo único), no los del seed: otros archivos de prueba que corren en
+  // paralelo usan barberia-guemes / resto-nueva-cordoba y les cambian programa, premios y saldos, lo que hacía
+  // fallar acá tres pruebas distintas en cada corrida.
   const sufijo = Math.random().toString(36).slice(2, 8);
+  const A = `zz-ap-${sufijo}-a`;
+  const B = `zz-ap-${sufijo}-b`;
   const dispositivo = `dev${sufijo}`.padEnd(32, "0");
   const dispositivoB = `devb${sufijo}`.padEnd(32, "0");
   const tokenPush = "a".repeat(64);
@@ -41,8 +44,14 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
   let memB: string;
   const cf: string[] = [];
   const benef: string[] = [];
-  let creoPrograma = false;
   const entorno: Record<string, string | undefined> = {};
+
+  async function crearComercio(id: string, loyalty: boolean) {
+    await sql`
+      INSERT INTO comercios (id, codigo_acceso, nombre, rubro, zona, plan, estado, contacto, google_review_url, busqueda_clave, fee, tono_marca, fecha_alta, tiene_loyalty)
+      VALUES (${id}, ${`cod-${id}`}, ${`Local ${id}`}, 'Restaurante / Bar', 'Nueva Córdoba', 'Premium', 'activo', '', '', ${id}, 0, 'cercano', '2026-01-01', ${loyalty})
+    `;
+  }
 
   async function crearSocio(comercio: string, etiqueta: string, tel: string) {
     const c = `cf-ap-${sufijo}-${etiqueta}`;
@@ -95,22 +104,21 @@ describe.skipIf(!URL)("Pase de Apple que se actualiza solo (base real)", () => {
     rutaLog = await import("@/app/api/apple/v1/log/route");
 
     // El comercio A con el club prendido, color y un premio de 8 sellos.
-    await sql`UPDATE comercios SET tiene_loyalty = true WHERE id = ${A}`;
-    creoPrograma = (await L.getProgramaLoyalty(A)) === null;
+    await crearComercio(A, true);
+    await crearComercio(B, true);
     await L.guardarProgramaLoyalty(A, { puntosBienvenida: 0, puntosPorVisita: 1, activo: true, colorMarca: "#0f766e", iconoSello: "taza" });
     await L.crearBeneficio(A, "Café gratis", 8);
-    benef.push(...(await L.getBeneficios(A)).filter((b) => b.nombre === "Café gratis").map((b) => b.id));
+    benef.push(...(await L.getBeneficios(A)).map((b) => b.id));
     mem = await crearSocio(A, "a1", `35160${Math.floor(10000 + Math.random() * 89999)}`);
     memB = await crearSocio(B, "b1", `35161${Math.floor(10000 + Math.random() * 89999)}`);
   });
 
   afterAll(async () => {
     if (!sql) return;
-    for (const b of benef) await sql`DELETE FROM beneficios WHERE id = ${b}`;
     for (const c of cf) await sql`DELETE FROM clientes_finales WHERE id = ${c}`;
     await sql`DELETE FROM apple_dispositivos WHERE dispositivo_id IN (${dispositivo}, ${dispositivoB})`;
-    if (creoPrograma) await sql`DELETE FROM programas_loyalty WHERE comercio_id = ${A}`;
-    await sql`UPDATE comercios SET tiene_loyalty = false WHERE id = ${A}`;
+    // Borrar los comercios propios arrastra programa, premios y membresías (ON DELETE CASCADE).
+    for (const c of [A, B]) await sql`DELETE FROM comercios WHERE id = ${c}`;
     await sql.end({ timeout: 2 });
     restaurarApple?.();
     for (const [k, v] of Object.entries(entorno)) {

@@ -16,3 +16,5 @@ npm-debug.log*
 /.claude/worktrees
 .gstack/
 brag-output/
+# Caché de vitest (se genera al correr los tests).
+.vitest/
