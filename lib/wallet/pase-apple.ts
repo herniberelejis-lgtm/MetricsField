@@ -23,9 +23,10 @@ export { fraseDelPase };
 async function assets(comercioId: string, nombre: string, color: string): Promise<{ archivos: Record<string, Buffer>; conLogo: boolean }> {
   const logoComercio = await getLogoComercio(comercioId).catch(() => null);
   const logo = logoComercio ? Buffer.from(logoComercio.datos) : null;
-  // El logo del pase es un avatar circular: el del local sobre blanco o, sin logo, su inicial. El ícono (el
-  // que sale en las notificaciones y la pantalla bloqueada) es el mismo avatar sobre blanco, cuadrado.
-  const avatar = (px: number) => avatarPng({ logo, nombre, color, px });
+  // El logo del pase es un cuadrado con las esquinas apenas redondeadas: el logo del local a pleno o, sin
+  // logo, su inicial. El ícono (el que sale en las notificaciones y la pantalla bloqueada) es el mismo
+  // avatar sobre blanco.
+  const avatar = (px: number) => avatarPng({ logo, nombre, color, px, forma: "cuadrado" });
   const icono = async (px: number) => sharp(await avatar(px)).flatten({ background: "#ffffff" }).png().toBuffer();
   return {
     conLogo: Boolean(logoComercio),

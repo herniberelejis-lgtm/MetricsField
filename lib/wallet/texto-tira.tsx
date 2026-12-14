@@ -114,12 +114,15 @@ export async function componerTira(base: Buffer, texto: Buffer, escala: number):
   return sharp(base).composite([{ input: encima }]).png().toBuffer();
 }
 
-/** El avatar circular del local para el pase: su logo sobre blanco (con aire alrededor, sin cortarlo) o, si no
- * subió ninguno, su inicial en Montserrat con el tono de su color. Así el pase y la tarjeta web muestran lo
- * mismo, y un logo con fondo blanco no queda como un rectángulo pegado sobre un pase de color. Transparente
- * fuera del círculo. */
-export async function avatarPng(args: { logo?: Buffer | null; nombre: string; color: string; px: number }): Promise<Buffer> {
+/** El avatar del local para el pase: su logo (sin cortarlo) o, si no subió ninguno, su inicial en Montserrat con
+ * el tono de su color. Así el pase y la tarjeta web muestran lo mismo.
+ *  - "cuadrado" (Apple Wallet): el logo ocupa TODO el cuadrado, con las esquinas apenas redondeadas y sin aro
+ *    blanco alrededor. Es lo que ve el cliente en el pase.
+ *  - "circulo" (Google Wallet, que recorta el logo en círculo por su cuenta): logo con un poco de aire dentro
+ *    del círculo. Transparente fuera de la forma. */
+export async function avatarPng(args: { logo?: Buffer | null; nombre: string; color: string; px: number; forma?: "circulo" | "cuadrado" }): Promise<Buffer> {
   const { px } = args;
+  if (args.forma === "cuadrado") return avatarCuadradoPng({ ...args, px });
   const circulo = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><circle cx="${px / 2}" cy="${px / 2}" r="${px / 2}" fill="#ffffff"/></svg>`);
   if (args.logo) {
     // El logo ocupa casi todo el círculo (antes 72 %, y en el celular se veía chico). Las esquinas de un
@@ -149,6 +152,39 @@ export async function avatarPng(args: { logo?: Buffer | null; nombre: string; co
   const imagen = new ImageResponse(
     (
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: px, height: px, borderRadius: px, background: "#ffffff", color: letra, fontFamily: "Montserrat", fontWeight: 600, fontSize: px * 0.5 }}>
+        {inicial}
+      </div>
+    ),
+    { width: px, height: px, fonts: [{ name: "Montserrat", data: seminegrita.buffer.slice(seminegrita.byteOffset, seminegrita.byteOffset + seminegrita.byteLength) as ArrayBuffer, weight: 600, style: "normal" }] },
+  );
+  return Buffer.from(await imagen.arrayBuffer());
+}
+
+/** Radio de las esquinas del avatar cuadrado, como fracción del lado: se nota que es un cuadrado, sin filo. */
+const RADIO_CUADRADO = 0.18;
+
+async function avatarCuadradoPng(args: { logo?: Buffer | null; nombre: string; color: string; px: number }): Promise<Buffer> {
+  const { px } = args;
+  const radio = Math.round(px * RADIO_CUADRADO);
+  const mascara = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${px}" height="${px}"><rect width="${px}" height="${px}" rx="${radio}" ry="${radio}" fill="#ffffff"/></svg>`);
+  if (args.logo) {
+    // El logo llena el cuadrado entero. Si no es cuadrado, queda centrado sobre blanco (nunca se corta ni se estira).
+    const dentro = await sharp(args.logo, { limitInputPixels: 4096 * 4096 })
+      .resize(px, px, { fit: "contain", background: { r: 255, g: 255, b: 255, alpha: 0 } })
+      .png()
+      .toBuffer();
+    return sharp({ create: { width: px, height: px, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } })
+      .composite([{ input: dentro }, { input: mascara, blend: "dest-in" }])
+      .png()
+      .toBuffer();
+  }
+  const { seminegrita } = await cargarFuentes();
+  const p = paletaTarjeta(args.color);
+  const letra = p.modo === "oscuro" ? p.fondo : p.tinta;
+  const inicial = textoDibujable(args.nombre, 2).charAt(0).toUpperCase() || "?";
+  const imagen = new ImageResponse(
+    (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: px, height: px, borderRadius: radio, background: "#ffffff", color: letra, fontFamily: "Montserrat", fontWeight: 600, fontSize: Math.round(px * 0.5) }}>
         {inicial}
       </div>
     ),
