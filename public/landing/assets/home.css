@@ -161,6 +161,41 @@ body{background:var(--f-crema)}
 .servicio-card .precio-grande small{font-size:1.0625rem;font-weight:600;letter-spacing:0;margin-left:8px;color:#dfe5f3}
 .servicio-card .btn.dark{background:#fff;color:var(--f-tinta)}
 .tienda-sub{font-size:.9375rem;font-weight:700;color:var(--f-gris);text-align:center}
+/* Las piezas, compactas: el encabezado, las tres tarjetas y el servicio se ven juntos, sin recorrer tres pantallas. */
+#tienda{padding:clamp(44px,5.5vw,76px) 0}
+#tienda .section-head h2{font-size:clamp(26px,min(3.8vw,6.4vh),46px);margin-bottom:10px;max-width:none}
+@media(min-width:601px){#tienda .section-head h2 br{display:none}}
+#tienda .section-head p{font-size:1rem;max-width:52ch}
+#tienda .eyebrow{margin-bottom:10px}
+#tienda .shop-grid{gap:14px;margin-top:clamp(20px,2.6vw,30px);align-items:stretch}
+#tienda .shop-card{padding:16px;border-radius:24px;gap:4px}
+#tienda .shop-card .foto-producto{height:clamp(130px,13vw,170px);margin:0 0 10px;border-radius:16px}
+#tienda .shop-card h3{font-size:1.125rem}
+#tienda .shop-card p{margin:0;font-size:.9375rem;line-height:1.45}
+#tienda .shop-card .price{font-size:1.7rem;margin:auto 0 0;padding-top:10px}
+#tienda .shop-card small{font-size:.8125rem}
+#tienda .shop-card .btn{margin-top:10px;min-height:46px;padding:0 16px}
+#tienda .tienda-sub{margin:22px 0 10px}
+#tienda .servicio-card{margin-top:0;padding:clamp(22px,2.8vw,32px);border-radius:28px;display:grid;grid-template-columns:minmax(0,.75fr) minmax(0,1.5fr);column-gap:clamp(24px,4vw,56px);row-gap:8px;align-items:start}
+#tienda .servicio-card>*{grid-column:1}
+#tienda .servicio-card .precio-grande{font-size:clamp(2.2rem,4.4vw,3.2rem)}
+#tienda .servicio-card .precio-grande small{font-size:.9375rem}
+#tienda .servicio-card .muted,#tienda .servicio-card small,#tienda .servicio-card li{font-size:.9375rem}
+#tienda .servicio-card>p,#tienda .servicio-card>ul{grid-column:2}
+#tienda .servicio-card>p{grid-row:1}
+#tienda .servicio-card>ul{grid-row:2/5;margin-top:0}
+#tienda .servicio-card .btn{width:100%;min-height:48px}
+#tienda .servicio-card>small{grid-column:1/-1;margin-top:4px}
+@media(max-width:900px){#tienda .servicio-card{grid-template-columns:1fr}#tienda .servicio-card>*,#tienda .servicio-card>p,#tienda .servicio-card>ul{grid-column:1;grid-row:auto}}
+@media(min-width:601px) and (max-width:980px){#tienda .shop-card:last-child:nth-child(odd){grid-column:1/-1}#tienda .shop-card:last-child:nth-child(odd) .foto-producto{height:150px}}
+@media(max-width:600px){
+  #tienda .shop-grid{gap:12px}
+  #tienda .shop-card{display:grid;grid-template-columns:104px minmax(0,1fr);column-gap:14px;row-gap:2px;padding:14px;align-items:start}
+  #tienda .shop-card .foto-producto{grid-column:1;grid-row:1/5;width:104px;height:100%;min-height:128px;margin:0}
+  #tienda .shop-card>*:not(.foto-producto){grid-column:2}
+  #tienda .shop-card .price{margin:2px 0 0;padding-top:0;font-size:1.5rem}
+  #tienda .shop-card .btn{grid-column:1/-1;margin-top:10px}
+}
 
 /* ---- el panel: baldosas de vidrio sobre la noche ---- */
 .f-luz-panel{bottom:auto;top:-36%;height:70%;opacity:.4}
