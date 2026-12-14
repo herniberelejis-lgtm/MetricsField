@@ -3,7 +3,7 @@ import { ipDelRequest, limpiarVencidos, permitir } from "@/lib/ratelimit";
 import { COOKIE_CLIENTE_FINAL, leerCookieClienteFinal } from "@/lib/loyalty-firma";
 import { hashearIp } from "@/lib/loyalty-antifraude";
 import { comercioConLoyalty, walletAppleConfigurado } from "@/lib/loyalty";
-import { getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
+import { clubDeLocal, getClienteFinal, getMembresia, registrarEventoLoyalty } from "@/lib/db/loyalty";
 import { armarPaseApple } from "@/lib/wallet/pase-apple";
 
 // Botón "Agregar a Apple Wallet": arma el .pkpass en el momento, solo para el
@@ -13,12 +13,14 @@ import { armarPaseApple } from "@/lib/wallet/pase-apple";
 // sellos, el color y el premio); ver lib/wallet/pase-apple.ts.
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ codigo: string }> }) {
-  const { codigo } = await params;
-  const volver = NextResponse.redirect(new URL(`/l/${encodeURIComponent(codigo)}?wallet=error`, req.nextUrl.origin), 303);
+  const { codigo: codigoUrl } = await params;
+  const volver = NextResponse.redirect(new URL(`/l/${encodeURIComponent(codigoUrl)}?wallet=error`, req.nextUrl.origin), 303);
 
   limpiarVencidos();
   const ip = ipDelRequest(req.headers);
   if (!(await permitir(`loyalty-wallet:${ip}`, 20, 10 * 60_000))) return volver;
+  // El club es de la cuenta: pedido desde un local, la tarjeta es la del club de su cuenta.
+  const codigo = await clubDeLocal(codigoUrl);
   const ctx = await comercioConLoyalty(codigo);
   if (!ctx || !walletAppleConfigurado()) return volver;
 

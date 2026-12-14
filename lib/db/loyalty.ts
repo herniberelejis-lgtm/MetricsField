@@ -70,6 +70,23 @@ export async function getComercioLoyalty(comercioId: string): Promise<ComercioLo
   };
 }
 
+/** A qué club pertenece un local: al de su CUENTA (la raíz), porque el Club es de la marca y se usa en cualquiera
+ * de sus locales. Una cuenta raíz es su propio club. Salvaguarda: una sucursal que YA tiene socios propios
+ * conserva su club (no se deja huérfano a nadie); eso solo pasa si alguien le armó un club aparte antes de
+ * que el club fuera de la marca. Si el comercio no existe devuelve el mismo id (los demás chequeos lo rechazan). */
+export async function clubDeLocal(comercioId: string): Promise<string> {
+  const rows = await sql`
+    SELECT co.comercio_padre_id AS padre,
+           EXISTS (SELECT 1 FROM membresias m WHERE m.comercio_id = co.id) AS con_socios_propios
+    FROM comercios co
+    WHERE co.id = ${comercioId}
+  `;
+  if (rows.length === 0) return comercioId;
+  const padre = rows[0].padre as string | null;
+  if (!padre || Boolean(rows[0].con_socios_propios)) return comercioId;
+  return padre;
+}
+
 export async function setTieneLoyalty(comercioId: string, valor: boolean): Promise<void> {
   await sql`UPDATE comercios SET tiene_loyalty = ${valor} WHERE id = ${comercioId}`;
 }

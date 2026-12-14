@@ -784,12 +784,14 @@ export default async function PortalPage({
 
   let resumenClub: ResumenClubInicio | null = null;
   if (loyalty) {
+    // El club es de la CUENTA (la marca): todo lo que sigue se lee y se escribe sobre el club, esté elegido un local o la vista global.
+    const clubId = loyalty.comercio.id;
     const [metricasLoyalty, sociosLoyalty, canjesLoyalty, beneficiosLoyalty, programaLoyalty] = await Promise.all([
-      getMetricasLoyalty(activo.id),
-      getSociosLoyalty(activo.id),
-      getCanjesRecientes(activo.id),
-      getBeneficios(activo.id),
-      getProgramaLoyalty(activo.id),
+      getMetricasLoyalty(clubId),
+      getSociosLoyalty(clubId),
+      getCanjesRecientes(clubId),
+      getBeneficios(clubId),
+      getProgramaLoyalty(clubId),
     ]);
     // Tarjeta del club (constructor + prueba). El premio de la meta es el
     // beneficio activo más barato; sin ninguno se ofrece un borrador.
@@ -798,7 +800,7 @@ export default async function PortalPage({
     const principal = activosLoyalty.find((b) => !b.intermedio) ?? null;
     const intermedioActivo = activosLoyalty.find((b) => b.intermedio) ?? null;
     const prog = programaLoyalty ?? loyalty.programa;
-    const [versionLogo, erroresTarjeta] = await Promise.all([getLogoActualizadoEn(activo.id), contarTarjetasConError(activo.id).catch(() => 0)]);
+    const [versionLogo, erroresTarjeta] = await Promise.all([getLogoActualizadoEn(clubId), contarTarjetasConError(clubId).catch(() => 0)]);
     const origen = await origenLoyalty();
     const cartelesPrueba: CartelPrueba[] = await Promise.all(
       links
@@ -817,16 +819,16 @@ export default async function PortalPage({
         }),
     );
     // El link del club y su QR: la puerta de entrada que no depende de que haya un cartel armado.
-    const linkDelClub = `${origen}/l/${encodeURIComponent(activo.id)}`;
+    const linkDelClub = `${origen}/l/${encodeURIComponent(clubId)}`;
     const qrDelClub = await generarQrPng(linkDelClub).catch(() => null);
     // Ajustes del club (migración 027): avisos automáticos y campaña. Sin la migración, todo apagado.
-    const ajustesClub = await getAjustesClub(activo.id).catch(() => null);
-    const registrosCampania = ajustesClub?.campaniaCodigo ? await contarRegistrosCampania(activo.id, ajustesClub.campaniaCodigo).catch(() => 0) : 0;
+    const ajustesClub = await getAjustesClub(clubId).catch(() => null);
+    const registrosCampania = ajustesClub?.campaniaCodigo ? await contarRegistrosCampania(clubId, ajustesClub.campaniaCodigo).catch(() => 0) : 0;
     panels.tarjeta = (
       <PanelTarjeta
         codigoAcceso={c.codigoAcceso}
-        comercioId={activo.id}
-        nombreLocal={activo.nombre}
+        comercioId={clubId}
+        nombreLocal={loyalty.comercio.nombre}
         linkClub={linkDelClub}
         qrClub={qrDelClub ? `data:image/png;base64,${qrDelClub.toString("base64")}` : null}
         inicial={{
@@ -840,7 +842,7 @@ export default async function PortalPage({
         }}
         puntosPorVisita={prog.puntosPorVisita}
         tieneLogo={loyalty.comercio.tieneLogo}
-        logoSrc={loyalty.comercio.tieneLogo ? `/api/loyalty/logo/${encodeURIComponent(activo.id)}?v=${versionLogo ?? 0}` : null}
+        logoSrc={loyalty.comercio.tieneLogo ? `/api/loyalty/logo/${encodeURIComponent(clubId)}?v=${versionLogo ?? 0}` : null}
         tienePremio={Boolean(principal)}
         googleConectado={walletGoogleConfigurado()}
         claseGoogle={Boolean(prog.googleClassId)}
@@ -855,14 +857,14 @@ export default async function PortalPage({
 
     // Seguimiento del club: se arma con lo que ya hay en la base; solo lectura.
     const [sociosSeg, toquesClub, premiosTop, visitasDia] = await Promise.all([
-      getSeguimientoSocios(activo.id),
-      getToquesClub(activo.id),
-      getPremiosMasCanjeados(activo.id),
-      getVisitasPorDiaSemana(activo.id),
+      getSeguimientoSocios(clubId),
+      getToquesClub(clubId),
+      getPremiosMasCanjeados(clubId),
+      getVisitasPorDiaSemana(clubId),
     ]);
     const metaSeg = principal ? Math.ceil(principal.costoPuntos / Math.max(1, prog.puntosPorVisita)) : 0;
     const segmentosClub = clasificarSocios(sociosSeg, { meta: metaSeg, puntosPorVisita: prog.puntosPorVisita });
-    const comparativa = await getComparativaClub(activo.id).catch(() => null);
+    const comparativa = await getComparativaClub(clubId).catch(() => null);
     resumenClub = {
       socios: metricasLoyalty.tarjetas,
       nuevos30d: metricasLoyalty.nuevas30d,
@@ -910,7 +912,7 @@ export default async function PortalPage({
     let avisosSemana = 0;
     if (avisosOn) {
       try {
-        [audienciasAviso, avisosEnviados, avisosSemana] = await Promise.all([audienciasPosibles(activo.id), getAvisosRecientes(activo.id, 10), contarAvisosLocal7d(activo.id)]);
+        [audienciasAviso, avisosEnviados, avisosSemana] = await Promise.all([audienciasPosibles(clubId), getAvisosRecientes(clubId, 10), contarAvisosLocal7d(clubId)]);
       } catch (e) {
         // Antes de correr la migración 026 las tablas no existen: la pestaña queda vacía, el portal no se cae.
         console.error("Avisos: no se pudo leer:", e instanceof Error ? e.message : e);
@@ -921,7 +923,7 @@ export default async function PortalPage({
       <Card variant="glass">
         <AvisosAutomaticos
           codigo={c.codigoAcceso}
-          comercioId={activo.id}
+          comercioId={clubId}
           inicial={{ avisoSello: ajustesClub?.avisoSello ?? false, avisoExtranamos: ajustesClub?.avisoExtranamos ?? false }}
           promosHabilitadas={avisosOn}
           googleConfigurado={walletGoogleConfigurado()}
@@ -931,8 +933,8 @@ export default async function PortalPage({
         <p className="mb-3 text-sm font-semibold text-slate-900">Avisos a tus socios</p>
         <AvisosPanel
           codigo={c.codigoAcceso}
-          comercioId={activo.id}
-          nombreLocal={activo.nombre}
+          comercioId={clubId}
+          nombreLocal={loyalty.comercio.nombre}
           habilitado={avisosOn}
           enHorario={enHorarioDeAvisos(Date.now())}
           restantesSemana={Math.max(0, MAX_AVISOS_LOCAL_7D - avisosSemana)}
@@ -950,11 +952,11 @@ export default async function PortalPage({
     );
 
     // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
-    const [cajaHoy, premiosEntregados, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(activo.id), getPremiosEntregados(activo.id, 40), contarRechazosCanje(activo.id, 1), emailSesionPortal()]);
+    const [cajaHoy, premiosEntregados, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(clubId), getPremiosEntregados(clubId, 40), contarRechazosCanje(clubId, 1), emailSesionPortal()]);
     panels.caja = (
       <PanelCaja
         codigoAcceso={c.codigoAcceso}
-        comercioId={activo.id}
+        comercioId={clubId}
         movimientos={cajaHoy.filas}
         premiosEntregados={premiosEntregados}
         inicioDelDia={cajaHoy.inicioDelDia}
@@ -969,9 +971,9 @@ export default async function PortalPage({
     panels.clientes = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}
-        comercioId={activo.id}
-        nombreLocal={activo.nombre}
-        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(activo.id)}`}
+        comercioId={clubId}
+        nombreLocal={loyalty.comercio.nombre}
+        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(clubId)}`}
         metricas={metricasLoyalty}
         socios={sociosLoyalty}
         canjes={canjesLoyalty}
@@ -980,9 +982,9 @@ export default async function PortalPage({
       />
     );
 
-    const [misionesClub, cumplimientosMisiones] = await Promise.all([getMisiones(activo.id), contarCumplimientosPorMision(activo.id)]);
+    const [misionesClub, cumplimientosMisiones] = await Promise.all([getMisiones(clubId), contarCumplimientosPorMision(clubId)]);
     const pvMisiones = Math.max(1, prog.puntosPorVisita);
-    const premioMision = (await getBeneficios(activo.id, true))[0] ?? null;
+    const premioMision = (await getBeneficios(clubId, true))[0] ?? null;
     const enSellosMisiones = premioMision ? Math.ceil(premioMision.costoPuntos / pvMisiones) <= 12 : false;
     const misionesVista: MisionVista[] = misionesClub.map((m) => ({
       id: m.id,
@@ -999,16 +1001,16 @@ export default async function PortalPage({
     panels.misiones = (
       <Card variant="glass">
         <p className="text-sm font-semibold text-slate-900">Misiones</p>
-        <MisionesPanel codigo={c.codigoAcceso} comercioId={activo.id} misiones={misionesVista} puntosPorVisita={pvMisiones} enSellos={enSellosMisiones} />
+        <MisionesPanel codigo={c.codigoAcceso} comercioId={clubId} misiones={misionesVista} puntosPorVisita={pvMisiones} enSellos={enSellosMisiones} />
       </Card>
     );
 
     panels.ofertas = (
       <PanelLoyalty
         codigoAcceso={c.codigoAcceso}
-        comercioId={activo.id}
-        nombreLocal={activo.nombre}
-        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(activo.id)}`}
+        comercioId={clubId}
+        nombreLocal={loyalty.comercio.nombre}
+        linkLanding={`${await origenLoyalty()}/l/${encodeURIComponent(clubId)}`}
         metricas={metricasLoyalty}
         socios={sociosLoyalty}
         canjes={canjesLoyalty}

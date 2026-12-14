@@ -9,10 +9,11 @@ import { avatarPng } from "@/lib/wallet/texto-tira";
 // (la misma que usa el pase de Apple), con el color que eligió para su tarjeta.
 
 export async function GET(_req: Request, { params }: { params: Promise<{ comercioId: string }> }) {
-  const { comercioId } = await params;
-  const ctx = await comercioConLoyalty(comercioId);
+  const { comercioId: idPedido } = await params;
+  const ctx = await comercioConLoyalty(idPedido);
   if (!ctx) return new Response("No encontrado", { status: 404 });
-  const logo = await getLogoComercio(comercioId);
+  // `ctx.comercio.id` es el del club (la cuenta): una sucursal muestra el logo de su marca.
+  const logo = await getLogoComercio(ctx.comercio.id);
 
   try {
     // Tope de píxeles explícito: un logo enorme no tiene que trabar la función.

@@ -20,6 +20,7 @@ import {
   walletGoogleConfigurado,
 } from "@/lib/loyalty";
 import {
+  clubDeLocal,
   acreditarReferido,
   calcularSaldo,
   crearCanje,
@@ -92,7 +93,8 @@ async function clienteDeLaSesion(): Promise<string | null> {
 async function membresiaDeLaSesion(comercioId: string): Promise<Membresia> {
   const clienteFinalId = await clienteDeLaSesion();
   if (!clienteFinalId) throw new ErrorLoyalty("Tu sesión venció. Abrí tu tarjeta desde Google Wallet.");
-  const membresia = await getMembresia(clienteFinalId, comercioId);
+  // El club es de la cuenta: la tarjeta del socio es la del club de la marca, aunque el pedido venga de un local.
+  const membresia = await getMembresia(clienteFinalId, await clubDeLocal(comercioId));
   if (!membresia) throw new ErrorLoyalty("Todavía no tenés tarjeta en este local.");
   return membresia;
 }

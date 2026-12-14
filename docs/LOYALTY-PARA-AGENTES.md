@@ -189,6 +189,21 @@ redirección) si falla **cualquiera** de estas condiciones:
 No agregues una ruta que lea datos de Loyalty sin pasar por ahí. No relajes
 ninguna de las cuatro.
 
+**El club es de la CUENTA (la marca), no de cada local.** Un local (sucursal) usa el club de su cuenta raíz:
+el programa, los premios, las misiones y los socios viven en la cuenta, y la misma tarjeta, QR y pase de Wallet
+sirven en cualquiera de sus locales. Por eso:
+
+- `clubDeLocal(id)` (`lib/db/loyalty.ts`) resuelve un local a su club. Una cuenta raíz es su propio club.
+  Salvaguarda: una sucursal que ya tenía socios propios (de antes) conserva su club, para no dejar a nadie huérfano.
+- `comercioConLoyalty(id)` acepta un local o la cuenta y devuelve el **club**: `ctx.comercio.id` es el id del club
+  (la cuenta). **Usá ese id para todo lo que siga**, no el que te pasaron. Las cuatro condiciones se evalúan sobre
+  el club, y además un local pausado o dado de baja no atiende.
+- `/l/<local>` redirige a `/l/<club>`; el cartel de un local con destino Club lleva a `/l/<club>`; el logo de un
+  local es el de la marca; `autorizarClub` (acciones del portal) devuelve el comercio con el `id` del club.
+- Los clubes de **marcas distintas** siguen aislados entre sí.
+- Pendiente (paso 2): registrar en qué local se hizo cada sello o canje (columna `local_id` en el libro de puntos,
+  migración aparte) y la vista global del panel con el desglose por local.
+
 ### 2.8 Loyalty toca más de Reviews de lo que parece
 
 No es un módulo aislado en archivos propios. Además de lo suyo, modifica:
