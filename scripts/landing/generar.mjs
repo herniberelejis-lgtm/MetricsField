@@ -155,7 +155,7 @@ const CICLO = [
 const FAQ_HOME = [
   ["¿Qué es MetricsField?", "Una empresa de Córdoba, Argentina, que ayuda a comercios locales a darles a sus clientes una razón para volver y a posicionarse mejor en Google. Una pieza los suma a tu club de clientes con una tarjeta en el celular; un sticker o una tarjeta NFC los lleva a dejarte una reseña en Google; y tu menú digital y tu página Connect (con tus links) los cambiás cuando quieras, sin reimprimir. Todo se ve en un solo panel. Además hay calculadoras y guías gratis."],
   ["¿Cuánto cuesta?", "Las piezas se pagan una vez: standee $25.000, tarjeta PVC $10.000 y sticker NFC $15.000, más IVA. El servicio, con el panel integrado, cuesta $35.000 por mes + IVA, sin permanencia. Los menús con fotos de tus platos son un servicio aparte: consultanos."],
-  ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR. La tarjeta del club se guarda en Apple Wallet o se usa desde el navegador; Google Wallet está en camino."],
+  ["¿Mis clientes tienen que instalar una app?", "No. La pieza abre desde el navegador del celular por NFC o QR. La tarjeta del club se guarda en Apple Wallet o en Google Wallet, o se usa desde el navegador."],
   ["¿Es seguro para mi ficha de Google?", "Sí. La pieza lleva a todos los clientes al mismo link público de Google para dejar su reseña, sin filtrar por calificación y sin premios a cambio, que es lo que piden las políticas de Google."],
   ["¿El club de clientes ya se puede contratar?", "Está en etapa piloto: lo estamos probando con pocos comercios antes de abrirlo. Si te interesa, escribinos y te sumamos a la lista."],
   ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles (los que están cerca del premio, los que hace tiempo no vuelven, los nuevos) y los contactás vos, solo si aceptaron recibir promociones."],
@@ -223,7 +223,7 @@ function home() {
     <p class="f-num">01 · Club de clientes</p>
     <h2 class="f-h2">Un sello hoy,<span> un cliente que vuelve mañana.</span></h2>
     <p class="f-p">Cada visita suma. Al completar la tarjeta, se pone verde y canjea su premio con el mismo QR. Tu cajero sella y queda anotado quién.</p>
-    <p class="f-nota">Se guarda en Apple Wallet o se usa desde el navegador. Google Wallet está en camino.</p>
+    <p class="f-nota">Se guarda en Apple Wallet o Google Wallet, o se usa desde el navegador.</p>
     <a class="f-mas" href="/loyalty">Ver cómo funciona el club${flecha}</a>
   </div>
   <div class="f-vis f-vis-club" data-prog data-prog-card>${celular(`<p class="f-hora" aria-hidden="true">9:41</p>${tarjeta(0, "club")}${qr}`, "f-cel-g")}</div>
@@ -440,7 +440,7 @@ const VERTICALES = [
     nombreLd: "MetricsField: club de clientes",
     titulo: "Club de clientes con tarjeta en el celular | MetricsField",
     descripcion:
-      "Club de beneficios con tarjeta en el celular (Apple Wallet o navegador): alta con un toque, sellos o puntos, canje en el mostrador y quién vuelve. En etapa piloto en Córdoba.",
+      "Club de beneficios con tarjeta en el celular (Apple Wallet, Google Wallet o navegador): alta con un toque, sellos o puntos, canje en el mostrador y quién vuelve. En etapa piloto en Córdoba.",
     eyebrow: "Club de clientes · piloto · una razón para volver",
     h1: "Que tus clientes vuelvan, y saber quiénes son.",
     lead: "Un club de beneficios con la tarjeta en la billetera del celular. El cliente se suma con un toque, junta sellos y canjea en el mostrador. Vos armás el programa a tu medida y sabés quién vuelve, cada cuánto y qué beneficio funciona.",
@@ -448,7 +448,7 @@ const VERTICALES = [
     featuresEyebrow: "Qué incluye el piloto",
     featuresH2: "Una tarjeta que no se pierde.",
     features: [
-      ["Tarjeta en el celular", "Se guarda en Apple Wallet o se usa desde el navegador, sin instalar ninguna app. Google Wallet está en camino."],
+      ["Tarjeta en el celular", "Se guarda en Apple Wallet o Google Wallet, sin instalar ninguna app."],
       ["Tu programa a tu medida", "Elegís el premio, cuántos sellos hacen falta, tu color, tu sello y tu logo, y ves cómo queda la tarjeta antes de publicarla."],
       ["Sellos con un escaneo", "En el mostrador escaneás con el celular el QR de la tarjeta del cliente y le sumás el sello. Cada sello queda a nombre de quien lo cargó."],
       ["Canje seguro", "El código de canje sirve una sola vez y vence en 15 minutos. Cada operación queda registrada y se puede deshacer el mismo día."],
@@ -458,7 +458,7 @@ const VERTICALES = [
     pasosH2: "Así se suma un cliente.",
     pasos: [
       ["Toca la pieza", "El sticker o la tarjeta del mostrador abre la tarjeta del club."],
-      ["Se suma y la guarda", "Con su consentimiento, y un botón la deja en Apple Wallet. También la puede usar desde el navegador."],
+      ["Se suma y la guarda", "Con su consentimiento, y un botón la deja en Apple Wallet o Google Wallet. También la puede usar desde el navegador."],
       ["Vuelve y muestra su QR", "En el mostrador lo escaneás y le sumás el sello."],
       ["Canjea su premio", "Con un código de un solo uso que validás vos."],
     ],
@@ -470,7 +470,7 @@ const VERTICALES = [
     guias: ["fidelizacion-de-clientes", "tarjeta-de-fidelidad-google-wallet", "clientes-recurrentes", "crm-gestion-de-clientes"],
     faq: [
       ["¿Ya se puede contratar?", "Todavía no como producto terminado: estamos haciendo un piloto con pocos comercios para ajustar el producto con uso real. Si te interesa, escribinos y te sumamos."],
-      ["¿Funciona con iPhone?", "Sí. En iPhone la tarjeta se guarda en Apple Wallet. En Android se usa desde el navegador mientras sumamos Google Wallet, que está en camino."],
+      ["¿Funciona con iPhone?", "Sí. En iPhone la tarjeta se guarda en Apple Wallet y en Android, en Google Wallet. En los dos casos también se puede usar desde el navegador."],
       ["¿Qué datos de mis clientes se guardan?", "Solo los que el cliente acepta compartir al sumarse, y para lo que se le explicó. Los usás para tu club, no se venden ni se comparten."],
       ["¿Es lo mismo que pedir reseñas a cambio de un premio?", "No. El club premia visitas y compras. Las reseñas de Google no se premian, porque las políticas de Google lo prohíben."],
       ["¿Y las notificaciones a mis clientes?", "Son lo que viene: todavía no las enviamos. Hoy el panel te muestra a quiénes conviene hablarles y los contactás vos, solo si aceptaron recibir promociones."],

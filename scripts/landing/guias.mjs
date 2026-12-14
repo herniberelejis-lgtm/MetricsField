@@ -261,7 +261,7 @@ export const GUIAS = [
       ["¿Cómo sé si mi programa de fidelización funciona?", "Mirá la tasa de recompra y la frecuencia antes y después de lanzarlo, y comparalas con el mismo período del año anterior para descontar la temporada."],
     ],
     relacionadas: ["tarjeta-de-fidelidad-google-wallet", "clientes-recurrentes", "crm-gestion-de-clientes"],
-    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Club de beneficios con tarjeta en Google Wallet, sellos o puntos y canje en el mostrador. En etapa piloto." },
+    producto: { href: "/loyalty", nombre: "Club de clientes · MetricsField", texto: "Club de beneficios con tarjeta en Google Wallet o Apple Wallet, sellos o puntos y canje en el mostrador. En etapa piloto." },
   },
   {
     slug: "tarjeta-de-fidelidad-google-wallet",

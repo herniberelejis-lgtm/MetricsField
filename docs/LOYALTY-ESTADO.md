@@ -105,8 +105,8 @@ teléfono).
 - iPhone (no hay Apple Wallet todavía; el cliente en iPhone igual ve su tarjeta
   web con los puntos).
 - Un comercio real usándolo en caja.
-- Google Wallet con clientes que no sean cuentas de prueba (hace falta el acceso
-  de publicación, ver sección 6).
+- Google Wallet con clientes que no sean cuentas de prueba. Google aprobó el acceso de
+  publicación el 11/12/2026 (ver docs/GOOGLE-WALLET-PUBLICACION.md); falta probarlo con una cuenta común.
 
 ---
 
