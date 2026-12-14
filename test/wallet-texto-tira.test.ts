@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { ESCALA_TEXTO, componerTira, textoDibujable, textoTiraPng } from "@/lib/wallet/texto-tira";
+import { ESCALA_TEXTO, avatarPng, componerTira, textoDibujable, textoTiraPng } from "@/lib/wallet/texto-tira";
 import { TIRA_ALTO, TIRA_ANCHO, ZONA_BAJO_TEXTO, svgTira, tiraPng } from "@/lib/wallet/tira";
 
 // El premio y cuánto falta se dibujan dentro de la imagen del pase con Montserrat,
@@ -121,5 +121,52 @@ describe("componerTira", () => {
       const meta = await sharp(await componerTira(base, texto, k)).metadata();
       expect([meta.width, meta.height]).toEqual([TIRA_ANCHO * k, TIRA_ALTO * k]);
     }
+  });
+});
+
+describe("avatarPng: forma del logo", () => {
+  /** Alfa y color del píxel (x, y). */
+  async function pixel(png: Buffer, x: number, y: number) {
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const i = (y * info.width + x) * info.channels;
+    return { r: data[i], g: data[i + 1], b: data[i + 2], a: data[i + 3] };
+  }
+  const logoOscuro = () => sharp({ create: { width: 200, height: 200, channels: 3, background: { r: 40, g: 50, b: 30 } } }).png().toBuffer();
+
+  it("cuadrado: el logo llena todo el cuadrado, sin aro blanco, y solo se redondean las esquinas", async () => {
+    const png = await avatarPng({ logo: await logoOscuro(), nombre: "Silvestre", color: "#555B43", px: 100, forma: "cuadrado" });
+    const meta = await sharp(png).metadata();
+    expect([meta.width, meta.height]).toEqual([100, 100]);
+    // Pegado al borde (a 6 px de la esquina, ya dentro del redondeo) sigue siendo el color del logo, no blanco.
+    const cerca = await pixel(png, 6, 6);
+    expect(cerca.a).toBe(255);
+    expect(cerca.r).toBeLessThan(80);
+    const borde = await pixel(png, 50, 1);
+    expect(borde.a).toBe(255);
+    expect(borde.r).toBeLessThan(80);
+    // La esquina exacta queda transparente (esquina redondeada).
+    expect((await pixel(png, 0, 0)).a).toBe(0);
+  });
+
+  it("círculo (Google): las esquinas quedan transparentes y el logo no toca el borde", async () => {
+    const png = await avatarPng({ logo: await logoOscuro(), nombre: "Silvestre", color: "#555B43", px: 100 });
+    expect((await pixel(png, 6, 6)).a).toBe(0);
+    expect((await pixel(png, 50, 50)).r).toBeLessThan(80);
+  });
+
+  it("cuadrado sin logo: dibuja la inicial sobre blanco, también con esquinas redondeadas", async () => {
+    const png = await avatarPng({ logo: null, nombre: "Silvestre", color: "#555B43", px: 100, forma: "cuadrado" });
+    expect((await pixel(png, 0, 0)).a).toBe(0);
+    expect((await pixel(png, 6, 6)).a).toBeGreaterThan(200);
+  });
+
+  it("cuadrado con un logo que no es cuadrado: queda centrado y entero, sin estirarse", async () => {
+    const ancho = await sharp({ create: { width: 400, height: 100, channels: 3, background: { r: 200, g: 20, b: 20 } } }).png().toBuffer();
+    const png = await avatarPng({ logo: ancho, nombre: "X", color: "#555B43", px: 100, forma: "cuadrado" });
+    // El rojo ocupa la franja del medio (de alto 25) y arriba/abajo queda blanco.
+    expect((await pixel(png, 50, 50)).r).toBeGreaterThan(150);
+    expect((await pixel(png, 50, 50)).g).toBeLessThan(60);
+    const arriba = await pixel(png, 50, 5);
+    expect([arriba.r, arriba.g, arriba.b]).toEqual([255, 255, 255]);
   });
 });
