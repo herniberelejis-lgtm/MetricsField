@@ -68,6 +68,8 @@ import { avisosHabilitados, audienciasPosibles } from "@/lib/loyalty-avisos-envi
 import { getAvisosRecientes, contarAvisosLocal7d } from "@/lib/db/avisos";
 import { MAX_AVISOS_LOCAL_7D, enHorarioDeAvisos } from "@/lib/loyalty-avisos";
 import PanelCaja from "./_components/PanelCaja";
+import ElegirLocal from "./_components/ElegirLocal";
+import ClubPorLocal from "@/components/portal/ClubPorLocal";
 import PanelInicio, { type ResumenClubInicio, type ResumenPaginaInicio } from "./_components/PanelInicio";
 import EditorPagina from "@/components/pagina/EditorPagina";
 import EditorCarta from "@/components/pagina/EditorCarta";
@@ -81,7 +83,7 @@ import { clasificarSocios } from "@/lib/loyalty-seguimiento";
 import { contarRegistrosCampania, getAjustesClub } from "@/lib/db/club-ajustes";
 import AvisosAutomaticos from "@/components/portal/AvisosAutomaticos";
 import { generarQrPng, urlPublicaDePagina, urlPublicaDeTap } from "@/lib/qr";
-import { contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, getPremiosEntregados, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
+import { getActividadPorLocal, contarCumplimientosPorMision, getMisiones, getComparativaClub, contarRechazosCanje, getMovimientosCaja, getPremiosEntregados, contarTarjetasConError, getBeneficios, getPremiosMasCanjeados, getSeguimientoSocios, getToquesClub, getVisitasPorDiaSemana, getCanjesRecientes, getMetricasLoyalty, getProgramaLoyalty, getSociosLoyalty } from "@/lib/db/loyalty";
 import PanelResumen from "./_components/PanelResumen";
 import PanelResenas from "./_components/PanelResenas";
 import PanelDispositivos from "./_components/PanelDispositivos";
@@ -890,8 +892,22 @@ export default async function PortalPage({
         canjes: comparativa ? cambioDeConteo(comparativa.canjes.actual, comparativa.canjes.anterior, "los 30 días anteriores") : null,
       },
     };
+    // Con más de un local: cuántas visitas y premios hubo en cada uno (el club es de la marca).
+    const variosLocales = sucursales.length > 0;
+    let porLocal: ReactNode = null;
+    if (variosLocales) {
+      const act = await getActividadPorLocal(clubId, 30).catch(() => ({ disponible: false, filas: [] as { localId: string | null; visitas: number; premios: number }[] }));
+      const filasLocal = ubicaciones.map((u) => {
+        const f = act.filas.find((x) => x.localId === u.id);
+        return { nombre: u.nombre, visitas: f?.visitas ?? 0, premios: f?.premios ?? 0 };
+      });
+      const sinLocal = act.filas.find((x) => x.localId === null);
+      if (sinLocal && (sinLocal.visitas > 0 || sinLocal.premios > 0)) filasLocal.push({ nombre: "Sin local asignado", visitas: sinLocal.visitas, premios: sinLocal.premios });
+      porLocal = <ClubPorLocal filas={filasLocal} disponible={act.disponible} />;
+    }
     panels.seguimiento = (
       <PanelSeguimiento
+        porLocal={porLocal}
         metricas={metricasLoyalty}
         toques30d={toquesClub}
         frecuencia={sociosSeg.map((s) => s.visitas)}
@@ -953,20 +969,32 @@ export default async function PortalPage({
 
     // Caja (mostrador): movimientos de hoy, alertas y si cada operación queda a nombre de una persona.
     const [cajaHoy, premiosEntregados, rechazosHora, emailCaja] = await Promise.all([getMovimientosCaja(clubId), getPremiosEntregados(clubId, 40), contarRechazosCanje(clubId, 1), emailSesionPortal()]);
-    panels.caja = (
-      <PanelCaja
-        codigoAcceso={c.codigoAcceso}
-        comercioId={clubId}
-        movimientos={cajaHoy.filas}
-        premiosEntregados={premiosEntregados}
-        inicioDelDia={cajaHoy.inicioDelDia}
-        migracionPendiente={cajaHoy.migracionPendiente}
-        pv={Math.max(1, prog.puntosPorVisita)}
-        rechazosHora={rechazosHora}
-        identificado={Boolean(emailCaja)}
-        esDuena={rolPortal !== "empleado"}
-      />
-    );
+    panels.caja =
+      variosLocales && modoTodos ? (
+        <ElegirLocal
+          codigo={c.codigoAcceso}
+          locales={ubicaciones.map((u) => ({ id: u.id, nombre: u.nombre }))}
+          destino="caja"
+          titulo="¿En qué local estás?"
+          bajada="Cada sello y cada canje queda registrado con el local donde se hizo. Elegí el local en el que estás trabajando."
+        />
+      ) : (
+        <PanelCaja
+          codigoAcceso={c.codigoAcceso}
+          // La Caja opera sobre el club de la marca, pero registra el local desde el que se trabaja.
+          comercioId={activo.id}
+          movimientos={cajaHoy.filas}
+          premiosEntregados={premiosEntregados}
+          inicioDelDia={cajaHoy.inicioDelDia}
+          migracionPendiente={cajaHoy.migracionPendiente}
+          pv={Math.max(1, prog.puntosPorVisita)}
+          rechazosHora={rechazosHora}
+          identificado={Boolean(emailCaja)}
+          esDuena={rolPortal !== "empleado"}
+          localActual={variosLocales ? activo.nombre : null}
+          nombresLocales={Object.fromEntries(ubicaciones.map((u) => [u.id, u.nombre]))}
+        />
+      );
 
     panels.clientes = (
       <PanelLoyalty

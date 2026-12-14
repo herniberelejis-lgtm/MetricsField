@@ -25,6 +25,8 @@ export default function PanelCaja({
   rechazosHora,
   identificado,
   esDuena,
+  localActual,
+  nombresLocales,
 }: {
   codigoAcceso: string;
   comercioId: string;
@@ -39,6 +41,10 @@ export default function PanelCaja({
   identificado: boolean;
   /** La dueña o el dueño (no un empleado): es quien puede deshacer un premio entregado por error. */
   esDuena: boolean;
+  /** Nombre del local en el que se está operando (solo si la marca tiene más de uno). */
+  localActual?: string | null;
+  /** id de local → nombre, para mostrar dónde se hizo cada movimiento. */
+  nombresLocales?: Record<string, string>;
 }) {
   const ahora = Date.now();
   const filas: FilaVista[] = movimientos.map((m) => ({
@@ -50,6 +56,7 @@ export default function PanelCaja({
         ? `Sumó ${Math.round(m.delta / pv)} ${Math.round(m.delta / pv) === 1 ? "sello" : "sellos"} por compra`
         : `Ajuste: ${m.delta < 0 ? "restó" : "sumó"} ${Math.round(Math.abs(m.delta) / pv)}`,
     actor: m.actor,
+    local: m.localId ? nombresLocales?.[m.localId] : undefined,
     deshecho: m.deshecho,
     reversible: puedeDeshacer({ id: m.id, motivo: m.motivo, delta: m.delta, creadoEn: m.creadoEn, deshecho: m.deshecho }, ahora, inicioDelDia),
   }));
@@ -58,6 +65,11 @@ export default function PanelCaja({
     <div className="space-y-6">
       <div>
         <h2 className="text-[15px] font-bold text-slate-900">Caja</h2>
+        {localActual && (
+          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#EAF1FA] px-3 py-1 text-[12.5px] font-semibold text-[#1F4E80]">
+            Estás operando en: {localActual}
+          </p>
+        )}
         <p className="mt-0.5 text-[13px] text-slate-600">Son dos cosas separadas: sellar una compra y canjear un premio, cada una con su escáner. Todo queda registrado con la hora y quién lo hizo.</p>
       </div>
 

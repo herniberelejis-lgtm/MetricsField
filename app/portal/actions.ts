@@ -478,7 +478,7 @@ export async function accionValidarCanjePortal(
       return { ok: false, error: "Hubo demasiados códigos inválidos en la última hora. Esperá un rato o avisale al equipo de MetricsField." };
     }
     const actor = actorDeOperacion(await emailSesionPortal());
-    const r = await validarCanje(clubId, String(codigoCanje ?? ""), actor);
+    const r = await validarCanje(clubId, String(codigoCanje ?? ""), actor, comercio.id);
     if (!r.ok) {
       await registrarEventoLoyalty({ comercioId: clubId, tipo: "canje_rechazado", detalle: "validar" }).catch(() => {});
       return r;
@@ -516,7 +516,7 @@ export type ResultadoPanel = { ok: true; mensaje: string } | { ok: false; error:
 
 /** Las acciones del club. `caja` = lo que hace el mostrador (el empleado puede, siempre con
  * cuenta de Google); el resto (premios, tarjeta, logo) es solo de la dueña o el dueño. */
-async function autorizarClub(codigo: string, comercioId: string, limite: string, caja = false): Promise<Cliente> {
+async function autorizarClub(codigo: string, comercioId: string, limite: string, caja = false): Promise<Cliente & { localId: string }> {
   const comercio = await comercioAutorizado(
     String(codigo),
     String(comercioId),
@@ -531,7 +531,8 @@ async function autorizarClub(codigo: string, comercioId: string, limite: string,
   if (!club) throw new Error("Este local no tiene el club de beneficios activo.");
   // El club es de la CUENTA: lo que devuelve esta función es el comercio del club (su `id` es el de la cuenta),
   // aunque la acción se haya hecho desde un local. Todo lo que sigue (socios, premios, canjes) opera sobre el club.
-  return { ...comercio, id: club.comercio.id };
+  // `localId` es el local desde el que se opera (para registrar en cuál se hizo cada sello o canje).
+  return { ...comercio, id: club.comercio.id, localId: comercio.id };
 }
 
 function errorPanel(e: unknown): { ok: false; error: string } {
@@ -838,7 +839,7 @@ export async function accionConfirmarMisionPortal(codigo: string, comercioId: st
     const actor = actorDeOperacion(await emailSesionPortal());
     const { pv, beneficios } = await metaDelClub(comercio.id);
     const enSellos = calcularSellos({ saldo: 0, puntosPorVisita: pv, costoMasBarato: beneficios[0]?.costoPuntos ?? null }).modo === "sellos";
-    const r = await acreditarMisionCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), misionId: String(misionId), actor });
+    const r = await acreditarMisionCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), misionId: String(misionId), actor, localId: comercio.localId });
     if (!r.ok) return r;
     if (!r.repetido) {
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
@@ -953,7 +954,7 @@ export async function accionSumarSellosPortal(
     if (!clave) return { ok: false, error: "Recargá la página y probá de nuevo." };
     const { meta, pv } = await metaDelClub(comercio.id);
     const actor = actorDeOperacion(await emailSesionPortal());
-    const r = await acreditarSellosCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), sellos: n, puntosPorVisita: pv, clave, actor });
+    const r = await acreditarSellosCaja({ comercioId: comercio.id, membresiaId: String(membresiaId), sellos: n, puntosPorVisita: pv, clave, actor, localId: comercio.localId });
     if (!r.ok) return r;
     if (!r.repetido) {
       // Lo accesorio no puede hacer que parezca que falló: los puntos ya están en la base.
@@ -985,6 +986,7 @@ export async function accionDeshacerPortal(codigo: string, comercioId: string, m
       movimientoId: id,
       actor,
       soloDe: rol === "empleado" ? actor : undefined,
+      localId: comercio.localId,
     });
     if (!r.ok) return r;
     if (!r.repetido) {
@@ -1031,6 +1033,7 @@ export async function accionEntregarPremioPortal(
       beneficioId: String(beneficioId ?? "").slice(0, 64),
       clave,
       actor,
+      localId: comercio.localId,
     });
     if (!r.ok) return r;
     if (!r.repetido) {
@@ -1069,7 +1072,7 @@ export async function accionDeshacerPremioPortal(codigo: string, comercioId: str
       return { ok: false, error: "Demasiados intentos seguidos. Esperá unos minutos." };
     }
     const actor = actorDeOperacion(await emailSesionPortal());
-    const r = await deshacerPremioEntregado({ comercioId: comercio.id, canjeId: id, actor });
+    const r = await deshacerPremioEntregado({ comercioId: comercio.id, canjeId: id, actor, localId: comercio.localId });
     if (!r.ok) return r;
     if (!r.repetido) {
       // El ajuste ya está en la base: lo que sigue es accesorio y no puede hacer que parezca que falló.
