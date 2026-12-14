@@ -41,4 +41,55 @@ describe.skipIf(!URL)("Tablero del equipo contra base real", () => {
     for (const v of Object.values(club)) expect(Number.isInteger(v) && v >= 0).toBe(true);
     expect(club.sociosNuevos).toBeLessThanOrEqual(club.socios);
   });
+
+  it("la serie del club trae fechas ordenadas, sin repetir y con enteros no negativos", async () => {
+    const serie = await V.getClubSeriePortfolio(hace30, hoy);
+    if (serie === null) return;
+    const fechas = serie.map((f) => f.fecha);
+    expect(fechas).toEqual([...fechas].sort());
+    expect(new Set(fechas).size).toBe(fechas.length);
+    for (const f of serie) {
+      expect(f.fecha).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      for (const n of [f.sellos, f.socios, f.premios]) expect(Number.isInteger(n) && n >= 0).toBe(true);
+    }
+  });
+
+  it("los totales de la serie del club coinciden con los del resumen", async () => {
+    const serie = await V.getClubSeriePortfolio(hace30, hoy);
+    const club = await V.getClubPortfolio(hace30, hoy);
+    if (serie === null || club === null) return;
+    expect(serie.reduce((a, f) => a + f.sellos, 0)).toBe(club.sellos);
+    expect(serie.reduce((a, f) => a + f.socios, 0)).toBe(club.sociosNuevos);
+    expect(serie.reduce((a, f) => a + f.premios, 0)).toBe(club.premiosEntregados);
+  });
+
+  it("el ranking de clientes con club respeta el límite, va de mayor a menor y solo trae conteos", async () => {
+    const filas = await V.getClubPorClientePortfolio(hace30, hoy, 3);
+    expect(filas.length).toBeLessThanOrEqual(3);
+    for (let i = 1; i < filas.length; i++) expect(filas[i - 1].visitas).toBeGreaterThanOrEqual(filas[i].visitas);
+    for (const f of filas) {
+      expect(Object.keys(f).sort()).toEqual(["comercioId", "nombre", "premios", "socios", "visitas"]);
+      expect(f.socios).toBeGreaterThan(0);
+    }
+  });
+});
+
+// El Inicio del portal: las series diarias del club son del club de la cuenta, aunque se mire un local.
+describe.skipIf(!URL)("Serie diaria del Inicio contra base real", () => {
+  it("trae 30 días en cada serie, con premios, y el club se lee del club y no del local", async () => {
+    process.env.DATABASE_URL = URL;
+    const { getSerieDiaria } = await import("@/lib/db/serie");
+    const { sql } = await import("@/lib/sql");
+    const filas = await sql`SELECT id FROM comercios WHERE comercio_padre_id IS NULL AND estado = 'activo' ORDER BY id LIMIT 1`;
+    if (filas.length === 0) return;
+    const club = filas[0].id as string;
+    const propia = await getSerieDiaria(club, 30);
+    for (const k of ["dias", "sellos", "socios", "premios", "paginas", "toques"] as const) expect(propia[k].length).toBe(30);
+    // Pedida "desde un local" que no es el club, con el club como segundo id: mismas visitas, socios y premios.
+    const desdeOtro = await getSerieDiaria("zz-local-que-no-existe", 30, club);
+    expect(desdeOtro.sellos).toEqual(propia.sellos);
+    expect(desdeOtro.socios).toEqual(propia.socios);
+    expect(desdeOtro.premios).toEqual(propia.premios);
+    expect(desdeOtro.toques.every((n) => n === 0)).toBe(true); // los toques son del local pedido
+  });
 });
