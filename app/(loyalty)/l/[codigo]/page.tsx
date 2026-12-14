@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ActualizarSola from "@/components/loyalty/ActualizarSola";
+import { BotonAppleWallet, BotonGoogleWallet } from "@/components/loyalty/BotonWallet";
 import TarjetaSellos from "@/components/loyalty/TarjetaSellos";
 import QrSocio from "@/components/loyalty/QrSocio";
 import { calcularSellos } from "@/lib/loyalty-sellos";
@@ -200,11 +201,13 @@ export default async function LoyaltyLandingPage({
   // Los sellos NO se suman acá: los carga el local escaneando esta tarjeta en la
   // Caja, con una cuenta de Google identificada. Abrir el link del cartel no
   // suma nada (cualquiera puede abrir ese link, esté o no en el local).
+  const esIphone = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
   let aviso: { texto: string; tono: "ok" | "info" } | null = null;
   if (sp.bienvenida) {
+    const walletDelCelular = esIphone ? (walletAppleConfigurado() ? "Apple Wallet" : null) : walletGoogleConfigurado() ? "Google Wallet" : null;
     aviso = {
-      texto: walletGoogleConfigurado()
-        ? "¡Listo! Ya tenés tu tarjeta. Guardala en Google Wallet para tenerla siempre a mano."
+      texto: walletDelCelular
+        ? `¡Listo! Ya tenés tu tarjeta. Guardala en ${walletDelCelular} para tenerla siempre a mano.`
         : "¡Listo! Ya tenés tu tarjeta.",
       tono: "ok",
     };
@@ -236,7 +239,6 @@ export default async function LoyaltyLandingPage({
   const intermediosCobrados = intermedio ? await getIntermediosCobrados(membresia.id).catch(() => new Set<string>()) : new Set<string>();
   const sellos = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: beneficioMeta?.costoPuntos ?? null });
   const historial = historialCrudo.map((f) => describirMovimiento(f, { puntosPorVisita: programa.puntosPorVisita, enSellos: sellos.modo === "sellos" }));
-  const esIphone = /iPhone|iPad|iPod/i.test(h.get("user-agent") ?? "");
   const origen = await origenLoyalty();
   const urlResena = urlSegura(comercio.googleReviewUrl);
 
@@ -270,6 +272,27 @@ export default async function LoyaltyLandingPage({
             : null
         }
       />
+      {/* Guardar la tarjeta en la billetera es lo primero después de verla: un toque y queda en el celular.
+          Solo se muestra el botón del dispositivo (Apple en iPhone, Google en el resto). Los dos son los
+          botones oficiales de cada marca (ver components/loyalty/BotonWallet.tsx). */}
+      {walletGoogleConfigurado() && !esIphone && (
+        <div className="space-y-1 text-center">
+          {sp.bienvenida && <p className="text-sm font-medium text-slate-900">Un toque y la tarjeta queda en tu celular</p>}
+          <BotonGoogleWallet href={`/l/${encodeURIComponent(comercio.id)}/google`} />
+        </div>
+      )}
+      {esIphone && walletAppleConfigurado() && (
+        <div className="space-y-1 text-center">
+          {sp.bienvenida && <p className="text-sm font-medium text-slate-900">Un toque y la tarjeta queda en tu celular</p>}
+          <BotonAppleWallet href={`/l/${encodeURIComponent(comercio.id)}/apple`} />
+        </div>
+      )}
+      {esIphone && !walletAppleConfigurado() && (
+        <p className="rounded-2xl bg-white/80 px-4 py-3 text-center text-sm text-slate-500">
+          Apple Wallet llega pronto. Mientras tanto, guardá esta página en favoritos: es tu tarjeta.
+        </p>
+      )}
+
       <Tarjeta className="flex flex-col items-center gap-3 text-center">
         <p className="text-sm font-semibold text-slate-900">Tu código para la caja</p>
         <div className="rounded-2xl border border-slate-200 bg-white p-2">
@@ -279,28 +302,6 @@ export default async function LoyaltyLandingPage({
           Mostralo en cada compra: el local lo escanea y te suma el sello. Cuando completás la tarjeta, mostralo para que te entreguen tu premio.
         </p>
       </Tarjeta>
-
-      {/* El botón oficial de Google, sin tocar (la guía de marca lo exige para aprobar la publicación del
-          emisor): SVG de Google en español de Latinoamérica, 56 px de alto (mínimo 48) y 8 px de aire. */}
-      {walletGoogleConfigurado() && !esIphone && (
-        <a href={`/l/${encodeURIComponent(comercio.id)}/google`} className="mx-auto block w-fit p-2">
-          {/* eslint-disable-next-line @next/next/no-img-element -- SVG estático de marca, no se optimiza */}
-          <img src="/wallet/agregar-a-google-wallet.svg" alt="Agregar a Google Wallet" width={239} height={55} className="h-14 w-auto" />
-        </a>
-      )}
-      {esIphone && walletAppleConfigurado() && (
-        <a
-          href={`/l/${encodeURIComponent(comercio.id)}/apple`}
-          className="flex w-full items-center justify-center gap-2 rounded-full bg-black px-5 py-3.5 text-base font-semibold text-white"
-        >
-          Agregar a Apple Wallet
-        </a>
-      )}
-      {esIphone && !walletAppleConfigurado() && (
-        <p className="rounded-2xl bg-white/80 px-4 py-3 text-center text-sm text-slate-500">
-          Apple Wallet llega pronto. Mientras tanto, guardá esta página en favoritos: es tu tarjeta.
-        </p>
-      )}
 
       {canje && (
         <Tarjeta className="text-center">
