@@ -16,19 +16,25 @@ import { asegurarAdminPagina } from "@/lib/auth";
 export const metadata: Metadata = { title: "Clientes" };
 export const dynamic = "force-dynamic";
 
-export default async function ClientesPage() {
+export default async function ClientesPage({ searchParams }: { searchParams: Promise<{ bajas?: string }> }) {
   await asegurarAdminPagina();
-  const [clientes, sucursalesPorCuenta] = await Promise.all([
+  const { bajas } = await searchParams;
+  const verBajas = bajas === "1";
+  const [todos, sucursalesPorCuenta] = await Promise.all([
     getCuentas(),
     contarSucursalesPorCuenta(),
   ]);
+  // Los dados de baja no se borran (borrar un cliente borra también sus piezas): se ocultan del listado y se
+  // pueden ver con un botón. Sus carteles y tarjetas siguen funcionando igual.
+  const enBaja = todos.filter((c) => c.estado === "baja").length;
+  const clientes = verBajas ? todos : todos.filter((c) => c.estado !== "baja");
   const ordenados = [...clientes].sort((a, b) => a.nombre.localeCompare(b.nombre));
 
   return (
     <div>
       <PageHeader
         title="Clientes"
-        subtitle={`${clientes.length} cuentas en cartera`}
+        subtitle={`${clientes.length} cuentas en cartera${enBaja > 0 && !verBajas ? ` · ${enBaja} en baja ocultas` : ""}`}
         actions={
           <Link
             href="/admin/clientes/nuevo"
@@ -38,6 +44,14 @@ export default async function ClientesPage() {
           </Link>
         }
       />
+
+      {enBaja > 0 && (
+        <p className="mb-3 text-sm">
+          <Link href={verBajas ? "/admin/clientes" : "/admin/clientes?bajas=1"} className="font-medium text-[#1F4E80] underline underline-offset-2">
+            {verBajas ? "Ocultar los clientes dados de baja" : `Ver los ${enBaja} clientes dados de baja`}
+          </Link>
+        </p>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {ordenados.map((c) => {
