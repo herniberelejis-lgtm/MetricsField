@@ -73,11 +73,13 @@ export default async function ClienteDetallePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ error?: string; mail?: string; detalle?: string; servicios?: string }>;
+  searchParams: Promise<{ error?: string; mail?: string; detalle?: string; servicios?: string; resumen?: string }>;
 }) {
   await asegurarAdminPagina();
   const { id } = await params;
-  const { error, mail, detalle, servicios: msgServicios } = await searchParams;
+  const { error, mail, detalle, servicios: msgServicios, resumen: pedidoResumen } = await searchParams;
+  // El resumen del lunes lee los toques de 180 días y todas las reseñas del cliente: se arma solo si se pide.
+  const resumenPedido = pedidoResumen === "1";
   const [c, resenas, estadosGoogle] = await Promise.all([getCliente(id), getResenas(id), getEstadosSyncGoogle(id)]);
   if (!c) notFound();
   const resumenResenas = calcularResumenResenas(resenas);
@@ -103,7 +105,7 @@ export default async function ClienteDetallePage({
 
   // Resumen del lunes: el mismo que llega por mail, listo para WhatsApp.
   const [resumenSemanal, linkPortalAbsoluto, emailAdmin] = await Promise.all([
-    getResumenSemanal(c).catch(() => null),
+    resumenPedido ? getResumenSemanal(c).catch(() => null) : Promise.resolve(null),
     linkPortalDe(c, ""),
     emailAdminActual(),
   ]);
@@ -539,6 +541,7 @@ export default async function ClienteDetallePage({
 
       <ResumenDelLunes
         resumen={resumenSemanal}
+        cargado={resumenPedido}
         texto={textoResumen}
         whatsapp={textoResumen && telefonoCliente.length >= 8 ? waUrl(telefonoCliente, textoResumen) : null}
         email={c.emailNotificaciones}
@@ -703,6 +706,7 @@ function EstadoSync({ titulo, estado }: { titulo: string; estado: EstadoSyncGoog
 // gratis (un link wa.me con el texto ya escrito).
 function ResumenDelLunes({
   resumen,
+  cargado,
   texto,
   whatsapp,
   email,
@@ -711,6 +715,8 @@ function ResumenDelLunes({
   prueba,
 }: {
   resumen: ResumenSemanal | null;
+  /** false: todavía no se pidió; se muestra un enlace en vez de leer la base en cada visita. */
+  cargado: boolean;
   texto: string | null;
   whatsapp: string | null;
   email: string;
@@ -740,7 +746,14 @@ function ResumenDelLunes({
           </a>
         )}
       </div>
-      {resumen && texto ? (
+      {!cargado ? (
+        <p className="mt-3 text-sm text-slate-600">
+          <a href={`/admin/clientes/${clienteId}?resumen=1#resumen-lunes`} className="font-medium text-[#1F4E80] hover:underline">
+            Ver el resumen de esta semana
+          </a>{" "}
+          (se arma al pedirlo, para no leer toda la historia del cliente en cada visita a esta ficha).
+        </p>
+      ) : resumen && texto ? (
         <div className="mt-3 max-w-md rounded-2xl rounded-tl-sm bg-[#ECE5DD] p-3">
           <div className="whitespace-pre-line rounded-xl bg-white px-4 py-3 text-sm leading-relaxed text-slate-800">
             {texto.replace(/\*/g, "")}

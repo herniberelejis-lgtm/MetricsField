@@ -321,3 +321,23 @@ describe("laboratorio de un comercio", () => {
     expect(lab.semanasCompletas).toBe(0);
   });
 });
+
+// El laboratorio de la semana se guarda en la caché de Next como JSON. Si el resultado trajera algo que JSON deforma
+// (NaN, Infinity, una fecha), la página mostraría otra cosa la segunda vez. Esto lo cuida.
+describe("resultado guardable (caché semanal)", () => {
+  it("el cálculo por comercio y el global sobreviven a JSON sin cambiar", () => {
+    const entradas = [azar(1, 0.02), azar(2, 0), entrada({ id: "vacio", nombre: "Sin datos" })];
+    const labs = entradas.map(laboratorioComercio);
+    const global = cruceGlobal(entradas);
+    expect(JSON.parse(JSON.stringify(labs))).toEqual(labs);
+    expect(JSON.parse(JSON.stringify(global))).toEqual(global);
+  });
+
+  it("no deja NaN ni Infinity en ningún número", () => {
+    const hay = (v: unknown): boolean =>
+      typeof v === "number" ? !Number.isFinite(v) : Array.isArray(v) ? v.some(hay) : v && typeof v === "object" ? Object.values(v).some(hay) : false;
+    const entradas = [azar(3, 0.02), entrada({ id: "vacio", nombre: "Sin datos" })];
+    expect(hay(entradas.map(laboratorioComercio))).toBe(false);
+    expect(hay(cruceGlobal(entradas))).toBe(false);
+  });
+});

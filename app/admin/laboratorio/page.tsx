@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cargarEntradasLaboratorio } from "@/lib/db";
+import { accionActualizarLaboratorio } from "@/app/actions";
+import { laboratorioDeLaSemana } from "@/lib/laboratorio-semanal";
 import { asegurarAdminPagina } from "@/lib/auth";
 import { Card, PageHeader } from "@/components/ui";
 import {
-  cruceGlobal,
   fmtCambio,
   fmtPuntos,
-  laboratorioComercio,
   type BarraLab,
   type Cruce,
   type Unidad,
@@ -139,12 +138,15 @@ function TarjetaCruce({ c }: { c: Cruce }) {
 export default async function LaboratorioPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   await asegurarAdminPagina();
   const { c: elegidoParam } = await searchParams;
-  const entradas = await cargarEntradasLaboratorio();
-  const global = cruceGlobal(entradas);
-  const labs = entradas
-    .filter((e) => e.diarias.length > 0 || e.toques.length > 0)
-    .map(laboratorioComercio)
-    .sort((a, b) => b.diasConDatos - a.diasConDatos || a.nombre.localeCompare(b.nombre));
+  // Calculado una vez por semana (o al apretar "Actualizar ahora"): leer todos los toques en cada visita pesaba MB.
+  const { global, labs, generadoEn } = await laboratorioDeLaSemana();
+  const calculadoEl = new Date(generadoEn).toLocaleString("es-AR", {
+    timeZone: "America/Argentina/Cordoba",
+    day: "numeric",
+    month: "long",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
   const elegido = labs.find((l) => l.id === elegidoParam) ?? labs[0] ?? null;
 
   return (
@@ -153,6 +155,21 @@ export default async function LaboratorioPage({ searchParams }: { searchParams: 
         title="Laboratorio"
         subtitle="Cruces de las reseñas y los toques al cartel con lo que Google informa de cada ficha. Solo para el equipo: para ver si la señal existe antes de mostrársela a un cliente."
       />
+
+      <Card className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-700">
+        <span>
+          Calculado el <strong>{calculadoEl}</strong>. Se renueva solo una vez por semana: leer todos los toques en cada
+          visita pesaba mucho en la base.
+        </span>
+        <form action={accionActualizarLaboratorio}>
+          <button
+            type="submit"
+            className="rounded-lg border border-[#D6DCE5] bg-white px-3 py-1.5 text-xs font-semibold text-[#1F4E80] hover:bg-[#F4F7FB]"
+          >
+            Actualizar ahora
+          </button>
+        </form>
+      </Card>
 
       <Card className="text-sm leading-relaxed text-slate-700">
         Todo esto es <strong>asociación, no causa</strong>: influyen la temporada, los feriados y la competencia. Cada

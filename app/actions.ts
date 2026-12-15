@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { redirect } from "next/navigation";
 import * as db from "@/lib/db";
 import { requireAdmin, emailAdminActual } from "@/lib/auth";
@@ -17,6 +17,7 @@ import { avisarDisenoAApple } from "@/lib/wallet/apple-aviso";
 import { normalizarTelefono } from "@/lib/loyalty-firma";
 import { resenasApiHabilitada } from "@/lib/google-reviews";
 import { probarEnvioEmail } from "@/lib/email";
+import { ETIQUETA_LABORATORIO } from "@/lib/laboratorio-semanal";
 import { pinSeguro } from "@/lib/pin";
 import type {
   TipoMisionLoyalty,
@@ -207,6 +208,15 @@ export async function accionDesconectarGoogleComercio(fd: FormData): Promise<voi
   await auditar("desconectar_google_cliente", id);
   revalidatePath("/", "layout");
   redirect(`/admin/clientes/${id}`);
+}
+
+/** Vuelve a calcular el laboratorio ahora (de por sí se renueva solo una vez por semana). Lee todos los toques
+ * de la base: por eso es un botón y no algo que corra en cada visita. */
+export async function accionActualizarLaboratorio(): Promise<void> {
+  await requireAdmin();
+  revalidateTag(ETIQUETA_LABORATORIO);
+  await auditar("actualizar_laboratorio");
+  redirect("/admin/laboratorio");
 }
 
 /** Manda el resumen del lunes de este cliente a la casilla que elija el

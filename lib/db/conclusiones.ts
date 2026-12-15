@@ -1,11 +1,12 @@
 import "server-only";
+import { unstable_cache } from "next/cache";
 import { armarConclusiones, DIAS_ANALISIS, type Conclusiones, type EntradaConclusiones } from "../conclusiones";
 import { comparativaMensual } from "../comparativa-competencia";
 import { sanearHistorico } from "../historico";
 import type { Cliente, ResenaCRM } from "../types";
 import { getBenchmarkMensual } from "./competencia";
 import { getBusquedas, getMetricasDiarias, type BusquedaGuardada, type DiaRendimiento } from "./google-sync";
-import { getLinks, getPrimerToque, getTapsDetalle, type TapDetalle } from "./links";
+import { expandirTaps, getLinks, getPrimerToque, getTapsCompactos, type TapDetalle, type TapsCompactos } from "./links";
 import { getResenas } from "./resenas";
 import type { EntradaTablero, Rango } from "../tablero";
 
@@ -48,12 +49,31 @@ export function entradaConclusiones(cliente: Cliente, d: DatosConclusiones, hoy 
   };
 }
 
+// Los toques de 180 días son lo más pesado de cada visita al portal. Se guardan una hora por comercio, en forma
+// compacta (lib/db/links.ts: ~19 bytes por toque, así entran ~100.000 toques en el límite de 2 MB de la caché de Next):
+// las conclusiones y el tablero no cambian en ese rato, y el "hoy" del Inicio sale de otra consulta, que sigue en vivo.
+// La clave lleva el id del comercio y los días, así que un local nunca ve los toques de otro.
+const HORA_EN_SEGUNDOS = 3600;
+const tapsGuardados = unstable_cache(getTapsCompactos, ["taps-compactos-v1"], { revalidate: HORA_EN_SEGUNDOS });
+
+/** Los toques de la última etapa, guardados una hora. Fuera de Next (los tests) leen la base directo. */
+export async function getTapsDetalleDeLaHora(comercioId: string, dias: number): Promise<TapDetalle[]> {
+  let compactos: TapsCompactos;
+  try {
+    compactos = await tapsGuardados(comercioId, dias);
+  } catch (e) {
+    if (!(e instanceof Error && /incrementalCache/i.test(e.message))) throw e;
+    compactos = await getTapsCompactos(comercioId, dias);
+  }
+  return expandirTaps(compactos);
+}
+
 /** `cliente.historico` tiene que venir saneado (lib/historico.ts). */
 export async function cargarDatosConclusiones(cliente: Cliente): Promise<DatosConclusiones> {
   // El doble de lo que miran las conclusiones: el tablero compara cada
   // período (hasta 90 días) contra el anterior.
   const [taps, resenas, links, benchmark, diarias, busquedas, primerToque] = await Promise.all([
-    getTapsDetalle(cliente.id, DIAS_ANALISIS * 2),
+    getTapsDetalleDeLaHora(cliente.id, DIAS_ANALISIS * 2),
     getResenas(cliente.id),
     getLinks(cliente.id),
     getBenchmarkMensual(cliente.id),
