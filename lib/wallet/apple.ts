@@ -38,6 +38,9 @@ export interface DatosPaseApple {
   urlServicio?: string;
   /** Prueba de que el pase es legítimo cuando el celular llama al servicio. */
   tokenAutenticacion?: string;
+  /** Misiones activas del local, ya redactadas (lib/loyalty-misiones.ts): van al dorso del pase. Sin
+   * `changeMessage`: que aparezcan o cambien no manda ninguna notificación (los avisos son otra cosa). */
+  misiones?: string[];
   /** Estado de la tarjeta de sellos. Con `tira: true` el pase lleva la imagen
    * de casilleros (assets strip.png) y los textos se acomodan debajo de ella. */
   sellos?: {
@@ -118,6 +121,9 @@ export function construirPassJson(datos: DatosPaseApple): Record<string, unknown
   const dorso = [
     ...(datos.linkTarjeta
       ? [{ key: "tarjeta", label: "Ver mis puntos y canjear", value: datos.linkTarjeta, attributedValue: `<a href='${datos.linkTarjeta}'>Abrir mi tarjeta</a>` }]
+      : []),
+    ...(datos.misiones && datos.misiones.length > 0
+      ? [{ key: "misiones", label: "Sumá más sellos", value: datos.misiones.map((l) => `• ${l}`).join("\n") }]
       : []),
     {
       key: "info",

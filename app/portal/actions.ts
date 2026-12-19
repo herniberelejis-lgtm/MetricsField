@@ -882,6 +882,7 @@ export async function accionCrearMisionPortal(codigo: string, comercioId: string
     }
     await crearMision(comercio.id, { tipo, puntos: pts, url: urlFinal, activa: tipo !== "resena_google" });
     await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "mision_creada", detalle: tipo }).catch(() => {});
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: tipo === "resena_google" ? "Misión creada y pausada. Leé el aviso antes de activarla." : "Misión creada." };
   } catch (e) {
@@ -910,6 +911,7 @@ export async function accionEditarMisionPortal(codigo: string, comercioId: strin
     if (!(await actualizarMision(comercio.id, mision.id, { puntos: pts, url: urlNueva }))) return { ok: false, error: "Esa misión no es de este local." };
     const quien = actorDeOperacion(await emailSesionPortal());
     await registrarEventoLoyalty({ comercioId: comercio.id, tipo: "mision_editada", detalle: `${mision.tipo}:${mision.puntos}->${pts}:${quien}` }).catch(() => {});
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: "Misión actualizada. Vale desde ahora: lo que ya se sumó no cambia." };
   } catch (e) {
@@ -930,6 +932,7 @@ export async function accionActivarMisionPortal(codigo: string, comercioId: stri
     await setMisionActiva(comercio.id, mision.id, prender);
     const quien = actorDeOperacion(await emailSesionPortal());
     await registrarEventoLoyalty({ comercioId: comercio.id, tipo: prender ? "mision_activada" : "mision_pausada", detalle: `${mision.tipo}:${quien}` }).catch(() => {});
+    await avisarDisenoAApple(comercio.id);
     revalidatePath(`/portal/${encodeURIComponent(String(codigo))}`);
     return { ok: true, mensaje: prender ? "Misión activada." : "Misión pausada." };
   } catch (e) {

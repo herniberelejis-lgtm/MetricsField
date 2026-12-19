@@ -108,6 +108,22 @@ describe("generarPkpass", () => {
     expect(pass.storeCard.backFields[0].value).toBe(link);
   });
 
+  it("las misiones del local van al dorso, sin changeMessage (no mandan notificación) y sin misiones no hay campo", async () => {
+    const leer = async (misiones?: string[]) => {
+      const buf = await generarPkpass(
+        { serialNumber: "m1", nombreComercio: "Nemo Café", nombreCliente: "Julieta", saldo: 10, ...(misiones ? { misiones } : {}) },
+        { "icon.png": iconFalso }
+      );
+      return JSON.parse(await (await JSZip.loadAsync(buf)).file("pass.json")!.async("string")).storeCard.backFields as { key: string; label: string; value: string; changeMessage?: string }[];
+    };
+    const con = (await leer(["Seguinos en Instagram. (+1 sello)", "Invitá a un amigo. (+2 sellos)"])).find((f) => f.key === "misiones");
+    expect(con?.label).toBe("Sumá más sellos");
+    expect(con?.value).toBe("• Seguinos en Instagram. (+1 sello)\n• Invitá a un amigo. (+2 sellos)");
+    expect(con).not.toHaveProperty("changeMessage");
+    expect((await leer()).some((f) => f.key === "misiones")).toBe(false);
+    expect((await leer([])).some((f) => f.key === "misiones")).toBe(false);
+  });
+
   it("el pase lleva el QR del socio (lo que escanea el local) y sin código no lleva ninguno", async () => {
     const leer = async (codigoSocio?: string) => {
       const buf = await generarPkpass(

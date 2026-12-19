@@ -3,7 +3,8 @@ import sharp from "sharp";
 import { comercioConLoyalty, linkTarjeta, origenLoyalty } from "@/lib/loyalty";
 import { crearCodigoSocio } from "@/lib/loyalty-firma";
 import { calcularSellos, colorDeTarjeta, type EstadoSellos } from "@/lib/loyalty-sellos";
-import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId } from "@/lib/db/loyalty";
+import { calcularSaldo, getBeneficios, getClienteFinal, getMembresiaPorId, getMisiones } from "@/lib/db/loyalty";
+import { lineasDeMisionesParaPase } from "@/lib/loyalty-misiones";
 import { getAvisoVigenteDeMembresia } from "@/lib/db/avisos";
 import { marcaPaseApple } from "@/lib/db/apple";
 import { getLogoComercio } from "@/lib/db";
@@ -115,6 +116,13 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
   const urlServicio = urlServicioApple(origen);
   // El aviso del local que todavía no venció; si falla la consulta, el pase sale igual, sin aviso.
   const aviso = await getAvisoVigenteDeMembresia(membresia.id).catch(() => null);
+  // Las misiones del local van al dorso: el cliente no entra a la página web, así que si no están en el pase no
+  // se enteran. Si falla la consulta, el pase sale igual, sin ese campo.
+  const misiones = lineasDeMisionesParaPase(
+    await getMisiones(membresia.comercioId, true).catch(() => []),
+    ctx.programa.puntosPorVisita,
+    estado.modo === "sellos",
+  );
   const pkpass = await generarPkpass(
     {
       serialNumber: membresia.id,
@@ -128,6 +136,7 @@ export async function armarPaseApple(membresiaId: string): Promise<PaseApple | n
       sellos: { modo: estado.modo, conseguidos: estado.conseguidos, meta: estado.meta, progreso: progresoDelPase(estado, saldo, premio?.costoPuntos ?? null), premio: premio?.nombre },
       tira: conTira,
       ...(aviso ? { aviso: { texto: aviso.texto } } : {}),
+      ...(misiones.length > 0 ? { misiones } : {}),
       // Con la tira no hay campos en el encabezado: el nombre entra al lado del avatar. Sin tira, si el local
       // subió su logo ya trae el nombre y repetirlo al lado se corta ("La…").
       sinTextoLogo: imagenes.conLogo && !conTira,
