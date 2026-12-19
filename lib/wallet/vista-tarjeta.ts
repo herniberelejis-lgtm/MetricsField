@@ -48,6 +48,8 @@ export interface VistaGoogle {
   premio: string | null;
   frase: string;
   ubicacion: Ubicacion | null;
+  /** Misiones activas ya redactadas (lib/loyalty-misiones.ts); van como un módulo de texto más. */
+  misiones?: string[];
 }
 
 /** Los campos que se le suman a la tarjeta de Google: "Sellos 3", el premio y cuánto falta, y la ubicación
@@ -63,12 +65,18 @@ export function camposTarjetaGoogle(v: VistaGoogle): Record<string, unknown> {
       ? { label: "Sellos", balance: { int: v.estado.conseguidos } }
       : { label: "Puntos", balance: { int: v.saldo } },
   };
+  // Google reemplaza la lista de módulos entera en cada actualización: premio, progreso y misiones van juntos.
+  const modulos: { id: string; header: string; body: string }[] = [];
   if (v.premio) {
-    campos.textModulesData = [
+    modulos.push(
       { id: "premio", header: "PREMIO", body: v.premio.slice(0, 60) },
       { id: "progreso", header: v.estado.completa ? "¡LISTO!" : "PROGRESO", body: v.frase },
-    ];
+    );
   }
+  if (v.misiones && v.misiones.length > 0) {
+    modulos.push({ id: "misiones", header: "SUMÁ MÁS SELLOS", body: v.misiones.map((l) => `• ${l}`).join("\n").slice(0, 500) });
+  }
+  if (modulos.length > 0) campos.textModulesData = modulos;
   if (v.ubicacion) campos.merchantLocations = [{ latitude: v.ubicacion.lat, longitude: v.ubicacion.lng }];
   return campos;
 }

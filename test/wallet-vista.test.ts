@@ -73,6 +73,16 @@ describe("camposTarjetaGoogle: lo que se le suma a la tarjeta de Google", () => 
     expect(c.loyaltyPoints).toEqual({ label: "Sellos", balance: { int: 3 } });
     expect(JSON.stringify(c.loyaltyPoints)).not.toContain("string");
   });
+  it("las misiones van como un módulo más, junto al premio y el progreso (Google reemplaza la lista entera)", () => {
+    const c = camposTarjetaGoogle(vista({ misiones: ["Seguinos en Instagram. (+1 sello)", "Invitá a un amigo. (+2 sellos)"] }));
+    const ids = (c.textModulesData as { id: string }[]).map((x) => x.id);
+    expect(ids).toEqual(["premio", "progreso", "misiones"]);
+    expect((c.textModulesData as { id: string; body: string }[])[2].body).toBe("• Seguinos en Instagram. (+1 sello)\n• Invitá a un amigo. (+2 sellos)");
+  });
+  it("sin premio pero con misiones, igual las muestra; sin ninguna de las dos no manda módulos", () => {
+    expect((camposTarjetaGoogle(vista({ premio: null, misiones: ["Invitá a un amigo. (+2 sellos)"] })).textModulesData as { id: string }[]).map((x) => x.id)).toEqual(["misiones"]);
+    expect(camposTarjetaGoogle(vista({ premio: null })).textModulesData).toBeUndefined();
+  });
   it("en tarjetas por puntos sigue mostrando el saldo", () => {
     const c = camposTarjetaGoogle(vista({ estado: sellos(8, 500), saldo: 8 }));
     expect(c.loyaltyPoints).toEqual({ label: "Puntos", balance: { int: 8 } });
