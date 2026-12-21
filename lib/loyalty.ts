@@ -6,6 +6,7 @@ import {
   clubDeLocal,
   getBeneficios,
   getComercioLoyalty,
+  getMisiones,
   getObjetosGoogleDeCuenta,
   liberarTelefono,
   getProgramaLoyalty,
@@ -29,6 +30,7 @@ import {
 } from "./wallet/google";
 import { avisoPremioListo, camposTarjetaGoogle, fraseDelPase, ubicacionValida } from "./wallet/vista-tarjeta";
 import { calcularSellos } from "./loyalty-sellos";
+import { lineasDeMisionesParaPase } from "./loyalty-misiones";
 import { HORAS_ENTRE_AVISOS_SELLO, textoAvisoSello } from "./loyalty-automaticos";
 import { getAjustesClub } from "./db/club-ajustes";
 import { huboAvisoSelloReciente } from "./db/avisos";
@@ -233,12 +235,14 @@ async function camposRicosGoogle(comercio: ComercioLoyalty, programa: ProgramaLo
   const beneficios = await getBeneficios(comercio.id, true);
   const premio = beneficios[0] ?? null;
   const estado = calcularSellos({ saldo, puntosPorVisita: programa.puntosPorVisita, costoMasBarato: premio?.costoPuntos ?? null });
+  const misiones = lineasDeMisionesParaPase(await getMisiones(comercio.id, true).catch(() => []), programa.puntosPorVisita, estado.modo === "sellos");
   const vista = {
     estado,
     saldo,
     premio: premio?.nombre ?? null,
     frase: fraseDelPase(estado, saldo, premio?.costoPuntos ?? null),
     ubicacion: ubicacionValida(comercio.lat, comercio.lng),
+    misiones,
   };
   return { vista, campos: camposTarjetaGoogle(vista), costoPremio: premio?.costoPuntos ?? null };
 }

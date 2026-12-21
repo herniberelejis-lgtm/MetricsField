@@ -108,6 +108,28 @@ export function descripcionParaCliente(m: { tipo: TipoMisionLoyalty; url: string
   return usuario ? `Seguinos en ${red}: ${usuario}.` : `Seguinos en ${red}.`;
 }
 
+/** Cuántas misiones entran en el pase de la Wallet: es un texto corto, no la lista completa. */
+export const MAX_MISIONES_EN_PASE = 4;
+
+/** Las misiones activas en renglones cortos para el pase de la Wallet (dorso de Apple, módulo de Google):
+ * "Subí una historia en Instagram y etiquetá a @local. (+1 sello)". Mismas reglas que la tarjeta web: una
+ * misión de redes sin link válido no se muestra, porque el cliente no tendría adónde ir. */
+export function lineasDeMisionesParaPase(
+  misiones: { tipo: TipoMisionLoyalty; url: string; puntos: number; activa: boolean }[],
+  puntosPorVisita: number,
+  enSellos: boolean,
+): string[] {
+  const lineas: string[] = [];
+  for (const m of misiones) {
+    if (!m.activa) continue;
+    if ((m.tipo === "seguir_redes" || m.tipo === "historia") && !validarUrlRed(m.url).ok) continue;
+    const texto = `${descripcionParaCliente(m)} (+${valorDeMision(m.puntos, puntosPorVisita, enSellos)})`;
+    lineas.push(texto.length > 110 ? `${texto.slice(0, 109).trimEnd()}…` : texto);
+    if (lineas.length >= MAX_MISIONES_EN_PASE) break;
+  }
+  return lineas;
+}
+
 /** Lo que dice el botón de la misión en la tarjeta del cliente. */
 export function botonParaCliente(tipo: TipoMisionLoyalty): string {
   return { resena_google: "Opinar en Google", seguir_redes: "Seguir", historia: "Abrir", referido: "Invitar" }[tipo];

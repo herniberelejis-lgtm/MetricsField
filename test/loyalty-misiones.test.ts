@@ -9,6 +9,8 @@ import {
   validarUrlRed,
   botonParaCliente,
   descripcionParaCliente,
+  lineasDeMisionesParaPase,
+  MAX_MISIONES_EN_PASE,
   pedidoDelCajero,
   pideLinkDePerfil,
   usuarioDeRed,
@@ -203,3 +205,34 @@ describe("valorDeMision: sellos o puntos, según la tarjeta", () => {
   });
 });
 
+
+describe("lineasDeMisionesParaPase: las misiones dentro del pase de la Wallet", () => {
+  const m = (o: Partial<{ tipo: "resena_google" | "seguir_redes" | "historia" | "referido"; url: string; puntos: number; activa: boolean }> = {}) => ({
+    tipo: "historia" as const,
+    url: "https://www.instagram.com/metricsfield/",
+    puntos: 1,
+    activa: true,
+    ...o,
+  });
+
+  it("redacta cada misión activa con lo que suma, igual que en la tarjeta web", () => {
+    expect(lineasDeMisionesParaPase([m()], 1, true)).toEqual(["Subí una historia en Instagram y etiquetá a @metricsfield. (+1 sello)"]);
+    expect(lineasDeMisionesParaPase([m({ tipo: "referido", url: "", puntos: 2 })], 1, true)).toEqual(["Invitá a un amigo: sumás cuando se registra. (+2 sellos)"]);
+  });
+  it("las pausadas no aparecen: no se le ofrece al cliente algo que el local no acepta", () => {
+    expect(lineasDeMisionesParaPase([m({ activa: false })], 1, true)).toEqual([]);
+  });
+  it("una misión de redes sin link válido no aparece (el cliente no tendría adónde ir)", () => {
+    expect(lineasDeMisionesParaPase([m({ url: "" }), m({ tipo: "seguir_redes", url: "https://sitio-raro.com/x" })], 1, true)).toEqual([]);
+  });
+  it("entran pocas: es un texto corto dentro del pase", () => {
+    const muchas = Array.from({ length: 6 }, (_, i) => m({ url: `https://www.instagram.com/local${i}/` }));
+    expect(lineasDeMisionesParaPase(muchas, 1, true)).toHaveLength(MAX_MISIONES_EN_PASE);
+  });
+  it("sin misiones, no devuelve nada (el pase queda como estaba)", () => {
+    expect(lineasDeMisionesParaPase([], 1, true)).toEqual([]);
+  });
+  it("en tarjetas por puntos habla de puntos", () => {
+    expect(lineasDeMisionesParaPase([m({ puntos: 10 })], 10, false)[0]).toMatch(/\(\+10 puntos\)$/);
+  });
+});
