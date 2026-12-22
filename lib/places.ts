@@ -189,6 +189,14 @@ export async function fetchResenasGooglePublicas(
   const apiKey = process.env.GOOGLE_PLACES_API_KEY;
   if (!apiKey || !placeId) return null;
 
+  // El campo `reviews` es la SKU más cara de Places (Enterprise + Atmosphere): tiene su propio tope, ver
+  // lib/places-tope.ts. Sin consulta el portal no muestra las reseñas públicas, como cuando falta la API key.
+  const { reservarConsultaPlaces } = await import("./places-tope");
+  if (!(await reservarConsultaPlaces(new Date(), "resenas"))) {
+    console.warn("Places API (reseñas): tope de consultas alcanzado o en pausa, no se muestran las públicas.");
+    return null;
+  }
+
   const res = await fetch(`https://places.googleapis.com/v1/places/${placeId}?languageCode=es`, {
     headers: {
       "X-Goog-Api-Key": apiKey,
