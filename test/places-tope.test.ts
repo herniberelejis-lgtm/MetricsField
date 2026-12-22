@@ -11,8 +11,28 @@ describe("Topes de consultas a Places", () => {
     T = await import("@/lib/places-tope");
   });
 
-  it("por defecto: 40 por día y 900 por mes (debajo de la cuota gratis de 1.000)", () => {
-    expect(T.topesPlaces({})).toEqual({ dia: 40, mes: 900 });
+  it("por defecto: 29 por día y 900 por mes (29 × 31 queda debajo de la cuota gratis de 1.000)", () => {
+    expect(T.topesPlaces({})).toEqual({ dia: 29, mes: 900 });
+  });
+
+  it("las reseñas públicas tienen su propio tope y sus propias variables", () => {
+    expect(T.topesPlaces({}, "resenas")).toEqual({ dia: 25, mes: 750 });
+    expect(T.topesPlaces({ PLACES_TOPE_DIARIO: "0" }, "resenas")).toEqual({ dia: 25, mes: 750 });
+    expect(T.topesPlaces({ PLACES_RESENAS_TOPE_DIARIO: "3", PLACES_RESENAS_TOPE_MENSUAL: "0" }, "resenas")).toEqual({
+      dia: 3,
+      mes: 0,
+    });
+  });
+
+  it("la pausa corta hasta la fecha (UTC) y se levanta sola", () => {
+    const env = { PLACES_PAUSA_HASTA: "2027-01-01" };
+    expect(T.placesEnPausa(env, new Date("2026-12-22T12:00:00Z"))).toBe(true);
+    expect(T.placesEnPausa(env, new Date("2026-12-31T23:59:59Z"))).toBe(true);
+    expect(T.placesEnPausa(env, new Date("2027-01-01T00:00:00Z"))).toBe(false);
+    expect(T.placesEnPausa({}, new Date("2026-12-22T12:00:00Z"))).toBe(false);
+    for (const malo of ["mañana", "2027-1-1", "2027-13-45", " "]) {
+      expect(T.placesEnPausa({ PLACES_PAUSA_HASTA: malo }, new Date("2026-12-22T12:00:00Z"))).toBe(false);
+    }
   });
 
   it("se ajustan con variables de entorno y 0 apaga las consultas", () => {
@@ -22,7 +42,7 @@ describe("Topes de consultas a Places", () => {
 
   it("un valor inválido vuelve al tope por defecto (nunca a 'sin tope')", () => {
     for (const malo of ["abc", "-5", "1.5", "  ", "Infinity", "1e9x"]) {
-      expect(T.topesPlaces({ PLACES_TOPE_DIARIO: malo, PLACES_TOPE_MENSUAL: malo })).toEqual({ dia: 40, mes: 900 });
+      expect(T.topesPlaces({ PLACES_TOPE_DIARIO: malo, PLACES_TOPE_MENSUAL: malo })).toEqual({ dia: 29, mes: 900 });
     }
   });
 
@@ -30,6 +50,10 @@ describe("Topes de consultas a Places", () => {
     expect(T.clavesContador(new Date("2026-12-14T23:59:59Z"))).toEqual({
       dia: "places_enterprise_dia:2026-12-14",
       mes: "places_enterprise_mes:2026-12",
+    });
+    expect(T.clavesContador(new Date("2026-12-14T23:59:59Z"), "resenas")).toEqual({
+      dia: "places_resenas_dia:2026-12-14",
+      mes: "places_resenas_mes:2026-12",
     });
   });
 });
